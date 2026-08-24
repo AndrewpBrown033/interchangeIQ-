@@ -19,7 +19,8 @@ import {
   Search,
   Cpu,
   Zap,
-  Users
+  Users,
+  Globe
 } from 'lucide-react';
 
 interface Message {
@@ -29,7 +30,7 @@ interface Message {
   timestamp: Date;
   matchedDrillIds?: string[];
   debugLogs?: string[];
-  provider?: 'claude' | 'gemini';
+  provider?: 'claude' | 'gemini' | 'openrouter';
 }
 
 interface ConversationThread {
@@ -215,16 +216,19 @@ export default function JarvisScreen({
   const [addedPlanNotice, setAddedPlanNotice] = useState<string | null>(null);
 
   // AI provider selection - shared with the "Import with AI" feature in Training
-  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini'>(() => {
+  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
-      return saved === 'gemini' ? 'gemini' : 'claude';
+      if (saved === 'gemini' || saved === 'openrouter' || saved === 'claude') {
+        return saved;
+      }
+      return 'openrouter';
     } catch (_e) {
-      return 'claude';
+      return 'openrouter';
     }
   });
 
-  const handleSetAiProvider = (p: 'claude' | 'gemini') => {
+  const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
     try {
       localStorage.setItem('iiq_ai_provider', p);
@@ -387,7 +391,10 @@ export default function JarvisScreen({
           drills: drills,
           growthRecords: growthRecords,
           provider: aiProvider,
-          apiKeyOverride: aiProvider === 'gemini' ? apiKeys?.geminiApiKey : apiKeys?.anthropicApiKey,
+          apiKeyOverride: aiProvider === 'gemini'
+            ? apiKeys?.geminiApiKey
+            : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
+          openrouterModel: apiKeys?.openrouterModel,
           history: newMessages.slice(-6).map((m) => ({
             role: m.role,
             content: m.content,
@@ -638,6 +645,23 @@ export default function JarvisScreen({
                 <Cpu className="w-3.5 h-3.5" />
                 <span>Gemini</span>
               </button>
+              <button
+                onClick={() => handleSetAiProvider('openrouter')}
+                className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                  aiProvider === 'openrouter'
+                    ? 'bg-indigo-600 text-white shadow-md'
+                    : 'text-indigo-200 hover:text-white'
+                }`}
+                title={`OpenRouter (openrouter.ai) - Model: ${apiKeys?.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free'}`}
+              >
+                <Globe className="w-3.5 h-3.5 text-sky-300" />
+                <span>OpenRouter</span>
+                {apiKeys?.openrouterModel && (
+                  <span className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] bg-sky-500/20 text-sky-300 rounded font-mono truncate max-w-[120px]">
+                    {apiKeys.openrouterModel.split('/').pop()}
+                  </span>
+                )}
+              </button>
             </div>
 
             <button
@@ -726,6 +750,35 @@ export default function JarvisScreen({
                         <div className={`prose prose-sm max-w-none text-xs leading-relaxed ${isAssistant ? 'text-[var(--ink)]' : 'text-white'}`}>
                           <ReactMarkdown>{msg.content}</ReactMarkdown>
                         </div>
+
+                        {/* Quick Provider Switch Helper if connection issue is detected in message */}
+                        {isAssistant && (msg.content.includes("Could not establish a connection") || msg.content.includes("Connection Refused") || msg.content.includes("credit balance is too low") || msg.content.includes("API Key Authentication Error")) && (
+                          <div className="mt-3 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center gap-2">
+                            <span className="text-[10px] font-bold text-amber-900 flex items-center gap-1">
+                              ⚡ Quick Switch:
+                            </span>
+                            {aiProvider !== 'gemini' && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetAiProvider('gemini')}
+                                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
+                              >
+                                <Cpu className="w-3 h-3" />
+                                <span>Switch to Gemini (Built-in)</span>
+                              </button>
+                            )}
+                            {aiProvider !== 'claude' && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetAiProvider('claude')}
+                                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                <span>Switch to Claude</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
 
                         <span
                           className={`text-[9px] block mt-2 font-semibold ${

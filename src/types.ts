@@ -226,9 +226,13 @@ export interface DiagramSpec {
   ballPositions: { x: number; y: number }[];
 }
 
+export type AIProvider = 'claude' | 'gemini' | 'openrouter';
+
 export interface ApiKeySettings {
   anthropicApiKey?: string;
   geminiApiKey?: string;
+  openrouterApiKey?: string; // e.g. "sk-or-v1-..."
+  openrouterModel?: string; // e.g. "meta-llama/llama-3.3-70b-instruct", "deepseek/deepseek-r1"
   updatedAt?: number;
   updatedBy?: string;
 }

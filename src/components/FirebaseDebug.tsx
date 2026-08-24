@@ -192,8 +192,9 @@ export const FirebaseDebugModal: React.FC<{ isOpen: boolean; onClose: () => void
     }
 
     // Test 6: Jarvis AI Connection
-    const aiProvider = localStorage.getItem('iiq_ai_provider') === 'gemini' ? 'gemini' : 'claude';
-    const providerLabel = aiProvider === 'gemini' ? 'Gemini' : 'Claude';
+    const rawAiProvider = localStorage.getItem('iiq_ai_provider');
+    const aiProvider = rawAiProvider === 'ollama' ? 'ollama' : (rawAiProvider === 'gemini' ? 'gemini' : 'claude');
+    const providerLabel = aiProvider === 'gemini' ? 'Gemini' : (aiProvider === 'ollama' ? 'Ollama' : 'Claude');
     addLog(`Testing Jarvis AI connection (provider: ${providerLabel})...`);
     try {
       const jarvisRes = await fetch('/api/jarvis', {
@@ -222,7 +223,7 @@ export const FirebaseDebugModal: React.FC<{ isOpen: boolean; onClose: () => void
         diag.tests.push({
           name: `Jarvis AI Connection (${providerLabel})`,
           status: 'error',
-          message: `Request failed (HTTP ${jarvisRes.status}): ${jarvisData.details || jarvisData.error || 'Unknown server error.'} Check that the server is deployed with API access and the relevant API key is set.`,
+          message: `Request failed (HTTP ${jarvisRes.status}): ${jarvisData.details || jarvisData.error || 'Unknown server error.'} Check that the server is deployed with API access and the relevant API key or Ollama URL is set.`,
           details: jarvisText.slice(0, 500),
         });
       } else if (typeof jarvisData.reply === 'string' && /ANTHROPIC_API_KEY|GEMINI_API_KEY/.test(jarvisData.reply)) {
@@ -238,7 +239,7 @@ export const FirebaseDebugModal: React.FC<{ isOpen: boolean; onClose: () => void
         diag.tests.push({
           name: `Jarvis AI Connection (${providerLabel})`,
           status: 'success',
-          message: `Jarvis responded successfully using ${jarvisData.provider === 'gemini' ? 'Gemini' : 'Claude'}.`,
+          message: `Jarvis responded successfully using ${jarvisData.provider || providerLabel}.`,
         });
       } else {
         addLog('Jarvis responded but with an unexpected payload shape.');

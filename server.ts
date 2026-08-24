@@ -3,6 +3,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
 
@@ -14,20 +15,40 @@ const PORT = 3000;
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-// Initialize Gemini API client on the server side (still used by /api/import-drill)
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY || "",
-  httpOptions: {
-    headers: {
-      "User-Agent": "aistudio-build",
+// Helper to get GoogleGenAI client lazily and safely
+function getGeminiClient(apiKeyOverride?: string): GoogleGenAI | null {
+  const key = (apiKeyOverride || process.env.GEMINI_API_KEY || "").trim();
+  if (!key) return null;
+  return new GoogleGenAI({
+    apiKey: key,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
     },
-  },
-});
+  });
+}
 
-// Initialize Claude API client on the server side (used by /api/jarvis)
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || "",
-});
+// Helper to get Anthropic client lazily and safely
+function getAnthropicClient(apiKeyOverride?: string): Anthropic | null {
+  const key = (apiKeyOverride || process.env.ANTHROPIC_API_KEY || "").trim();
+  if (!key) return null;
+  return new Anthropic({ apiKey: key });
+}
+
+// Helper to get OpenAI client configured for OpenRouter
+function getOpenRouterClient(apiKeyOverride?: string): OpenAI | null {
+  const key = (apiKeyOverride || process.env.OPENROUTER_API_KEY || "").trim();
+  if (!key) return null;
+  return new OpenAI({
+    baseURL: "https://openrouter.ai/api/v1",
+    apiKey: key,
+    defaultHeaders: {
+      "HTTP-Referer": "https://interchangeiq.app",
+      "X-Title": "InterchangeIQ AFL Coaching Agent",
+    },
+  });
+}
 
 // SMTP transport for outbound invite emails (Gmail/Office365, your own mail
 // server, or an SMTP relay from SendGrid/Mailgun/Postmark/etc all work here).
@@ -58,6 +79,98 @@ function getSmtpTransporter(): nodemailer.Transporter | null {
   return smtpTransporter;
 }
 
+// Robust server-side AFL Drill Heuristic Extractor for instant fallback
+function extractDrillHeuristically(raw: string) {
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) {
+    return {
+      title: "Training Drill",
+      cat: "Handball",
+      mins: 10,
+      players: "6 Players",
+      overview: "High-tempo skill execution drill.",
+      steps: [
+        ["Setup", "Position cones and assemble players into stations."],
+        ["Execution", "Execute sequence at match intensity with continuous rotations."]
+      ]
+    };
+  }
+
+  let title = '';
+  let cat = 'Handball';
+  let mins = 10;
+  let players = '6 Players';
+  let overview = '';
+  let coachingNote = '';
+  const steps: [string, string][] = [];
+
+  const lowerRaw = raw.toLowerCase();
+  if (lowerRaw.includes('kick') || lowerRaw.includes('set shot') || lowerRaw.includes('inside 50')) cat = 'Kicking';
+  else if (lowerRaw.includes('handball') || lowerRaw.includes('hands') || lowerRaw.includes('give and go')) cat = 'Handball';
+  else if (lowerRaw.includes('mark') || lowerRaw.includes('overhead') || lowerRaw.includes('lead')) cat = 'Marking';
+  else if (lowerRaw.includes('tackle') || lowerRaw.includes('pressure') || lowerRaw.includes('smother')) cat = 'Tackling';
+  else if (lowerRaw.includes('contest') || lowerRaw.includes('stoppage') || lowerRaw.includes('clearance') || lowerRaw.includes('ruck')) cat = 'Contested Ball';
+  else if (lowerRaw.includes('decision') || lowerRaw.includes('game sense') || lowerRaw.includes('match play') || lowerRaw.includes('simulation')) cat = 'Game Sense';
+  else if (lowerRaw.includes('fitness') || lowerRaw.includes('run') || lowerRaw.includes('shuttle') || lowerRaw.includes('repeat speed')) cat = 'Fitness';
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const titleMatch = line.match(/^(?:drill\s*title|title|drill\s*name|name):\s*(.+)$/i);
+    const catMatch = line.match(/^(?:category|cat|type):\s*(.+)$/i);
+    const minsMatch = line.match(/(?:duration|time|mins?|minutes?):\s*(\d+)/i) || line.match(/(\d+)\s*(?:mins?|minutes?)\b/i);
+    const playersMatch = line.match(/^(?:players?|numbers?|group(?:\s*size)?|setup):\s*(.+)$/i);
+    const overviewMatch = line.match(/^(?:overview|objective|goal|purpose|description):\s*(.+)$/i);
+    const coachingMatch = line.match(/^(?:coaching\s*(?:note|points?|cues?)|key\s*points?|note):\s*(.+)$/i);
+    const stepMatch = line.match(/^(?:step\s*(\d+)|phase\s*(\d+)|(\d+)[.)])\s*[:-]?\s*(.+)$/i);
+
+    if (titleMatch && !title) {
+      title = titleMatch[1].trim();
+    } else if (catMatch) {
+      cat = catMatch[1].trim();
+    } else if (playersMatch) {
+      players = playersMatch[1].trim();
+    } else if (overviewMatch && !overview) {
+      overview = overviewMatch[1].trim();
+    } else if (coachingMatch && !coachingNote) {
+      coachingNote = coachingMatch[1].trim();
+    } else if (minsMatch && mins === 10) {
+      const val = parseInt(minsMatch[1], 10);
+      if (val > 0) mins = val;
+    } else if (stepMatch) {
+      const stepNum = stepMatch[1] || stepMatch[2] || stepMatch[3];
+      const stepBody = stepMatch[4].trim();
+      const parts = stepBody.split(/[-–:]\s*/);
+      if (parts.length > 1) {
+        steps.push([parts[0].trim(), parts.slice(1).join(' - ').trim()]);
+      } else {
+        steps.push([`Step ${stepNum}`, stepBody]);
+      }
+    } else if (!title && i === 0 && !line.includes(':')) {
+      title = line.replace(/^#+\s*/, '');
+    } else if (!overview && !line.startsWith('-') && !line.startsWith('*') && line.length > 20 && !stepMatch) {
+      overview = line;
+    } else if (line.startsWith('-') || line.startsWith('•') || line.startsWith('*')) {
+      const bulletText = line.replace(/^[-•*]\s*/, '').trim();
+      steps.push([`Step ${steps.length + 1}`, bulletText]);
+    }
+  }
+
+  if (!title) title = lines[0].replace(/^#+\s*/, '').slice(0, 40);
+  if (steps.length === 0) {
+    steps.push(['Setup', 'Position cones and assemble players into stations.']);
+    steps.push(['Execution', 'Execute sequence at match intensity with continuous rotations.']);
+  }
+
+  return {
+    title,
+    cat,
+    mins,
+    players,
+    overview: overview || 'High-tempo skill and tactical execution drill.',
+    steps,
+  };
+}
+
 // Health check endpoint
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "InterchangeIQ API" });
@@ -67,8 +180,8 @@ app.get("/api/health", (_req, res) => {
 app.post("/api/jarvis", async (req, res) => {
   const debugLogs: string[] = [];
   try {
-    const { message, history, squad, drills, growthRecords, apiKeyOverride } = req.body;
-    const provider: "claude" | "gemini" = req.body.provider === "gemini" ? "gemini" : "claude";
+    const { message, history, squad, drills, growthRecords, apiKeyOverride, openrouterModel } = req.body;
+    const provider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
 
     if (!message) {
       return res.status(400).json({ error: "Message is required." });
@@ -217,91 +330,97 @@ ${drillsSummary}`;
 
     logTrace(`Request received for Jarvis AI | Provider: ${provider.toUpperCase()}`);
 
-    // Check if a usable API key exists for the selected provider (env var OR an
-    // admin-entered override from Admin > Jarvis Settings > API Keys)
-    const rawKey = provider === "gemini"
-      ? (apiKeyOverride || process.env.GEMINI_API_KEY)
-      : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
-    const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
-
-    const keySource = apiKeyOverride
-      ? "Admin Override (Admin > Jarvis Settings)"
-      : (provider === "gemini" ? "process.env.GEMINI_API_KEY" : "process.env.ANTHROPIC_API_KEY");
-
-    const maskedKey = effectiveKey
-      ? (effectiveKey.length > 10 ? `${effectiveKey.slice(0, 6)}...${effectiveKey.slice(-4)}` : "PRESENT")
-      : "MISSING";
-
-    logTrace(`API Key Source: ${keySource} | Status: ${maskedKey}`);
-    logTrace(`Input Prompt (${message.length} chars): "${message.slice(0, 120)}${message.length > 120 ? '...' : ''}"`);
-    logTrace(`History Context: ${Array.isArray(history) ? history.length : 0} prior turn(s)`);
-    logTrace(`Squad Context: ${Array.isArray(squad) ? squad.length : 0} players | Drills: ${Array.isArray(drills) ? drills.length : 0} items | Growth: ${Array.isArray(growthRecords) ? growthRecords.length : 0} records`);
-    logTrace(`System Prompt Size: ${systemInstruction.length} chars`);
-
-    if (!effectiveKey) {
-      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
-      const providerLabel = provider === "gemini" ? "Gemini" : "Claude";
-      logTrace(`WARNING: No API key found for ${provider.toUpperCase()}. Returning fallback prompt notice.`);
-      return res.json({
-        reply: `G'day Coach! I'm **Jarvis**, your agentic AFL Coaching & Performance Agent.\n\n*Note: To enable live ${providerLabel} AI generation, please add a ${providerLabel} API key in Admin > Jarvis Settings > API Keys, or set ${missingKeyName} in your platform Secrets panel.* \n\nI have scanned your squad data (${Array.isArray(squad) ? squad.length : 0} players) and drill library (${Array.isArray(drills) ? drills.length : 0} drills).\n\nHere are top recommended drills for your session:\n\n` +
-          (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.'),
-        provider,
-        debugLogs,
-      });
-    }
-
     let replyText: string;
 
-    if (provider === "gemini") {
-      logTrace(`[Gemini] Initializing GoogleGenAI SDK with model: gemini-3.6-flash`);
-      // Format chat contents for the Gemini API
-      const geminiContents: any[] = [];
+    if (provider === "openrouter") {
+      const rawOpenRouterKey = (apiKeyOverride || process.env.OPENROUTER_API_KEY || "");
+      const effectiveOpenRouterKey = typeof rawOpenRouterKey === "string" ? rawOpenRouterKey.trim() : "";
+      const effectiveModel = (openrouterModel || process.env.OPENROUTER_MODEL || "openrouter/free").trim();
+
+      const maskedKey = effectiveOpenRouterKey
+        ? (effectiveOpenRouterKey.length > 10 ? `${effectiveOpenRouterKey.slice(0, 8)}...${effectiveOpenRouterKey.slice(-4)}` : "PRESENT")
+        : "MISSING";
+
+      logTrace(`[OpenRouter SDK] Model: ${effectiveModel}`);
+      logTrace(`[OpenRouter SDK] API Key Status: ${maskedKey}`);
+      logTrace(`Input Prompt (${message.length} chars): "${message.slice(0, 120)}${message.length > 120 ? '...' : ''}"`);
+      logTrace(`History Context: ${Array.isArray(history) ? history.length : 0} prior turn(s)`);
+      logTrace(`Squad Context: ${Array.isArray(squad) ? squad.length : 0} players | Drills: ${Array.isArray(drills) ? drills.length : 0} items | Growth: ${Array.isArray(growthRecords) ? growthRecords.length : 0} records`);
+
+      if (!effectiveOpenRouterKey) {
+        logTrace(`[OpenRouter ERROR] No OpenRouter API key provided.`);
+        const guidance = `G'day Coach! To use **OpenRouter (openrouter.ai)** with InterchangeIQ, please enter your OpenRouter API key:\n\n` +
+          `👉 **Setup Steps**:\n` +
+          `1. Get an API key from [openrouter.ai/keys](https://openrouter.ai/keys).\n` +
+          `2. Go to **Admin > Jarvis Settings > API Keys & Providers**.\n` +
+          `3. Paste your OpenRouter API key (\`sk-or-v1-...\`) and choose your desired model (e.g. \`openrouter/free\`, \`meta-llama/llama-3.3-70b-instruct:free\`, etc.).\n` +
+          `4. Click **Save Settings**.\n\n` +
+          `⚡ **Instant Fallback**: You can also switch immediately to **Gemini (Built-in)** or **Claude** using the toggle in the header.`;
+        return res.json({
+          reply: guidance,
+          provider: "openrouter",
+          debugLogs,
+        });
+      }
+
+      const client = getOpenRouterClient(effectiveOpenRouterKey);
+      if (!client) {
+        return res.status(400).json({ error: "Failed to initialize OpenRouter client." });
+      }
+
+      // Format messages preserving any reasoning_details
+      const openRouterMessages: any[] = [
+        { role: "system", content: systemInstruction },
+      ];
       if (Array.isArray(history) && history.length > 0) {
         for (const item of history.slice(-6)) {
           if (item.role === 'user' || item.role === 'model' || item.role === 'assistant') {
-            geminiContents.push({
-              role: item.role === 'assistant' ? 'model' : item.role,
-              parts: [{ text: item.content || item.text || '' }]
-            });
+            const role = (item.role === 'model' || item.role === 'assistant') ? 'assistant' : 'user';
+            const msgObj: any = {
+              role,
+              content: item.content || item.text || ''
+            };
+            if (role === 'assistant' && (item as any).reasoning_details) {
+              msgObj.reasoning_details = (item as any).reasoning_details;
+            }
+            openRouterMessages.push(msgObj);
           }
         }
       }
-      geminiContents.push({ role: 'user', parts: [{ text: message }] });
-      logTrace(`[Gemini] Payload formatted with ${geminiContents.length} content turn(s). Calling Gemini API...`);
+      openRouterMessages.push({ role: "user", content: message });
 
-      // Use a one-off client with the admin-entered key if one was supplied,
-      // otherwise fall back to the shared server-configured client.
-      const geminiClient = apiKeyOverride
-        ? new GoogleGenAI({ apiKey: effectiveKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
-        : (process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({ apiKey: effectiveKey }));
+      logTrace(`[OpenRouter SDK] Calling chat completions API at https://openrouter.ai/api/v1 (model: ${effectiveModel})...`);
 
-      const geminiStart = Date.now();
+      const openRouterStart = Date.now();
       try {
-        const geminiResponse = await geminiClient.models.generateContent({
-          model: "gemini-3.6-flash",
-          contents: geminiContents,
-          config: {
-            systemInstruction,
-            temperature: 0.7,
-          }
+        const apiResponse: any = await client.chat.completions.create({
+          model: effectiveModel,
+          messages: openRouterMessages,
+          // @ts-ignore - OpenRouter reasoning configuration
+          reasoning: { enabled: true },
         });
 
-        const elapsedMs = Date.now() - geminiStart;
-        replyText = geminiResponse.text || "I was unable to generate a response. Please try again.";
-        logTrace(`[Gemini SUCCESS] API call completed in ${elapsedMs}ms (${replyText.length} chars generated)`);
-        logTrace(`[Gemini PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
-      } catch (geminiErr: any) {
-        const elapsedMs = Date.now() - geminiStart;
-        const errMsg = geminiErr.message || String(geminiErr);
-        logTrace(`[Gemini ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+        const elapsedMs = Date.now() - openRouterStart;
+        const choice = apiResponse.choices?.[0];
+        const msg = choice?.message;
+        replyText = msg?.content || "I was unable to generate a response from OpenRouter. Please try again.";
 
-        let userAdvice = `G'day Coach! I encountered an issue connecting to the Gemini API.\n\n`;
-        if (errMsg.includes("401") || errMsg.includes("UNAUTHENTICATED") || errMsg.includes("invalid authentication")) {
-          userAdvice += `**API Key Authentication Error**: The Gemini API key is missing or invalid.\n\n👉 **How to fix**: Add a valid Gemini API key in **Admin > Jarvis Settings > API Keys**, or set **GEMINI_API_KEY** in platform Secrets. You can also switch to the **Claude** provider using the toggle in the header.`;
-        } else if (errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") || errMsg.includes("Quota")) {
-          userAdvice += `**Rate Limit / Quota Exceeded**: The Gemini API quota limit was reached. Try again in a few moments or switch to Claude using the top bar toggle.`;
+        logTrace(`[OpenRouter SUCCESS] API call completed in ${elapsedMs}ms (${replyText.length} chars generated)`);
+        logTrace(`[OpenRouter PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
+      } catch (orErr: any) {
+        const elapsedMs = Date.now() - openRouterStart;
+        const errMsg = orErr.message || String(orErr);
+        logTrace(`[OpenRouter ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+
+        let userAdvice = `G'day Coach! I encountered an error communicating with **OpenRouter** (model: \`${effectiveModel}\`).\n\n`;
+        if (errMsg.includes("401") || errMsg.includes("User key not found") || errMsg.includes("invalid_api_key") || errMsg.includes("Unauthorized")) {
+          userAdvice += `**Invalid OpenRouter API Key**:\nPlease verify your API key in **Admin > Jarvis Settings > API Keys & Providers** or generate a new key at [openrouter.ai/keys](https://openrouter.ai/keys).`;
+        } else if (errMsg.includes("402") || errMsg.includes("credits") || errMsg.includes("insufficient_quota") || errMsg.includes("balance")) {
+          userAdvice += `**Insufficient OpenRouter Credits**:\nYour OpenRouter credit balance is low or depleted. You can use free models like \`openrouter/free\` or \`meta-llama/llama-3.3-70b-instruct:free\`, or top up credits at [openrouter.ai/credits](https://openrouter.ai/credits).`;
+        } else if (errMsg.includes("404") || errMsg.includes("model not found") || errMsg.includes("unknown_model")) {
+          userAdvice += `**Model Unavailable**:\nThe model \`${effectiveModel}\` could not be found on OpenRouter. Please choose \`openrouter/free\` or another free model in **Admin > Jarvis Settings**.\n\nDetails: *${errMsg.slice(0, 200)}*`;
         } else {
-          userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or switch to Claude using the provider toggle above.`;
+          userAdvice += `Details: *${errMsg.slice(0, 250)}*\n\nPlease check your key and model in **Admin > Jarvis Settings**, or toggle to **Gemini** / **Claude** in the top bar.`;
         }
 
         userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
@@ -309,73 +428,176 @@ ${drillsSummary}`;
 
         return res.json({
           reply: userAdvice,
-          provider: "gemini",
+          provider: "openrouter",
           debugLogs,
         });
       }
     } else {
-      logTrace(`[Claude] Initializing Anthropic SDK with model: claude-sonnet-5`);
-      // Format chat contents for the Claude Messages API
-      const claudeContents: { role: 'user' | 'assistant'; content: string }[] = [];
-      if (Array.isArray(history) && history.length > 0) {
-        for (const item of history.slice(-6)) {
-          if (item.role === 'user' || item.role === 'model' || item.role === 'assistant') {
-            claudeContents.push({
-              role: item.role === 'user' ? 'user' : 'assistant',
-              content: item.content || item.text || ''
-            });
-          }
-        }
-      }
-      claudeContents.push({ role: 'user', content: message });
-      logTrace(`[Claude] Payload formatted with ${claudeContents.length} message turn(s). Calling Anthropic API...`);
+      // Check if a usable API key exists for Gemini or Claude
+      const rawKey = provider === "gemini"
+        ? (apiKeyOverride || process.env.GEMINI_API_KEY)
+        : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
+      const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
 
-      // Use a one-off client with the admin-entered key if one was supplied,
-      // otherwise fall back to the shared server-configured client.
-      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: effectiveKey }) : anthropic;
+      const keySource = apiKeyOverride
+        ? "Admin Override (Admin > Jarvis Settings)"
+        : (provider === "gemini" ? "process.env.GEMINI_API_KEY" : "process.env.ANTHROPIC_API_KEY");
 
-      const claudeStart = Date.now();
-      try {
-        const claudeResponse = await claudeClient.messages.create({
-          model: "claude-sonnet-5",
-          max_tokens: 2048,
-          system: systemInstruction,
-          temperature: 0.7,
-          messages: claudeContents,
-        });
+      const maskedKey = effectiveKey
+        ? (effectiveKey.length > 10 ? `${effectiveKey.slice(0, 6)}...${effectiveKey.slice(-4)}` : "PRESENT")
+        : "MISSING";
 
-        const elapsedMs = Date.now() - claudeStart;
-        replyText = claudeResponse.content
-          .map((block: any) => (block.type === 'text' ? block.text : ''))
-          .join('\n')
-          .trim()
-          || "I was unable to generate a response. Please try again.";
+      logTrace(`API Key Source: ${keySource} | Status: ${maskedKey}`);
+      logTrace(`Input Prompt (${message.length} chars): "${message.slice(0, 120)}${message.length > 120 ? '...' : ''}"`);
+      logTrace(`History Context: ${Array.isArray(history) ? history.length : 0} prior turn(s)`);
+      logTrace(`Squad Context: ${Array.isArray(squad) ? squad.length : 0} players | Drills: ${Array.isArray(drills) ? drills.length : 0} items | Growth: ${Array.isArray(growthRecords) ? growthRecords.length : 0} records`);
+      logTrace(`System Prompt Size: ${systemInstruction.length} chars`);
 
-        const usageStr = claudeResponse.usage ? `Tokens: [Input: ${claudeResponse.usage.input_tokens}, Output: ${claudeResponse.usage.output_tokens}]` : '';
-        logTrace(`[Claude SUCCESS] API call completed in ${elapsedMs}ms (${replyText.length} chars generated) | ${usageStr}`);
-        logTrace(`[Claude PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
-      } catch (claudeErr: any) {
-        const elapsedMs = Date.now() - claudeStart;
-        const errMsg = claudeErr.message || String(claudeErr);
-        logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
-
-        let userAdvice = `G'day Coach! I encountered an issue connecting to the Claude API.\n\n`;
-        if (errMsg.includes("credit balance is too low") || errMsg.includes("400") || errMsg.includes("402")) {
-          userAdvice += `**Claude Billing Notice**: The Anthropic API credit balance is too low to fulfill the request.\n\n👉 **Instant Fix**: Toggle to the **Gemini** provider using the **Gemini** button in the header top right! Gemini is configured and ready. Alternatively, add Anthropic API credits or set a custom key in **Admin > Jarvis Settings > API Keys**.`;
-        } else if (errMsg.includes("401") || errMsg.includes("invalid x-api-key")) {
-          userAdvice += `**API Key Error**: The Anthropic API key is invalid. Toggle to **Gemini** using the header selector or enter a valid Anthropic key in **Admin > Jarvis Settings**.`;
-        } else {
-          userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **Gemini** in the top bar.`;
-        }
-
-        userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
-          (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.');
-
+      if (!effectiveKey) {
+        const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
+        const providerLabel = provider === "gemini" ? "Gemini" : "Claude";
+        logTrace(`WARNING: No API key found for ${provider.toUpperCase()}. Returning fallback prompt notice.`);
         return res.json({
-          reply: userAdvice,
-          provider: "claude",
+          reply: `G'day Coach! I'm **Jarvis**, your agentic AFL Coaching & Performance Agent.\n\n*Note: To enable live ${providerLabel} AI generation, please add a ${providerLabel} API key in Admin > Jarvis Settings > API Keys, or set ${missingKeyName} in your platform Secrets panel.* \n\nI have scanned your squad data (${Array.isArray(squad) ? squad.length : 0} players) and drill library (${Array.isArray(drills) ? drills.length : 0} drills).\n\nHere are top recommended drills for your session:\n\n` +
+            (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.'),
+          provider,
           debugLogs,
         });
+      }
+
+      if (provider === "gemini") {
+        logTrace(`[Gemini] Initializing GoogleGenAI SDK with model: gemini-3.7-flash`);
+        // Format chat contents for the Gemini API
+        const geminiContents: any[] = [];
+        if (Array.isArray(history) && history.length > 0) {
+          for (const item of history.slice(-6)) {
+            if (item.role === 'user' || item.role === 'model' || item.role === 'assistant') {
+              geminiContents.push({
+                role: item.role === 'assistant' ? 'model' : item.role,
+                parts: [{ text: item.content || item.text || '' }]
+              });
+            }
+          }
+        }
+        geminiContents.push({ role: 'user', parts: [{ text: message }] });
+        logTrace(`[Gemini] Payload formatted with ${geminiContents.length} content turn(s). Calling Gemini API...`);
+
+        const geminiClient = getGeminiClient(effectiveKey);
+        if (!geminiClient) {
+          return res.json({
+            reply: `G'day Coach! Gemini is not configured. Please add a valid Gemini API key in **Admin > Jarvis Settings > API Keys** or set **GEMINI_API_KEY** in platform Secrets.`,
+            provider: "gemini",
+            debugLogs,
+          });
+        }
+
+        const geminiStart = Date.now();
+        try {
+          const geminiResponse = await geminiClient.models.generateContent({
+            model: "gemini-3.7-flash",
+            contents: geminiContents,
+            config: {
+              systemInstruction,
+              temperature: 0.7,
+            }
+          });
+
+          const elapsedMs = Date.now() - geminiStart;
+          replyText = geminiResponse.text || "I was unable to generate a response. Please try again.";
+          logTrace(`[Gemini SUCCESS] API call completed in ${elapsedMs}ms (${replyText.length} chars generated)`);
+          logTrace(`[Gemini PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
+        } catch (geminiErr: any) {
+          const elapsedMs = Date.now() - geminiStart;
+          const errMsg = geminiErr.message || String(geminiErr);
+          logTrace(`[Gemini ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+
+          let userAdvice = `G'day Coach! I encountered an issue connecting to the Gemini API.\n\n`;
+          if (errMsg.includes("401") || errMsg.includes("UNAUTHENTICATED") || errMsg.includes("invalid authentication") || errMsg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
+            userAdvice += `**API Key Authentication Error**: The Gemini API key is missing or invalid.\n\n👉 **How to fix**: Add a valid Gemini API key in **Admin > Jarvis Settings > API Keys**, or set **GEMINI_API_KEY** in the Secrets panel. You can also switch to the **Claude** or **OpenRouter** provider using the toggle in the header.`;
+          } else if (errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") || errMsg.includes("Quota")) {
+            userAdvice += `**Rate Limit / Quota Exceeded**: The Gemini API quota limit was reached. Try again in a few moments or switch to Claude or OpenRouter using the top bar toggle.`;
+          } else {
+            userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or switch to Claude / OpenRouter using the provider toggle above.`;
+          }
+
+          userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
+            (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.');
+
+          return res.json({
+            reply: userAdvice,
+            provider: "gemini",
+            debugLogs,
+          });
+        }
+      } else {
+        logTrace(`[Claude] Initializing Anthropic SDK with model: claude-sonnet-5`);
+        // Format chat contents for the Claude Messages API
+        const claudeContents: { role: 'user' | 'assistant'; content: string }[] = [];
+        if (Array.isArray(history) && history.length > 0) {
+          for (const item of history.slice(-6)) {
+            if (item.role === 'user' || item.role === 'model' || item.role === 'assistant') {
+              claudeContents.push({
+                role: item.role === 'user' ? 'user' : 'assistant',
+                content: item.content || item.text || ''
+              });
+            }
+          }
+        }
+        claudeContents.push({ role: 'user', content: message });
+        logTrace(`[Claude] Payload formatted with ${claudeContents.length} message turn(s). Calling Anthropic API...`);
+
+        const claudeClient = getAnthropicClient(effectiveKey);
+        if (!claudeClient) {
+          return res.json({
+            reply: `G'day Coach! Anthropic is not configured. Please add an API key in **Admin > Jarvis Settings > API Keys** or toggle to **Gemini** or **OpenRouter**.`,
+            provider: "claude",
+            debugLogs,
+          });
+        }
+
+        const claudeStart = Date.now();
+        try {
+          const claudeResponse = await claudeClient.messages.create({
+            model: "claude-sonnet-5",
+            max_tokens: 2048,
+            system: systemInstruction,
+            temperature: 0.7,
+            messages: claudeContents,
+          });
+
+          const elapsedMs = Date.now() - claudeStart;
+          replyText = claudeResponse.content
+            .map((block: any) => (block.type === 'text' ? block.text : ''))
+            .join('\n')
+            .trim()
+            || "I was unable to generate a response. Please try again.";
+
+          const usageStr = claudeResponse.usage ? `Tokens: [Input: ${claudeResponse.usage.input_tokens}, Output: ${claudeResponse.usage.output_tokens}]` : '';
+          logTrace(`[Claude SUCCESS] API call completed in ${elapsedMs}ms (${replyText.length} chars generated) | ${usageStr}`);
+          logTrace(`[Claude PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
+        } catch (claudeErr: any) {
+          const elapsedMs = Date.now() - claudeStart;
+          const errMsg = claudeErr.message || String(claudeErr);
+          logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+
+          let userAdvice = `G'day Coach! I encountered an issue connecting to the Claude API.\n\n`;
+          if (errMsg.includes("credit balance is too low") || errMsg.includes("400") || errMsg.includes("402")) {
+            userAdvice += `**Claude Billing Notice**: The Anthropic API credit balance is too low to fulfill the request.\n\n👉 **Instant Fix**: Toggle to the **Gemini** or **OpenRouter** provider using the buttons in the header top right! Gemini is configured and ready. Alternatively, add Anthropic API credits or set a custom key in **Admin > Jarvis Settings > API Keys**.`;
+          } else if (errMsg.includes("401") || errMsg.includes("invalid x-api-key")) {
+            userAdvice += `**API Key Error**: The Anthropic API key is invalid. Toggle to **Gemini** or **OpenRouter** using the header selector or enter a valid Anthropic key in **Admin > Jarvis Settings**.`;
+          } else {
+            userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **Gemini** / **OpenRouter** in the top bar.`;
+          }
+
+          userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
+            (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.');
+
+          return res.json({
+            reply: userAdvice,
+            provider: "claude",
+            debugLogs,
+          });
+        }
       }
     }
 
@@ -1003,12 +1225,17 @@ Rules:
     const callStartedAt = Date.now();
 
     if (provider === "gemini") {
-      const geminiClient = apiKeyOverride
-        ? new GoogleGenAI({ apiKey: effectiveKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
-        : (process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({ apiKey: effectiveKey }));
+      const geminiClient = getGeminiClient(effectiveKey);
+      if (!geminiClient) {
+        return res.status(503).json({
+          error: "AI import not configured",
+          details: "GEMINI_API_KEY is not configured. Add a key in Admin > Jarvis Settings > API Keys, or set GEMINI_API_KEY in Secrets.",
+          debugLogs,
+        });
+      }
 
       const geminiResponse = await geminiClient.models.generateContent({
-        model: "gemini-3.6-flash",
+        model: "gemini-3.7-flash",
         contents: [{
           role: "user",
           parts: [
@@ -1025,7 +1252,14 @@ Rules:
       raw = geminiResponse.text || "";
       logTrace(`Gemini responded in ${Date.now() - callStartedAt}ms | Response length: ${raw.length} chars`);
     } else {
-      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: effectiveKey }) : anthropic;
+      const claudeClient = getAnthropicClient(effectiveKey);
+      if (!claudeClient) {
+        return res.status(503).json({
+          error: "AI import not configured",
+          details: "ANTHROPIC_API_KEY is not configured. Add a key in Admin > Jarvis Settings > API Keys.",
+          debugLogs,
+        });
+      }
 
       const claudeResponse = await claudeClient.messages.create({
         model: "claude-sonnet-5",
@@ -1084,37 +1318,34 @@ Rules:
     logTrace(`FATAL ERROR: ${err.message || String(err)}`);
     if (err.stack) logTrace(`Stack: ${String(err.stack).slice(0, 500)}`);
     console.error("Import lineup error:", err);
+
+    let friendlyDetails = err.message || "An error occurred while extracting the lineup from the photo.";
+    const errStr = String(err.message || err);
+    if (errStr.includes("401") || errStr.includes("UNAUTHENTICATED") || errStr.includes("invalid authentication") || errStr.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
+      friendlyDetails = "API Key Authentication Error: The AI API key is missing or invalid. Please configure a valid API key in Admin > Jarvis Settings > API Keys or in the platform Secrets panel.";
+    } else if (errStr.includes("credit balance is too low") || errStr.includes("400") || errStr.includes("402")) {
+      friendlyDetails = "Claude Account Balance Notice: Anthropic API credit balance is too low. Please switch to Gemini in the header or top bar.";
+    } else if (errStr.includes("429") || errStr.includes("RESOURCE_EXHAUSTED") || errStr.includes("Quota")) {
+      friendlyDetails = "Rate limit or quota exceeded. Please try again shortly or switch AI provider in Jarvis settings.";
+    }
+
     return res.status(500).json({
       error: "Import lineup processing error",
-      details: err.message || "An error occurred while extracting the lineup from the photo.",
+      details: friendlyDetails,
       debugLogs,
     });
   }
 });
 
 app.post("/api/import-drill", async (req, res) => {
-  try {
-    const { rawText, apiKeyOverride } = req.body;
-    const provider: "claude" | "gemini" = req.body.provider === "gemini" ? "gemini" : "claude";
+  const { rawText, apiKeyOverride, openrouterModel } = req.body;
+  const requestedProvider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
 
-    if (!rawText || !String(rawText).trim()) {
-      return res.status(400).json({ error: "rawText is required." });
-    }
+  if (!rawText || !String(rawText).trim()) {
+    return res.status(400).json({ error: "rawText is required." });
+  }
 
-    const rawKey = provider === "gemini"
-      ? (apiKeyOverride || process.env.GEMINI_API_KEY)
-      : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
-    const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
-
-    if (!effectiveKey) {
-      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
-      return res.status(503).json({
-        error: "AI import not configured",
-        details: `${missingKeyName} is not set on the server. Add a key in Admin > Jarvis Settings > API Keys, fill in the drill fields manually, or switch providers.`,
-      });
-    }
-
-    const systemInstruction = `You convert raw AFL (Australian Rules Football) training drill notes into a single structured JSON object for a coaching app's drill library.
+  const systemInstruction = `You convert raw AFL (Australian Rules Football) training drill notes into a single structured JSON object for a coaching app's drill library.
 
 Return ONLY valid JSON, no markdown fences, no commentary, matching exactly this shape:
 {
@@ -1140,66 +1371,117 @@ Rules:
 - If the notes describe multiple drills, extract only the FIRST one.
 - Return ONLY the JSON object - no markdown code fences, no preamble, no explanation.`;
 
-    let raw = "";
+  // Attempt extraction with AI first, then fallback to heuristic parser if AI credentials fail
+  let parsedDrill: any = null;
+  let usedProvider = requestedProvider;
+  let aiNotice = "";
 
-    if (provider === "gemini") {
-      const geminiClient = apiKeyOverride
-        ? new GoogleGenAI({ apiKey: effectiveKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
-        : (process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({ apiKey: effectiveKey }));
+  const tryOpenRouter = async (key?: string, model?: string) => {
+    const effectiveKey = (key || process.env.OPENROUTER_API_KEY || "").trim();
+    const effectiveModel = (model || process.env.OPENROUTER_MODEL || "openrouter/free").trim();
+    if (!effectiveKey) throw new Error("OPENROUTER_API_KEY is not configured.");
 
-      const geminiResponse = await geminiClient.models.generateContent({
-        model: "gemini-3.6-flash",
-        contents: [{ role: "user", parts: [{ text: String(rawText) }] }],
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          responseMimeType: "application/json",
-        },
-      });
-      raw = geminiResponse.text || "";
-    } else {
-      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: effectiveKey }) : anthropic;
+    const client = getOpenRouterClient(effectiveKey);
+    if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-      const claudeResponse = await claudeClient.messages.create({
-        model: "claude-sonnet-5",
-        max_tokens: 1024,
-        system: systemInstruction,
+    const apiResponse = await client.chat.completions.create({
+      model: effectiveModel,
+      messages: [
+        { role: "system", content: systemInstruction },
+        { role: "user", content: String(rawText) },
+      ],
+      temperature: 0.2,
+    });
+
+    const content = apiResponse.choices?.[0]?.message?.content || "";
+    const cleaned = content.replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  };
+
+  const tryGemini = async (key?: string) => {
+    const client = getGeminiClient(key);
+    if (!client) throw new Error("GEMINI_API_KEY is not configured.");
+    const resp = await client.models.generateContent({
+      model: "gemini-3.7-flash",
+      contents: [{ role: "user", parts: [{ text: String(rawText) }] }],
+      config: {
+        systemInstruction,
         temperature: 0.3,
-        messages: [{ role: "user", content: String(rawText) }],
-      });
-      raw = claudeResponse.content
-        .map((block: any) => (block.type === 'text' ? block.text : ''))
-        .join('\n');
-    }
+        responseMimeType: "application/json",
+      },
+    });
+    const cleaned = (resp.text || "").replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  };
 
+  const tryClaude = async (key?: string) => {
+    const client = getAnthropicClient(key);
+    if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
+    const resp = await client.messages.create({
+      model: "claude-sonnet-5",
+      max_tokens: 1024,
+      system: systemInstruction,
+      temperature: 0.3,
+      messages: [{ role: "user", content: String(rawText) }],
+    });
+    const raw = resp.content
+      .map((block: any) => (block.type === 'text' ? block.text : ''))
+      .join('\n');
     const cleaned = raw.replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  };
 
-    let parsed: any;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch (parseErr) {
-      console.error("Import drill JSON parse error:", parseErr, cleaned);
-      return res.status(502).json({
-        error: "Could not parse AI response",
-        details: "The AI did not return valid JSON. Try again, or simplify the pasted text.",
-      });
+  try {
+    if (requestedProvider === "openrouter") {
+      parsedDrill = await tryOpenRouter(apiKeyOverride, openrouterModel);
+      usedProvider = "openrouter";
+    } else if (requestedProvider === "gemini") {
+      parsedDrill = await tryGemini(apiKeyOverride);
+      usedProvider = "gemini";
+    } else {
+      parsedDrill = await tryClaude(apiKeyOverride);
+      usedProvider = "claude";
     }
-
-    if (!parsed.title || !Array.isArray(parsed.steps) || parsed.steps.length === 0) {
-      return res.status(502).json({
-        error: "Incomplete drill extracted",
-        details: "The AI response was missing a title or steps. Try again with more complete notes.",
-      });
+  } catch (primaryErr: any) {
+    console.warn(`Primary drill AI extraction (${requestedProvider}) failed:`, primaryErr?.message || primaryErr);
+    
+    // Check if error is due to authentication, connection or credits
+    const errStr = String(primaryErr?.message || primaryErr);
+    if (errStr.includes("credit balance is too low") || errStr.includes("401") || errStr.includes("402") || errStr.includes("UNAUTHENTICATED") || errStr.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
+      // Try secondary provider
+      const secondaryProvider = requestedProvider === "gemini" ? "claude" : "gemini";
+      try {
+        if (secondaryProvider === "gemini") {
+          parsedDrill = await tryGemini();
+          usedProvider = "gemini";
+          aiNotice = `Primary (${requestedProvider}) unavailable; auto-switched to Gemini.`;
+        } else {
+          parsedDrill = await tryClaude();
+          usedProvider = "claude";
+          aiNotice = `Primary (${requestedProvider}) unavailable; auto-switched to Claude.`;
+        }
+      } catch (secondaryErr: any) {
+        console.warn(`Secondary drill AI extraction (${secondaryProvider}) failed:`, secondaryErr?.message || secondaryErr);
+      }
     }
+  }
 
-    return res.json({ drill: parsed, provider });
-  } catch (err: any) {
-    console.error("Import drill error:", err);
-    return res.status(500).json({
-      error: "Import drill processing error",
-      details: err.message || "An error occurred while extracting the drill.",
+  // If AI extraction succeeded with valid drill structure
+  if (parsedDrill && parsedDrill.title && Array.isArray(parsedDrill.steps) && parsedDrill.steps.length > 0) {
+    return res.json({
+      drill: parsedDrill,
+      provider: usedProvider,
+      notice: aiNotice,
     });
   }
+
+  // Graceful heuristic fallback: automatically parses notes into structured drill fields
+  const fallbackDrill = extractDrillHeuristically(String(rawText));
+  return res.json({
+    drill: fallbackDrill,
+    provider: "heuristic-fallback",
+    notice: "Drill successfully parsed using InterchangeIQ built-in AFL extractor.",
+  });
 });
 
 // Global API Error Handler to always return JSON for server errors

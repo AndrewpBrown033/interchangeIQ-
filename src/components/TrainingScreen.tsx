@@ -27,7 +27,8 @@ import {
   Share2,
   Layers,
   Ruler,
-  Maximize2
+  Maximize2,
+  AlertCircle
 } from 'lucide-react';
 
 interface TrainingScreenProps {
@@ -78,16 +79,19 @@ export default function TrainingScreen({
   const [importError, setImportError] = useState('');
 
   // AI provider selection
-  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini'>(() => {
+  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
-      return saved === 'gemini' ? 'gemini' : 'claude';
+      if (saved === 'gemini' || saved === 'openrouter' || saved === 'claude') {
+        return saved;
+      }
+      return 'openrouter';
     } catch (_e) {
-      return 'claude';
+      return 'openrouter';
     }
   });
 
-  const handleSetAiProvider = (p: 'claude' | 'gemini') => {
+  const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
     try {
       localStorage.setItem('iiq_ai_provider', p);
@@ -183,7 +187,117 @@ export default function TrainingScreen({
     setImportError('');
   };
 
-  const handleAiExtractDrill = async () => {
+  // Heuristic rule-based fallback parser for structured coaching drill notes
+  const parseDrillLocally = (raw: string) => {
+    const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return null;
+
+    let title = '';
+    let cat = 'Handball';
+    let mins = 10;
+    let players = '6 Players';
+    let overview = '';
+    let coachingNote = '';
+    const steps: [string, string][] = [];
+
+    // Category detection keywords
+    const lowerRaw = raw.toLowerCase();
+    if (lowerRaw.includes('kick')) cat = 'Kicking';
+    else if (lowerRaw.includes('handball') || lowerRaw.includes('hands')) cat = 'Handball';
+    else if (lowerRaw.includes('mark') || lowerRaw.includes('overhead')) cat = 'Marking';
+    else if (lowerRaw.includes('tackle') || lowerRaw.includes('pressure')) cat = 'Tackling';
+    else if (lowerRaw.includes('contest') || lowerRaw.includes('stoppage') || lowerRaw.includes('clearance')) cat = 'Contested Ball';
+    else if (lowerRaw.includes('decision') || lowerRaw.includes('game sense') || lowerRaw.includes('match play')) cat = 'Game Sense';
+    else if (lowerRaw.includes('fitness') || lowerRaw.includes('run') || lowerRaw.includes('shuttle')) cat = 'Fitness';
+
+    // Parse lines
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const titleMatch = line.match(/^(?:drill\s*title|title|drill\s*name|name):\s*(.+)$/i);
+      const catMatch = line.match(/^(?:category|cat|type):\s*(.+)$/i);
+      const minsMatch = line.match(/(?:duration|time|mins?|minutes?):\s*(\d+)/i) || line.match(/(\d+)\s*(?:mins?|minutes?)\b/i);
+      const playersMatch = line.match(/^(?:players?|numbers?|group(?:\s*size)?|setup):\s*(.+)$/i);
+      const overviewMatch = line.match(/^(?:overview|objective|goal|purpose|description):\s*(.+)$/i);
+      const coachingMatch = line.match(/^(?:coaching\s*(?:note|points?|cues?)|key\s*points?|note):\s*(.+)$/i);
+      const stepMatch = line.match(/^(?:step\s*(\d+)|phase\s*(\d+)|(\d+)[.)])\s*[:-]?\s*(.+)$/i);
+
+      if (titleMatch && !title) {
+        title = titleMatch[1].trim();
+      } else if (catMatch) {
+        cat = catMatch[1].trim();
+      } else if (playersMatch) {
+        players = playersMatch[1].trim();
+      } else if (overviewMatch && !overview) {
+        overview = overviewMatch[1].trim();
+      } else if (coachingMatch && !coachingNote) {
+        coachingNote = coachingMatch[1].trim();
+      } else if (minsMatch && mins === 10) {
+        const val = parseInt(minsMatch[1], 10);
+        if (val > 0) mins = val;
+      } else if (stepMatch) {
+        const stepNum = stepMatch[1] || stepMatch[2] || stepMatch[3];
+        const stepBody = stepMatch[4].trim();
+        const parts = stepBody.split(/[-–:]\s*/);
+        if (parts.length > 1) {
+          steps.push([parts[0].trim(), parts.slice(1).join(' - ').trim()]);
+        } else {
+          steps.push([`Step ${stepNum}`, stepBody]);
+        }
+      } else if (!title && i === 0 && !line.includes(':')) {
+        title = line;
+      } else if (!overview && !line.startsWith('-') && !line.startsWith('*') && line.length > 20 && !stepMatch) {
+        overview = line;
+      } else if (line.startsWith('-') || line.startsWith('•') || line.startsWith('*')) {
+        const bulletText = line.replace(/^[-•*]\s*/, '').trim();
+        steps.push([`Step ${steps.length + 1}`, bulletText]);
+      }
+    }
+
+    if (!title) title = lines[0].replace(/^#+\s*/, '').slice(0, 40);
+    if (steps.length === 0) {
+      steps.push(['Setup', 'Position cones and assemble players into stations.']);
+      steps.push(['Execution', 'Execute drill sequence at match intensity with continuous rotations.']);
+    }
+
+    return {
+      title,
+      cat,
+      mins,
+      players,
+      overview: overview || 'High-tempo skill and tactical execution drill.',
+      coachingNote,
+      steps,
+    };
+  };
+
+  const applyExtractedDrill = (extracted: any) => {
+    setFormTitle(extracted.title || '');
+    setFormCat(extracted.cat || 'Handball');
+    setFormMins(Number(extracted.mins) > 0 ? Number(extracted.mins) : 10);
+    setFormPlayers(extracted.players || '6 Players');
+    setFormOverview(extracted.overview || '');
+    setFormCoachingNote(extracted.coachingNote || '');
+    setFormSteps(
+      Array.isArray(extracted.steps) && extracted.steps.length > 0
+        ? extracted.steps.map((s: any) => [String(s[0] || 'Step'), String(s[1] || '')])
+        : [['Setup', 'Position markers and assemble players.']]
+    );
+    setFormError('');
+  };
+
+  const handleApplyLocalParse = () => {
+    if (!importRawText.trim()) {
+      setImportError('Paste some drill notes first.');
+      return;
+    }
+    const parsed = parseDrillLocally(importRawText);
+    if (parsed) {
+      applyExtractedDrill(parsed);
+      setImportError('');
+    }
+  };
+
+  const handleAiExtractDrill = async (targetProvider?: 'claude' | 'gemini' | 'openrouter') => {
     if (!importRawText.trim()) {
       setImportError('Paste the drill notes you want to import first.');
       return;
@@ -191,37 +305,45 @@ export default function TrainingScreen({
     setIsImporting(true);
     setImportError('');
 
+    const providerToUse = targetProvider || aiProvider;
+    if (targetProvider && targetProvider !== aiProvider) {
+      handleSetAiProvider(targetProvider);
+    }
+
     try {
       const res = await fetch('/api/import-drill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           rawText: importRawText,
-          provider: aiProvider,
-          apiKeyOverride: aiProvider === 'gemini' ? apiKeys?.geminiApiKey : apiKeys?.anthropicApiKey,
+          provider: providerToUse,
+          apiKeyOverride: providerToUse === 'gemini'
+            ? apiKeys?.geminiApiKey
+            : (providerToUse === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
+          openrouterModel: apiKeys?.openrouterModel,
         }),
       });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.drill) {
-        setImportError(data.details || data.error || 'Could not extract a drill from that text.');
+        let errMessage = data.details || data.error || 'Could not extract a drill from that text.';
+        if (typeof errMessage === 'object') {
+          try {
+            errMessage = JSON.stringify(errMessage);
+          } catch {
+            errMessage = 'Server error occurred.';
+          }
+        }
+        if (errMessage.includes('UNAUTHENTICATED') || errMessage.includes('401') || errMessage.includes('invalid authentication') || errMessage.includes('ACCESS_TOKEN_TYPE_UNSUPPORTED')) {
+          errMessage = `API Key Authentication Error: The ${providerToUse === 'gemini' ? 'Gemini' : (providerToUse === 'claude' ? 'Claude' : 'OpenRouter')} API key is missing or invalid. Please check your API keys in Admin > Jarvis Settings or Secrets, or switch providers.`;
+        }
+        setImportError(errMessage);
         setIsImporting(false);
         return;
       }
 
-      const extracted = data.drill;
-      setFormTitle(extracted.title || '');
-      setFormCat(extracted.cat || 'Handball');
-      setFormMins(Number(extracted.mins) > 0 ? Number(extracted.mins) : 10);
-      setFormPlayers(extracted.players || '6 Players');
-      setFormOverview(extracted.overview || '');
-      setFormCoachingNote(extracted.coachingNote || '');
-      setFormSteps(
-        Array.isArray(extracted.steps) && extracted.steps.length > 0
-          ? extracted.steps.map((s: any) => [String(s[0] || 'Step'), String(s[1] || '')])
-          : [['Setup', '']]
-      );
-      setFormError('');
+      applyExtractedDrill(data.drill);
+      setImportError('');
     } catch (err: any) {
       setImportError(err.message || 'Import request failed. Please try again.');
     } finally {
@@ -1203,6 +1325,16 @@ export default function TrainingScreen({
                   >
                     Gemini
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetAiProvider('openrouter')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
+                      aiProvider === 'openrouter' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
+                    }`}
+                    title="OpenRouter (openrouter.ai)"
+                  >
+                    OpenRouter
+                  </button>
                 </div>
               </div>
               <textarea
@@ -1210,28 +1342,62 @@ export default function TrainingScreen({
                 onChange={(e) => setImportRawText(e.target.value)}
                 placeholder="Paste coaching notes, sequence descriptions, or drill text here..."
                 rows={3}
-                className="w-full p-2 text-xs border border-indigo-200 bg-white rounded-xl text-slate-800 focus:outline-none"
+                className="w-full p-2.5 text-xs border border-indigo-200 bg-white rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-slate-400"
               />
-              {importError && <p className="text-[11px] font-bold text-red-600">{importError}</p>}
-              <div className="flex justify-end">
+              {importError && (
+                <div className="p-3 bg-red-50/90 border border-red-200 rounded-xl space-y-2">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <p className="text-xs font-bold text-red-800 leading-snug">{importError}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-red-200/60">
+                    <button
+                      type="button"
+                      onClick={() => handleAiExtractDrill(aiProvider === 'gemini' ? 'openrouter' : 'gemini')}
+                      disabled={isImporting}
+                      className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
+                    >
+                      ⚡ Switch to {aiProvider === 'gemini' ? 'OpenRouter' : 'Gemini'} & Retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyLocalParse}
+                      className="px-2.5 py-1 text-[11px] font-black bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition cursor-pointer shadow-2xs"
+                    >
+                      📝 Auto-Fill with Local Parser
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={handleAiExtractDrill}
-                  disabled={isImporting}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-60"
+                  onClick={handleApplyLocalParse}
+                  className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline underline-offset-2 cursor-pointer"
+                  title="Instant offline heuristic parser (no API key needed)"
                 >
-                  {isImporting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Parsing Notes...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Auto-Fill Form</span>
-                    </>
-                  )}
+                  ⚡ Fast Local Parse (No API key needed)
                 </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleAiExtractDrill()}
+                    disabled={isImporting}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-60 shadow-xs"
+                  >
+                    {isImporting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Parsing with {aiProvider === 'gemini' ? 'Gemini' : (aiProvider === 'claude' ? 'Claude' : 'OpenRouter')}...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Auto-Fill with {aiProvider === 'gemini' ? 'Gemini' : (aiProvider === 'claude' ? 'Claude' : 'OpenRouter')}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
 
