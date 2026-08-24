@@ -403,21 +403,33 @@ ${drillsSummary}`;
       try {
         let apiResponse: any;
         try {
-          // Attempt call with OpenRouter reasoning parameter
-          apiResponse = await client.chat.completions.create({
-            model: effectiveModel,
-            messages: openRouterMessages,
-            // @ts-ignore - OpenRouter optional reasoning
-            reasoning: { enabled: true },
-          });
-        } catch (firstErr: any) {
-          const firstErrMsg = firstErr?.message || String(firstErr);
-          logTrace(`[OpenRouter] Primary call attempt notice: ${firstErrMsg.slice(0, 100)}. Retrying with standard payload...`);
-          // Retry without reasoning parameter
-          apiResponse = await client.chat.completions.create({
-            model: effectiveModel,
-            messages: openRouterMessages,
-          });
+          try {
+            // Attempt call with OpenRouter reasoning parameter
+            apiResponse = await client.chat.completions.create({
+              model: effectiveModel,
+              messages: openRouterMessages,
+              // @ts-ignore - OpenRouter optional reasoning
+              reasoning: { enabled: true },
+            });
+          } catch (firstErr: any) {
+            const firstErrMsg = firstErr?.message || String(firstErr);
+            logTrace(`[OpenRouter] Primary call attempt notice: ${firstErrMsg.slice(0, 100)}. Retrying with standard payload...`);
+            // Retry without reasoning parameter
+            apiResponse = await client.chat.completions.create({
+              model: effectiveModel,
+              messages: openRouterMessages,
+            });
+          }
+        } catch (innerErr: any) {
+          if (effectiveModel !== "openrouter/free") {
+            logTrace(`[OpenRouter Fallback] Model "${effectiveModel}" failed: ${innerErr?.message || String(innerErr)}. Falling back to "openrouter/free"...`);
+            apiResponse = await client.chat.completions.create({
+              model: "openrouter/free",
+              messages: openRouterMessages,
+            });
+          } else {
+            throw innerErr;
+          }
         }
 
         const elapsedMs = Date.now() - openRouterStart;

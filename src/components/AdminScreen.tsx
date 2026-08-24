@@ -221,10 +221,11 @@ export default function AdminScreen({
   const [editingTeamProfile, setEditingTeamProfile] = useState<TeamProfile | null | 'NEW'>(null);
 
   // Jarvis Settings > API Keys panel state
+  const [activeKeyProvider, setActiveKeyProvider] = useState<'openrouter' | 'claude' | 'gemini'>('openrouter');
   const [anthropicInput, setAnthropicInput] = useState('');
   const [geminiInput, setGeminiInput] = useState('');
   const [openrouterApiKeyInput, setOpenrouterApiKeyInput] = useState('');
-  const [openrouterModelInput, setOpenrouterModelInput] = useState(apiKeys?.openrouterModel || '');
+  const [openrouterModelInput, setOpenrouterModelInput] = useState(apiKeys?.openrouterModel || 'openrouter/free');
   const [showAnthropicInput, setShowAnthropicInput] = useState(false);
   const [showGeminiInput, setShowGeminiInput] = useState(false);
   const [showOpenrouterApiKeyInput, setShowOpenrouterApiKeyInput] = useState(false);
@@ -2601,320 +2602,446 @@ export default function AdminScreen({
                 </div>
               )}
 
-              {/* Claude / Anthropic Key */}
-              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                      <Bot className="w-4 h-4" />
+              {/* Provider Selection Tabs */}
+              <div className="flex bg-gray-100 p-1 rounded-xl max-w-md border border-gray-200/60 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveKeyProvider('openrouter')}
+                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    activeKeyProvider === 'openrouter'
+                      ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5 text-sky-500" />
+                  <span>OpenRouter</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveKeyProvider('claude')}
+                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    activeKeyProvider === 'claude'
+                      ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <Bot className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Claude</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveKeyProvider('gemini')}
+                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    activeKeyProvider === 'gemini'
+                      ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Gemini</span>
+                </button>
+              </div>
+
+              {/* Claude / Anthropic Card */}
+              {activeKeyProvider === 'claude' && (
+                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-gray-900">Claude (Anthropic)</h4>
+                        <p className="text-[11px] text-gray-400 font-semibold">Used when the AI provider toggle is set to Claude</p>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="text-sm font-black text-gray-900">Claude (Anthropic)</h4>
-                      <p className="text-[11px] text-gray-400 font-semibold">Used when the AI provider toggle is set to Claude</p>
-                    </div>
+                    {apiKeys?.anthropicApiKey && (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        Configured
+                      </span>
+                    )}
                   </div>
+
                   {apiKeys?.anthropicApiKey && (
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
-                      Configured
-                    </span>
-                  )}
-                </div>
-
-                {apiKeys?.anthropicApiKey && (
-                  <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                    <span className="font-mono text-xs text-gray-600 truncate">
-                      {showSavedAnthropicKey ? apiKeys.anthropicApiKey : maskKey(apiKeys.anthropicApiKey)}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setShowSavedAnthropicKey((v) => !v)}
-                        className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                        title={showSavedAnthropicKey ? 'Hide key' : 'Show full key'}
-                      >
-                        {showSavedAnthropicKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => handleRemoveApiKey('anthropic')}
-                        disabled={isSavingKeys}
-                        className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-stretch gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type={showAnthropicInput ? 'text' : 'password'}
-                      value={anthropicInput}
-                      onChange={(e) => setAnthropicInput(e.target.value)}
-                      placeholder={apiKeys?.anthropicApiKey ? 'Enter a new key to replace it...' : 'sk-ant-...'}
-                      className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowAnthropicInput((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                    >
-                      {showAnthropicInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                </div>
-                <div className="pt-2 flex items-center justify-between border-t border-gray-100">
-                  <p className="text-[10px] text-gray-400 font-semibold">
-                    Create key at <span className="font-mono">console.anthropic.com</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => handleTestJarvisAI('claude')}
-                    disabled={testingJarvisProvider !== null}
-                    className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {testingJarvisProvider === 'claude' ? (
-                      <>
-                        <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
-                        <span>Testing Claude...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3 fill-current text-indigo-600" />
-                        <span>Test Claude & Debug</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Gemini Key */}
-              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                      <Sparkles className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black text-gray-900">Gemini (Google)</h4>
-                      <p className="text-[11px] text-gray-400 font-semibold">Used when the AI provider toggle is set to Gemini, and for Import with AI</p>
-                    </div>
-                  </div>
-                  {apiKeys?.geminiApiKey && (
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
-                      Configured
-                    </span>
-                  )}
-                </div>
-
-                {apiKeys?.geminiApiKey && (
-                  <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                    <span className="font-mono text-xs text-gray-600 truncate">
-                      {showSavedGeminiKey ? apiKeys.geminiApiKey : maskKey(apiKeys.geminiApiKey)}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setShowSavedGeminiKey((v) => !v)}
-                        className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                        title={showSavedGeminiKey ? 'Hide key' : 'Show full key'}
-                      >
-                        {showSavedGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => handleRemoveApiKey('gemini')}
-                        disabled={isSavingKeys}
-                        className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-stretch gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type={showGeminiInput ? 'text' : 'password'}
-                      value={geminiInput}
-                      onChange={(e) => setGeminiInput(e.target.value)}
-                      placeholder={apiKeys?.geminiApiKey ? 'Enter a new key to replace it...' : 'AIza...'}
-                      className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowGeminiInput((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                    >
-                      {showGeminiInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                </div>
-                <div className="pt-2 flex items-center justify-between border-t border-gray-100">
-                  <p className="text-[10px] text-gray-400 font-semibold">
-                    Create key at <span className="font-mono">aistudio.google.com/app/apikey</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => handleTestJarvisAI('gemini')}
-                    disabled={testingJarvisProvider !== null}
-                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {testingJarvisProvider === 'gemini' ? (
-                      <>
-                        <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
-                        <span>Testing Gemini...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3 fill-current text-blue-600" />
-                        <span>Test Gemini & Debug</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* OpenRouter (openrouter.ai) Settings */}
-              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-                      <Globe className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black text-gray-900 flex items-center gap-2">
-                        <span>OpenRouter (openrouter.ai)</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">
-                          Multi-Model Gateway
-                        </span>
-                      </h4>
-                      <p className="text-[11px] text-gray-400 font-semibold">
-                        Access 300+ models (Llama 3.3, Claude 3.5, DeepSeek R1, Mistral, GPT-4o) with a single OpenRouter key
-                      </p>
-                    </div>
-                  </div>
-                  {(apiKeys?.openrouterApiKey || apiKeys?.openrouterModel) && (
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
-                      Configured
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
-                      Model ID (100% Free Models)
-                    </label>
-                    <input
-                      type="text"
-                      value={openrouterModelInput}
-                      onChange={(e) => setOpenrouterModelInput(e.target.value)}
-                      placeholder="meta-llama/llama-3.3-70b-instruct:free"
-                      className="w-full p-2.5 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
-                    />
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {[
-                        { label: '🌟 openrouter/free (Auto Free)', id: 'openrouter/free' },
-                        { label: '🎁 Llama 3.3 70B (Free)', id: 'meta-llama/llama-3.3-70b-instruct:free' },
-                        { label: '🎁 DeepSeek R1 (Free)', id: 'deepseek/deepseek-r1:free' },
-                        { label: '🎁 DeepSeek V3 (Free)', id: 'deepseek/deepseek-chat:free' },
-                        { label: '🎁 Gemini 2.0 Flash (Free)', id: 'google/gemini-2.0-flash-exp:free' },
-                        { label: '🎁 Qwen 2.5 72B (Free)', id: 'qwen/qwen-2.5-72b-instruct:free' },
-                        { label: '🎁 Mistral Nemo (Free)', id: 'mistralai/mistral-nemo:free' },
-                      ].map((m) => (
+                    <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                      <span className="font-mono text-xs text-gray-600 truncate">
+                        {showSavedAnthropicKey ? apiKeys.anthropicApiKey : maskKey(apiKeys.anthropicApiKey)}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
-                          key={m.id}
                           type="button"
-                          onClick={() => setOpenrouterModelInput(m.id)}
-                          className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
-                            openrouterModelInput === m.id
-                              ? 'bg-sky-600 text-white font-bold shadow-xs'
-                              : 'bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200/80'
-                          }`}
+                          onClick={() => setShowSavedAnthropicKey((v) => !v)}
+                          className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                          title={showSavedAnthropicKey ? 'Hide key' : 'Show full key'}
                         >
-                          {m.label}
+                          {showSavedAnthropicKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
-                      ))}
+                        <button
+                          onClick={() => handleRemoveApiKey('anthropic')}
+                          disabled={isSavingKeys}
+                          className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-[9px] text-emerald-600 font-semibold mt-1.5 flex items-center gap-1">
-                      <span>✓ All suggested models ending in <code>:free</code> have $0 cost and require no credit balance.</span>
-                    </p>
-                  </div>
+                  )}
 
-                  <div>
-                    <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
-                      OpenRouter API Key
-                    </label>
-                    <div className="relative">
+                  <div className="flex items-stretch gap-2">
+                    <div className="relative flex-1">
                       <input
-                        type={showOpenrouterApiKeyInput ? 'text' : 'password'}
-                        value={openrouterApiKeyInput}
-                        onChange={(e) => setOpenrouterApiKeyInput(e.target.value)}
-                        placeholder={apiKeys?.openrouterApiKey ? 'Enter new key to replace...' : 'sk-or-v1-...'}
-                        className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+                        type={showAnthropicInput ? 'text' : 'password'}
+                        value={anthropicInput}
+                        onChange={(e) => setAnthropicInput(e.target.value)}
+                        placeholder={apiKeys?.anthropicApiKey ? 'Enter a new key to replace it...' : 'sk-ant-...'}
+                        className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
                       />
                       <button
                         type="button"
-                        onClick={() => setShowOpenrouterApiKeyInput((v) => !v)}
+                        onClick={() => setShowAnthropicInput((v) => !v)}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                       >
-                        {showOpenrouterApiKeyInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        {showAnthropicInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
                     </div>
-                    <p className="text-[9px] text-gray-400 mt-1">Get an API key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="text-sky-600 underline font-semibold">openrouter.ai/keys</a></p>
+                  </div>
+                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+                    <p className="text-[10px] text-gray-400 font-semibold">
+                      Create key at <span className="font-mono">console.anthropic.com</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleTestJarvisAI('claude')}
+                      disabled={testingJarvisProvider !== null}
+                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {testingJarvisProvider === 'claude' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
+                          <span>Testing Claude...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current text-indigo-600" />
+                          <span>Test Claude & Debug</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
+              )}
 
-                {apiKeys?.openrouterApiKey && (
-                  <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                    <span className="font-mono text-xs text-gray-600 truncate">
-                      {showSavedOpenrouterKey ? apiKeys.openrouterApiKey : maskKey(apiKeys.openrouterApiKey)}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
+              {/* Gemini / Google Card */}
+              {activeKeyProvider === 'gemini' && (
+                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-gray-900">Gemini (Google)</h4>
+                        <p className="text-[11px] text-gray-400 font-semibold">Used when the AI provider toggle is set to Gemini, and for Import with AI</p>
+                      </div>
+                    </div>
+                    {apiKeys?.geminiApiKey && (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        Configured
+                      </span>
+                    )}
+                  </div>
+
+                  {apiKeys?.geminiApiKey && (
+                    <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                      <span className="font-mono text-xs text-gray-600 truncate">
+                        {showSavedGeminiKey ? apiKeys.geminiApiKey : maskKey(apiKeys.geminiApiKey)}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowSavedGeminiKey((v) => !v)}
+                          className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                          title={showSavedGeminiKey ? 'Hide key' : 'Show full key'}
+                        >
+                          {showSavedGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={() => handleRemoveApiKey('gemini')}
+                          disabled={isSavingKeys}
+                          className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-stretch gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={showGeminiInput ? 'text' : 'password'}
+                        value={geminiInput}
+                        onChange={(e) => setGeminiInput(e.target.value)}
+                        placeholder={apiKeys?.geminiApiKey ? 'Enter a new key to replace it...' : 'AIza...'}
+                        className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+                      />
                       <button
                         type="button"
-                        onClick={() => setShowSavedOpenrouterKey((v) => !v)}
-                        className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                        title={showSavedOpenrouterKey ? 'Hide key' : 'Show full key'}
+                        onClick={() => setShowGeminiInput((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                       >
-                        {showSavedOpenrouterKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => handleRemoveApiKey('openrouter')}
-                        disabled={isSavingKeys}
-                        className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                      >
-                        Remove
+                        {showGeminiInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
                     </div>
                   </div>
-                )}
-
-                <div className="pt-2 flex items-center justify-between border-t border-gray-100">
-                  <p className="text-[10px] text-gray-400 font-semibold">
-                    Browse models at <span className="font-mono">openrouter.ai/models</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => handleTestJarvisAI('openrouter')}
-                    disabled={testingJarvisProvider !== null}
-                    className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {testingJarvisProvider === 'openrouter' ? (
-                      <>
-                        <Loader2 className="w-3 h-3 animate-spin text-sky-600" />
-                        <span>Testing OpenRouter...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3 fill-current text-sky-600" />
-                        <span>Test OpenRouter & Debug</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+                    <p className="text-[10px] text-gray-400 font-semibold">
+                      Create key at <span className="font-mono">aistudio.google.com/app/apikey</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleTestJarvisAI('gemini')}
+                      disabled={testingJarvisProvider !== null}
+                      className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {testingJarvisProvider === 'gemini' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+                          <span>Testing Gemini...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current text-blue-600" />
+                          <span>Test Gemini & Debug</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* OpenRouter / Multi-Model Card */}
+              {activeKeyProvider === 'openrouter' && (
+                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span>OpenRouter (openrouter.ai)</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">
+                            Multi-Model Gateway
+                          </span>
+                        </h4>
+                        <p className="text-[11px] text-gray-400 font-semibold">
+                          Access 300+ models (Gemini, GPT, Claude, Llama) with a single OpenRouter key
+                        </p>
+                      </div>
+                    </div>
+                    {(apiKeys?.openrouterApiKey || apiKeys?.openrouterModel) && (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        Configured
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {/* Model ID Selection with Categories */}
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                          Model ID (Choose Free or Premium)
+                        </label>
+                        <input
+                          type="text"
+                          value={openrouterModelInput}
+                          onChange={(e) => setOpenrouterModelInput(e.target.value)}
+                          placeholder="openrouter/free"
+                          className="w-full p-2.5 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+                        />
+                      </div>
+
+                      <div className="space-y-3.5 max-h-[22rem] overflow-y-auto pr-1">
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-gray-400 block mb-1.5 tracking-wider">🌟 Recommended Auto-Fallback Router</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: '🌟 openrouter/free (Auto Free)', id: 'openrouter/free' }
+                            ].map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setOpenrouterModelInput(m.id)}
+                                className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
+                                  openrouterModelInput === m.id
+                                    ? 'bg-sky-600 text-white font-bold shadow-xs'
+                                    : 'bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200/80'
+                                }`}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-emerald-600 block mb-1.5 tracking-wider">🎁 Free Google Models</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: '🎁 Gemini 2.5 Flash (Free)', id: 'google/gemini-2.5-flash:free' },
+                              { label: '🎁 Gemini 2.5 Pro (Free)', id: 'google/gemini-2.5-pro:free' },
+                              { label: '🎁 Gemini 2.0 Flash (Free)', id: 'google/gemini-2.0-flash-exp:free' },
+                              { label: '🎁 Gemma 2 9B (Free)', id: 'google/gemma-2-9b-it:free' },
+                            ].map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setOpenrouterModelInput(m.id)}
+                                className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
+                                  openrouterModelInput === m.id
+                                    ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                                    : 'bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200/80'
+                                }`}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-sky-600 block mb-1.5 tracking-wider">⚡ OpenAI Models</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: '⚡ GPT-4o Mini', id: 'openai/gpt-4o-mini' },
+                              { label: '⚡ GPT-4o', id: 'openai/gpt-4o' },
+                            ].map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setOpenrouterModelInput(m.id)}
+                                className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
+                                  openrouterModelInput === m.id
+                                    ? 'bg-sky-600 text-white font-bold shadow-xs'
+                                    : 'bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200/80'
+                                }`}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-gray-500 block mb-1.5 tracking-wider">🎁 Other Free Models</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: '🎁 Llama 3.3 70B (Free)', id: 'meta-llama/llama-3.3-70b-instruct:free' },
+                              { label: '🎁 DeepSeek R1 (Free)', id: 'deepseek/deepseek-r1:free' },
+                              { label: '🎁 DeepSeek V3 (Free)', id: 'deepseek/deepseek-chat:free' },
+                              { label: '🎁 Qwen 2.5 72B (Free)', id: 'qwen/qwen-2.5-72b-instruct:free' },
+                              { label: '🎁 Mistral Nemo (Free)', id: 'mistralai/mistral-nemo:free' },
+                            ].map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setOpenrouterModelInput(m.id)}
+                                className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
+                                  openrouterModelInput === m.id
+                                    ? 'bg-slate-700 text-white font-bold shadow-xs'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-800 border border-slate-200/80'
+                                }`}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[9px] text-emerald-600 font-semibold flex items-center gap-1">
+                        <span>✓ Selected models ending in <code>:free</code> have $0 cost and require no credit balance.</span>
+                      </p>
+                    </div>
+
+                    {/* API Key field */}
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                          OpenRouter API Key
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showOpenrouterApiKeyInput ? 'text' : 'password'}
+                            value={openrouterApiKeyInput}
+                            onChange={(e) => setOpenrouterApiKeyInput(e.target.value)}
+                            placeholder={apiKeys?.openrouterApiKey ? 'Enter new key to replace...' : 'sk-or-v1-...'}
+                            className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowOpenrouterApiKeyInput((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                          >
+                            {showOpenrouterApiKeyInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <p className="text-[9px] text-gray-400 mt-1">Get an API key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="text-sky-600 underline font-semibold">openrouter.ai/keys</a></p>
+                      </div>
+
+                      {apiKeys?.openrouterApiKey && (
+                        <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                          <span className="font-mono text-xs text-gray-600 truncate">
+                            {showSavedOpenrouterKey ? apiKeys.openrouterApiKey : maskKey(apiKeys.openrouterApiKey)}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowSavedOpenrouterKey((v) => !v)}
+                              className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                              title={showSavedOpenrouterKey ? 'Hide key' : 'Show full key'}
+                            >
+                              {showSavedOpenrouterKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              onClick={() => handleRemoveApiKey('openrouter')}
+                              disabled={isSavingKeys}
+                              className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+                    <p className="text-[10px] text-gray-400 font-semibold">
+                      Browse models at <span className="font-mono">openrouter.ai/models</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleTestJarvisAI('openrouter')}
+                      disabled={testingJarvisProvider !== null}
+                      className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {testingJarvisProvider === 'openrouter' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-sky-600" />
+                          <span>Testing OpenRouter...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current text-sky-600" />
+                          <span>Test OpenRouter & Debug</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Jarvis Diagnostic Output Box */}
               {jarvisTestResult && (
@@ -2963,21 +3090,21 @@ export default function AdminScreen({
                 </div>
               )}
 
-              <div className="flex justify-end">
+              <div className="flex justify-end pt-2">
                 <button
                   onClick={handleSaveApiKeys}
-                  disabled={isSavingKeys || (!anthropicInput.trim() && !geminiInput.trim() && !openrouterApiKeyInput.trim() && openrouterModelInput.trim() === (apiKeys?.openrouterModel || ''))}
-                  className="px-5 py-2.5 bg-[var(--navy)] hover:opacity-90 text-white font-black text-xs rounded-xl transition flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={isSavingKeys}
+                  className="px-5 py-2.5 bg-[var(--navy)] hover:opacity-90 text-white font-black text-xs rounded-xl transition flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
                 >
                   {isSavingKeys ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving...</span>
+                      <span>Saving Settings...</span>
                     </>
                   ) : (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>Save API Keys</span>
+                      <span>Save Settings</span>
                     </>
                   )}
                 </button>
