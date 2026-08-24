@@ -215,11 +215,11 @@ export default function JarvisScreen({
   const [loading, setLoading] = useState(false);
   const [addedPlanNotice, setAddedPlanNotice] = useState<string | null>(null);
 
-  // AI provider selection - shared with the "Import with AI" feature in Training
+  // AI provider selection - defaults to openrouter
   const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
-      if (saved === 'gemini' || saved === 'openrouter' || saved === 'claude') {
+      if (saved === 'openrouter' || saved === 'claude' || saved === 'gemini') {
         return saved;
       }
       return 'openrouter';
@@ -395,7 +395,7 @@ export default function JarvisScreen({
             ? apiKeys?.geminiApiKey
             : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
           openrouterModel: apiKeys?.openrouterModel,
-          history: newMessages.slice(-6).map((m) => ({
+          history: messages.slice(-6).map((m) => ({
             role: m.role,
             content: m.content,
           })),

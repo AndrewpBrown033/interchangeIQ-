@@ -368,37 +368,57 @@ ${drillsSummary}`;
         return res.status(400).json({ error: "Failed to initialize OpenRouter client." });
       }
 
-      // Format messages preserving any reasoning_details
+      // Format messages preserving clean turn alternation and history
       const openRouterMessages: any[] = [
         { role: "system", content: systemInstruction },
       ];
+
       if (Array.isArray(history) && history.length > 0) {
-        for (const item of history.slice(-6)) {
-          if (item.role === 'user' || item.role === 'model' || item.role === 'assistant') {
-            const role = (item.role === 'model' || item.role === 'assistant') ? 'assistant' : 'user';
-            const msgObj: any = {
-              role,
-              content: item.content || item.text || ''
-            };
-            if (role === 'assistant' && (item as any).reasoning_details) {
-              msgObj.reasoning_details = (item as any).reasoning_details;
-            }
-            openRouterMessages.push(msgObj);
+        // Exclude welcome message if it's the only one or not relevant
+        const filteredHistory = history.filter(
+          (h) => h && (h.content || h.text) && h.content !== message
+        );
+        for (const item of filteredHistory.slice(-6)) {
+          const role = (item.role === 'model' || item.role === 'assistant') ? 'assistant' : 'user';
+          const content = (item.content || item.text || '').trim();
+          if (!content) continue;
+
+          const msgObj: any = {
+            role,
+            content,
+          };
+          if (role === 'assistant' && (item as any).reasoning_details) {
+            msgObj.reasoning_details = (item as any).reasoning_details;
           }
+          openRouterMessages.push(msgObj);
         }
       }
+      
+      // Add current user message
       openRouterMessages.push({ role: "user", content: message });
 
-      logTrace(`[OpenRouter SDK] Calling chat completions API at https://openrouter.ai/api/v1 (model: ${effectiveModel})...`);
+      logTrace(`[OpenRouter SDK] Calling chat completions at https://openrouter.ai/api/v1 (model: ${effectiveModel}, messages: ${openRouterMessages.length})...`);
 
       const openRouterStart = Date.now();
       try {
-        const apiResponse: any = await client.chat.completions.create({
-          model: effectiveModel,
-          messages: openRouterMessages,
-          // @ts-ignore - OpenRouter reasoning configuration
-          reasoning: { enabled: true },
-        });
+        let apiResponse: any;
+        try {
+          // Attempt call with OpenRouter reasoning parameter
+          apiResponse = await client.chat.completions.create({
+            model: effectiveModel,
+            messages: openRouterMessages,
+            // @ts-ignore - OpenRouter optional reasoning
+            reasoning: { enabled: true },
+          });
+        } catch (firstErr: any) {
+          const firstErrMsg = firstErr?.message || String(firstErr);
+          logTrace(`[OpenRouter] Primary call attempt notice: ${firstErrMsg.slice(0, 100)}. Retrying with standard payload...`);
+          // Retry without reasoning parameter
+          apiResponse = await client.chat.completions.create({
+            model: effectiveModel,
+            messages: openRouterMessages,
+          });
+        }
 
         const elapsedMs = Date.now() - openRouterStart;
         const choice = apiResponse.choices?.[0];
