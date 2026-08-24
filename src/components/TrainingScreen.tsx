@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Drill, TrainingState, ApiKeySettings, FieldViewMode } from '../types';
+import { Drill, TrainingState, ApiKeySettings, FieldViewMode, DiagramSpec } from '../types';
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import DrillDimensionControls from './DrillDimensionControls';
 import {
@@ -28,7 +28,10 @@ import {
   Layers,
   Ruler,
   Maximize2,
-  AlertCircle
+  AlertCircle,
+  UserPlus,
+  ArrowRightLeft,
+  Compass
 } from 'lucide-react';
 
 interface TrainingScreenProps {
@@ -78,6 +81,15 @@ export default function TrainingScreen({
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState('');
 
+  // Diagram Interactivity and AI Generation States
+  const [isGeneratingDiagram, setIsGeneratingDiagram] = useState(false);
+  const [diagramAiError, setDiagramAiError] = useState<string | null>(null);
+  const [newPlayerLabel, setNewPlayerLabel] = useState('');
+  const [newPlayerKind, setNewPlayerKind] = useState<'own' | 'opp' | 'coach'>('own');
+  const [arrowFrom, setArrowFrom] = useState('');
+  const [arrowTo, setArrowTo] = useState('');
+  const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'rotation' | 'pressure'>('pass');
+
   // AI provider selection
   const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
@@ -99,6 +111,163 @@ export default function TrainingScreen({
   };
 
   const activeDrill = drills.find((d) => d.id === trainingState.activeId) || drills[0] || null;
+
+  const handleUpdateDiagram = (newDiagram: DiagramSpec) => {
+    if (!activeDrill) return;
+    const updated = drills.map((d) =>
+      d.id === activeDrill.id ? { ...d, diagram: newDiagram } : d
+    );
+    onUpdateDrills(updated);
+  };
+
+  const handleAddPlayer = (label: string, kind: 'own' | 'opp' | 'coach') => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const players = [...(currentDiagram.players || [])];
+
+    let cleanLabel = label.trim().toUpperCase();
+    if (!cleanLabel) {
+      const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const existingLabels = new Set(players.map(p => p.label));
+      cleanLabel = Array.from(labels).find(l => !existingLabels.has(l)) || 'P';
+    }
+
+    players.push({
+      label: cleanLabel,
+      x: 450,
+      y: 260,
+      kind
+    });
+
+    handleUpdateDiagram({
+      ...currentDiagram,
+      players
+    });
+  };
+
+  const handleAddCone = () => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const cones = [...(currentDiagram.cones || [])];
+    cones.push({ x: 450, y: 260 });
+
+    handleUpdateDiagram({
+      ...currentDiagram,
+      cones
+    });
+  };
+
+  const handleAddArrow = (fromLabel: string, toLabel: string, style: 'pass' | 'run' | 'rotation' | 'pressure') => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+
+    let fromX = 250, fromY = 180;
+    let toX = 650, toY = 380;
+
+    const fromPlayer = currentDiagram.players?.find(p => p.label === fromLabel);
+    if (fromPlayer) {
+      fromX = fromPlayer.x;
+      fromY = fromPlayer.y;
+    } else if (fromLabel.startsWith('Cone ')) {
+      const coneIdx = parseInt(fromLabel.replace('Cone ', ''), 10);
+      const cone = currentDiagram.cones?.[coneIdx];
+      if (cone) {
+        fromX = cone.x;
+        fromY = cone.y;
+      }
+    }
+
+    const toPlayer = currentDiagram.players?.find(p => p.label === toLabel);
+    if (toPlayer) {
+      toX = toPlayer.x;
+      toY = toPlayer.y;
+    } else if (toLabel.startsWith('Cone ')) {
+      const coneIdx = parseInt(toLabel.replace('Cone ', ''), 10);
+      const cone = currentDiagram.cones?.[coneIdx];
+      if (cone) {
+        toX = cone.x;
+        toY = cone.y;
+      }
+    }
+
+    const path = `M ${fromX} ${fromY} L ${toX} ${toY}`;
+
+    let color = '#38BDF8';
+    if (style === 'pass') color = '#F59E0B';
+    else if (style === 'rotation') color = '#84CC16';
+    else if (style === 'pressure') color = '#EF4444';
+
+    const arrows = [...(currentDiagram.arrows || [])];
+    arrows.push({
+      path,
+      color,
+      dash: style === 'pass' ? '8 6' : ''
+    });
+
+    handleUpdateDiagram({
+      ...currentDiagram,
+      arrows
+    });
+  };
+
+  const handleClearDiagram = () => {
+    if (!activeDrill) return;
+    handleUpdateDiagram({
+      surface: 'aussie',
+      fieldView: 'centre_square',
+      cones: [],
+      players: [
+        { label: 'A', x: 250, y: 180 },
+        { label: 'B', x: 650, y: 180 },
+        { label: 'C', x: 450, y: 380 },
+      ],
+      arrows: [],
+      ballPositions: [{ x: 250, y: 180 }, { x: 650, y: 180 }, { x: 450, y: 380 }]
+    });
+  };
+
+  const handleGenerateAiDiagram = async () => {
+    if (!activeDrill) return;
+    setIsGeneratingDiagram(true);
+    setDiagramAiError(null);
+
+    const stepIndex = trainingState.step;
+    const activeDrillSteps = activeDrill.steps || [];
+    const activeStep = activeDrillSteps[stepIndex] || ['Step', 'Describe instruction.'];
+
+    try {
+      const res = await fetch('/api/generate-diagram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: activeDrill.title,
+          overview: activeDrill.overview,
+          steps: activeDrill.steps,
+          stepIndex,
+          stepTitle: activeStep[0],
+          stepContent: activeStep[1],
+          existingDiagram: activeDrill.diagram,
+          provider: aiProvider,
+          apiKeyOverride: aiProvider === 'gemini'
+            ? apiKeys?.geminiApiKey
+            : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
+          openrouterModel: apiKeys?.openrouterModel,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.diagram) {
+        throw new Error(data.details || data.error || 'Failed to generate tactical diagram.');
+      }
+
+      handleUpdateDiagram(data.diagram);
+    } catch (err: any) {
+      console.error(err);
+      setDiagramAiError(err.message || 'Failed to connect to tactical diagram designer.');
+    } finally {
+      setIsGeneratingDiagram(false);
+    }
+  };
 
   // Synchronize fieldView & dimensions whenever active drill changes
   useEffect(() => {
@@ -935,7 +1104,195 @@ export default function TrainingScreen({
                     widthM={drillWidthM}
                     showDimensionLines={showDimensionLines}
                     scalePlayers={scalePlayers}
+                    onUpdateDiagram={handleUpdateDiagram}
                   />
+                </div>
+
+                {/* INTERACTIVE DIAGRAM DESIGNER & GENERATOR TOOLBAR */}
+                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60">
+                    <div>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500/10 animate-pulse" />
+                        <span>Tactical Diagram Studio</span>
+                      </h4>
+                      <p className="text-[10px] text-slate-500 mt-1">
+                        Drag elements on the field, manually place elements, or let InterChangeIQ AI generate a tailored sequence layout.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleGenerateAiDiagram}
+                        disabled={isGeneratingDiagram}
+                        className={`flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-black rounded-xl cursor-pointer transition shadow-xs ${
+                          isGeneratingDiagram
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                            : 'bg-indigo-600 hover:bg-indigo-500 text-white hover:shadow-md'
+                        }`}
+                      >
+                        {isGeneratingDiagram ? (
+                          <>
+                            <div className="w-3.5 h-3.5 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
+                            <span>Designing Step...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+                            <span>AI Design Step Diagram</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={handleClearDiagram}
+                        className="px-2.5 py-1.5 text-xs font-black text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl cursor-pointer transition"
+                        title="Reset Diagram"
+                      >
+                        Reset Board
+                      </button>
+                    </div>
+                  </div>
+
+                  {diagramAiError && (
+                    <div className="text-[11px] text-rose-600 bg-rose-50 px-3 py-2 rounded-xl border border-rose-100 font-medium">
+                      ⚠️ {diagramAiError}
+                    </div>
+                  )}
+
+                  {/* Manual Tactical Controls Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    {/* Panel 1: Add Player */}
+                    <div className="bg-white p-3 rounded-xl border border-slate-150 space-y-2">
+                      <div className="font-bold text-slate-600 flex items-center gap-1">
+                        <UserPlus className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>Place Player</span>
+                      </div>
+                      <div className="flex gap-1.5 items-center">
+                        <input
+                          type="text"
+                          maxLength={3}
+                          placeholder="Label (e.g. D)"
+                          value={newPlayerLabel}
+                          onChange={(e) => setNewPlayerLabel(e.target.value)}
+                          className="w-16 px-2 py-1 text-center bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-bold focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs"
+                        />
+                        <select
+                          value={newPlayerKind}
+                          onChange={(e) => setNewPlayerKind(e.target.value as any)}
+                          className="flex-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs cursor-pointer"
+                        >
+                          <option value="own">🔵 Own Team</option>
+                          <option value="opp">🔴 Opponent</option>
+                          <option value="coach">🔘 Coach</option>
+                        </select>
+                        <button
+                          onClick={() => {
+                            handleAddPlayer(newPlayerLabel, newPlayerKind);
+                            setNewPlayerLabel('');
+                          }}
+                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-black cursor-pointer transition text-xs"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Panel 2: Add Arrow / Action Link */}
+                    <div className="bg-white p-3 rounded-xl border border-slate-150 space-y-2">
+                      <div className="font-bold text-slate-600 flex items-center gap-1">
+                        <ArrowRightLeft className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Draw Tactical Link</span>
+                      </div>
+                      <div className="flex gap-1.5 items-center">
+                        <select
+                          value={arrowFrom}
+                          onChange={(e) => setArrowFrom(e.target.value)}
+                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                          className="flex-1 px-1.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
+                        >
+                          {(() => {
+                            const pList = activeDrill?.diagram?.players || [];
+                            const cList = activeDrill?.diagram?.cones || [];
+                            const opts = [
+                              ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
+                              ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
+                            ];
+                            return opts.map(o => (
+                              <option key={o.value} value={o.value}>{o.label}</option>
+                            ));
+                          })()}
+                        </select>
+                        <span className="text-slate-400 font-bold">➜</span>
+                        <select
+                          value={arrowTo}
+                          onChange={(e) => setArrowTo(e.target.value)}
+                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                          className="flex-1 px-1.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
+                        >
+                          {(() => {
+                            const pList = activeDrill?.diagram?.players || [];
+                            const cList = activeDrill?.diagram?.cones || [];
+                            const opts = [
+                              ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
+                              ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
+                            ];
+                            return opts.map(o => (
+                              <option key={o.value} value={o.value}>{o.label}</option>
+                            ));
+                          })()}
+                        </select>
+                      </div>
+                      <div className="flex gap-1.5 items-center justify-between">
+                        <select
+                          value={arrowStyle}
+                          onChange={(e) => setArrowStyle(e.target.value as any)}
+                          className="flex-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 font-medium text-[11px] cursor-pointer"
+                        >
+                          <option value="pass">🏈 Kick / handball (Amber)</option>
+                          <option value="run">🏃‍♂️ Lead / Run (Blue)</option>
+                          <option value="rotation">🔄 Rotation flow (Green)</option>
+                          <option value="pressure">🛡️ Opp pressure (Red)</option>
+                        </select>
+                        <button
+                          onClick={() => {
+                            const pList = activeDrill?.diagram?.players || [];
+                            const cList = activeDrill?.diagram?.cones || [];
+                            const opts = [
+                              ...pList.map(p => p.label),
+                              ...cList.map((_, i) => `Cone ${i}`)
+                            ];
+                            const fromVal = arrowFrom || opts[0] || '';
+                            const toVal = arrowTo || opts[1] || opts[0] || '';
+                            handleAddArrow(fromVal, toVal, arrowStyle);
+                          }}
+                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white rounded-lg font-black cursor-pointer transition text-xs whitespace-nowrap"
+                        >
+                          Draw
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Panel 3: Add Cones & Quick Settings */}
+                    <div className="bg-white p-3 rounded-xl border border-slate-150 flex flex-col justify-between">
+                      <div>
+                        <div className="font-bold text-slate-600 flex items-center gap-1 mb-2">
+                          <Compass className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Drill Markers</span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 leading-normal">
+                          Cones (🔸) can be placed to mark zones, routes, or pivots on the field.
+                        </p>
+                      </div>
+                      <button
+                        onClick={handleAddCone}
+                        className="w-full mt-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg font-black cursor-pointer transition text-xs"
+                      >
+                        🔸 Add Cone / Marker
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Step Sequence Scrubber with Dynamic Measurement Cues */}

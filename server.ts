@@ -1504,6 +1504,174 @@ Rules:
   });
 });
 
+app.post("/api/generate-diagram", async (req, res) => {
+  const { title, overview, steps, stepIndex, stepTitle, stepContent, existingDiagram, apiKeyOverride, openrouterModel } = req.body;
+  const requestedProvider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
+
+  const systemInstruction = `You are an expert Australian Rules Football (AFL) coaching illustrator and tactical diagram designer.
+Generate a valid JSON diagram specification (DiagramSpec) for an AFL training drill step.
+
+Coordinate boundaries:
+We use a coordinate system of 900px wide by 520px high. Center of the field is (450, 260).
+Coordinate ranges: x in range 80 to 820, y in range 60 to 460.
+
+Your output MUST be a single, flat, valid JSON object matching this DiagramSpec TypeScript interface:
+{
+  "surface": "aussie", // or "soccer" or "grid"
+  "fieldView": "centre_square", // or "half" or "full" or "grid"
+  "cones": [{"x": number, "y": number}],
+  "players": [{"label": string, "x": number, "y": number, "kind": "own"|"opp"|"coach"}],
+  "arrows": [{"path": "M x y L x y ...", "color": string, "dash": string}], // svg path (M/L/Q), color is hex, dash is stroke-dasharray (e.g. "8 6" or "")
+  "zones": [{"x": number, "y": number, "width": number, "height": number, "label": string}],
+  "contestCircle": {"x": number, "y": number, "r": number, "color": string, "label": string},
+  "numberedBadges": [{"num": number, "x": number, "y": number, "label": string, "isReset": boolean}],
+  "ballPositions": [{"x": number, "y": number}]
+}
+
+Instructions:
+1. Arrange 4-8 players inside the boundaries based on the drill setup and active step instructions.
+2. Label players with clear codes like A, B, C, D, E, F or 1, 2, 3, 4.
+3. If cones/markers are mentioned, place them logically.
+4. Draw 1-3 arrows showing player movement or ball trajectories. Arrow color coding:
+   - "#F59E0B" (Gold/Amber) for handballs/passes/kicks.
+   - "#38BDF8" (Sky Blue) for running/leads/sprints.
+   - "#84CC16" (Lime/Green) for rotations/movements.
+   - "#EF4444" (Red) for opponent pressure or tackles.
+5. Provide the 'ballPositions' array containing exactly one ball coordinate per step in the drill. There must be exactly ${Array.isArray(steps) ? steps.length : 1} coordinates in 'ballPositions'.
+6. Incorporate elements from the 'existingDiagram' if provided, to ensure spatial consistency.
+7. Return ONLY the JSON object. Do not include markdown code blocks or explanations.`;
+
+  const promptText = `Drill Title: ${title || ""}
+Drill Overview: ${overview || ""}
+Total Steps: ${JSON.stringify(steps || [])}
+Active Step Index: ${stepIndex ?? 0}
+Active Step Title: ${stepTitle || ""}
+Active Step Content: ${stepContent || ""}
+Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
+
+  let parsedDiagram: any = null;
+  let usedProvider = requestedProvider;
+
+  const tryOpenRouter = async (key?: string, model?: string) => {
+    const effectiveKey = (key || process.env.OPENROUTER_API_KEY || "").trim();
+    const effectiveModel = (model || process.env.OPENROUTER_MODEL || "openrouter/free").trim();
+    if (!effectiveKey) throw new Error("OPENROUTER_API_KEY is not configured.");
+    const client = getOpenRouterClient(effectiveKey);
+    if (!client) throw new Error("Failed to initialize OpenRouter client.");
+
+    const apiResponse = await client.chat.completions.create({
+      model: effectiveModel,
+      messages: [
+        { role: "system", content: systemInstruction },
+        { role: "user", content: promptText },
+      ],
+      temperature: 0.3,
+    });
+
+    const content = apiResponse.choices?.[0]?.message?.content || "";
+    const cleaned = content.replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  };
+
+  const tryGemini = async (key?: string) => {
+    const client = getGeminiClient(key);
+    if (!client) throw new Error("GEMINI_API_KEY is not configured.");
+    const resp = await client.models.generateContent({
+      model: "gemini-3.7-flash",
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+      config: {
+        systemInstruction,
+        temperature: 0.3,
+        responseMimeType: "application/json",
+      },
+    });
+    const cleaned = (resp.text || "").replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  };
+
+  const tryClaude = async (key?: string) => {
+    const client = getAnthropicClient(key);
+    if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
+    const resp = await client.messages.create({
+      model: "claude-sonnet-5",
+      max_tokens: 1500,
+      system: systemInstruction,
+      temperature: 0.3,
+      messages: [{ role: "user", content: promptText }],
+    });
+    const raw = resp.content
+      .map((block: any) => (block.type === 'text' ? block.text : ''))
+      .join('\n');
+    const cleaned = raw.replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  };
+
+  try {
+    if (requestedProvider === "openrouter") {
+      parsedDiagram = await tryOpenRouter(apiKeyOverride, openrouterModel);
+      usedProvider = "openrouter";
+    } else if (requestedProvider === "gemini") {
+      parsedDiagram = await tryGemini(apiKeyOverride);
+      usedProvider = "gemini";
+    } else {
+      parsedDiagram = await tryClaude(apiKeyOverride);
+      usedProvider = "claude";
+    }
+  } catch (err: any) {
+    console.warn(`Primary diagram generation failed, trying backup:`, err.message || err);
+    // Fallback chain
+    try {
+      if (requestedProvider !== "gemini") {
+        parsedDiagram = await tryGemini();
+        usedProvider = "gemini";
+      } else {
+        parsedDiagram = await tryOpenRouter();
+        usedProvider = "openrouter";
+      }
+    } catch (fallbackErr: any) {
+      console.warn("All diagram AI generation attempts failed:", fallbackErr.message || fallbackErr);
+    }
+  }
+
+  if (parsedDiagram && (Array.isArray(parsedDiagram.players) || Array.isArray(parsedDiagram.arrows))) {
+    // Fill in required defaults if missing
+    if (!Array.isArray(parsedDiagram.ballPositions) || parsedDiagram.ballPositions.length === 0) {
+      parsedDiagram.ballPositions = Array.from({ length: Array.isArray(steps) ? steps.length : 1 }).map((_, idx) => {
+        const player = parsedDiagram.players?.[idx % (parsedDiagram.players.length || 1)] || { x: 450, y: 260 };
+        return { x: player.x, y: player.y };
+      });
+    }
+    return res.json({ diagram: parsedDiagram, provider: usedProvider });
+  }
+
+  // Pure robust offline heuristic fallback diagram spec
+  const fallbackDiagram = {
+    surface: "aussie",
+    fieldView: "centre_square",
+    cones: [
+      { x: 300, y: 150 },
+      { x: 600, y: 150 },
+      { x: 450, y: 380 }
+    ],
+    players: [
+      { label: "A", x: 300, y: 170, kind: "own" },
+      { label: "B", x: 600, y: 170, kind: "own" },
+      { label: "C", x: 450, y: 350, kind: "own" },
+      { label: "X", x: 450, y: 220, kind: "opp" }
+    ],
+    arrows: [
+      { path: "M 300 170 L 450 350", color: "#F59E0B", dash: "6 4" },
+      { path: "M 450 350 L 600 170", color: "#38BDF8", dash: "" }
+    ],
+    ballPositions: Array.from({ length: Array.isArray(steps) ? steps.length : 1 }).map((_, idx) => {
+      const positions = [{ x: 300, y: 170 }, { x: 450, y: 350 }, { x: 600, y: 170 }];
+      return positions[idx % positions.length];
+    })
+  };
+
+  return res.json({ diagram: fallbackDiagram, provider: "heuristic-fallback" });
+});
+
 // Global API Error Handler to always return JSON for server errors
 app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (res.headersSent) {

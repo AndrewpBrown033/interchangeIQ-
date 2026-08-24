@@ -12,6 +12,7 @@ interface TrainingDiagramCanvasProps {
   widthM: number;
   showDimensionLines: boolean;
   scalePlayers?: boolean;
+  onUpdateDiagram?: (newSpec: DiagramSpec) => void;
 }
 
 export default function TrainingDiagramCanvas({
@@ -25,6 +26,7 @@ export default function TrainingDiagramCanvas({
   widthM,
   showDimensionLines,
   scalePlayers = true,
+  onUpdateDiagram,
 }: TrainingDiagramCanvasProps) {
   const speed = animSpeed || 1;
   const baseDuration =
@@ -56,6 +58,77 @@ export default function TrainingDiagramCanvas({
   // Center of the canvas
   const cx0 = 450;
   const cy0 = 260;
+
+  const [dragState, setDragState] = React.useState<{
+    type: 'player' | 'cone' | 'ball';
+    id: string | number;
+  } | null>(null);
+
+  const handlePointerDown = (
+    e: React.PointerEvent,
+    type: 'player' | 'cone' | 'ball',
+    identifier: string | number
+  ) => {
+    if (!onUpdateDiagram) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragState({
+      type,
+      id: identifier,
+    });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!dragState || !onUpdateDiagram) return;
+    e.stopPropagation();
+
+    const svg = e.currentTarget.closest('svg') as SVGSVGElement | null;
+    if (!svg) return;
+
+    const rect = svg.getBoundingClientRect();
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+
+    let svgX = ((clientX - rect.left) / rect.width) * 900;
+    let svgY = ((clientY - rect.top) / rect.height) * 520;
+
+    svgX = Math.round(Math.max(40, Math.min(860, svgX)));
+    svgY = Math.round(Math.max(40, Math.min(480, svgY)));
+
+    const rawX = scalePlayers ? Math.round(cx0 + (svgX - cx0) / scaleX) : svgX;
+    const rawY = scalePlayers ? Math.round(cy0 + (svgY - cy0) / scaleY) : svgY;
+
+    const newSpec = { ...spec };
+
+    if (dragState.type === 'player') {
+      newSpec.players = (newSpec.players || []).map((p) =>
+        p.label === dragState.id ? { ...p, x: rawX, y: rawY } : p
+      );
+    } else if (dragState.type === 'cone') {
+      newSpec.cones = (newSpec.cones || []).map((c, idx) =>
+        idx === dragState.id ? { ...c, x: rawX, y: rawY } : c
+      );
+    } else if (dragState.type === 'ball') {
+      const idx = typeof dragState.id === 'number' ? dragState.id : 0;
+      const positions = [...(newSpec.ballPositions || [])];
+      while (positions.length <= idx) {
+        positions.push({ x: 450, y: 260 });
+      }
+      positions[idx] = { x: rawX, y: rawY };
+      newSpec.ballPositions = positions;
+    }
+
+    onUpdateDiagram(newSpec);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!dragState) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch (_err) {}
+    setDragState(null);
+  };
 
   // Transform coordinates around center based on dimension scaling
   const tx = (x: number) => {
@@ -389,7 +462,14 @@ export default function TrainingDiagramCanvas({
     const badgeBg = isPivot ? '#B45309' : '#0F172A';
 
     return (
-      <g key={`${p.label}-${p.x}-${p.y}`} filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}>
+      <g
+        key={`${p.label}-${p.x}-${p.y}`}
+        filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}
+        className={onUpdateDiagram ? 'cursor-grab active:cursor-grabbing hover:brightness-110' : ''}
+        onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'player', p.label) : undefined}
+        onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
+        onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
+      >
         {/* Player shadow aura */}
         <ellipse cx={px} cy={py + 12} rx="14" ry="6" fill="rgba(0,0,0,0.3)" />
 
@@ -695,6 +775,10 @@ export default function TrainingDiagramCanvas({
             stroke="#7C2D12"
             strokeWidth="2"
             filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}
+            className={onUpdateDiagram ? 'cursor-grab active:cursor-grabbing hover:brightness-110' : ''}
+            onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'cone', i) : undefined}
+            onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
+            onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
           />
         );
       })}
@@ -854,7 +938,13 @@ export default function TrainingDiagramCanvas({
             const ballPositions = spec.ballPositions || [{ x: 450, y: 260 }];
             const currentBall = ballPositions[stepIndex % ballPositions.length] || { x: 450, y: 260 };
             return (
-              <g transform={`translate(${tx(currentBall.x)}, ${ty(currentBall.y)})`} className={isPaused ? '' : 'iiq-footy'}>
+              <g
+                transform={`translate(${tx(currentBall.x)}, ${ty(currentBall.y)})`}
+                className={onUpdateDiagram ? 'cursor-grab active:cursor-grabbing hover:brightness-110' : isPaused ? '' : 'iiq-footy'}
+                onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'ball', stepIndex) : undefined}
+                onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
+                onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
+              >
                 <circle r="14" fill="rgba(251, 191, 36, 0.3)" />
                 <ellipse rx="11" ry="6.5" fill={`url(#ballGradClassic-${drill.id})`} stroke="#3A2414" strokeWidth="1.8" />
                 <path d="M-6 0 H6 M0 -3.5 V3.5" stroke="#FFFFFF" strokeWidth="1.2" />
