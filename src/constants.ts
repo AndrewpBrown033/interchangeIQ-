@@ -443,6 +443,154 @@ export const DEFAULT_PLAYERS: Player[] = [
 
 export const DEFAULT_DRILLS: Drill[] = [
   {
+    id: "drill-abc-loop",
+    title: "Drill ABC - Continuous Looping Handball",
+    cat: "Handball",
+    mins: 10,
+    players: "6 players (2 rows of 3: A,B,C / D,E,F)",
+    overview: "6 players arranged in two parallel rows of 3 (A, B, C top / D, E, F bottom) executing one continuous, high-tempo looping handball sequence: A → D → B → F → C → E → A.",
+    coachingNote: "COACHING NOTE: The two straight vertical legs (A → D and F → C) act as vital reset points between the high-speed diagonal deliveries. Instruct players on the straight legs to take half a second to steady the ball, look up, and establish clean eye contact before unleashing the next rapid diagonal series.",
+    drillType: "continuous_loop",
+    focusPoints: [
+      "Straight legs (A→D & F→C) = Tempo reset & vision check",
+      "Diagonal deliveries (D→B, B→F, C→E, E→A) = Rapid hands in traffic",
+      "Firm, weighted chest-height handballs on the move",
+      "Continuous unbroken loop rhythm without stationary pauses"
+    ],
+    equipment: ["1-2 Footballs", "6 Cones (optional marker points)"],
+    steps: [
+      ["1. Leg 1: A → D (Reset Point 1)", "Player A (top-left) delivers straight down to Player D (bottom-left). Player D acts as the first reset point, steadying the tempo before launching the diagonal sequence."],
+      ["2. Leg 2: D → B (Diagonal Delivery)", "Player D fires a crisp diagonal handball up-right across the grid to Player B (top-center) who is active on their toes."],
+      ["3. Leg 3: B → F (Diagonal Delivery)", "Player B receives and immediately delivers diagonal down-right through to Player F (bottom-right) on the far wing."],
+      ["4. Leg 4: F → C (Reset Point 2)", "Player F delivers straight up to Player C (top-right). Player C acts as the second reset point, composing play before the return diagonal series."],
+      ["5. Leg 5: C → E (Diagonal Delivery)", "Player C fires diagonal down-left into Player E (bottom-center) who receives and pivots immediately in a single motion."],
+      ["6. Leg 6: E → A (Loop Complete)", "Player E handballs diagonal up-left back to Player A (top-left) to complete the continuous 6-station loop and restart the sequence seamlessly."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 30, widthM: 20, fieldView: "centre_square", showDimensionLines: true },
+      continuousPath: "M 220 140 L 220 380 L 450 140 L 680 380 L 680 140 L 450 380 Z",
+      players: [
+        { label: "A", x: 220, y: 140 },
+        { label: "B", x: 450, y: 140 },
+        { label: "C", x: 680, y: 140 },
+        { label: "D", x: 220, y: 380 },
+        { label: "E", x: 450, y: 380 },
+        { label: "F", x: 680, y: 380 }
+      ],
+      numberedBadges: [
+        { num: 1, x: 195, y: 260, isReset: true, label: "1: RESET", note: "Straight A → D" },
+        { num: 2, x: 335, y: 245, isReset: false, label: "2", note: "Diag D → B" },
+        { num: 3, x: 565, y: 245, isReset: false, label: "3", note: "Diag B → F" },
+        { num: 4, x: 705, y: 260, isReset: true, label: "4: RESET", note: "Straight F → C" },
+        { num: 5, x: 565, y: 285, isReset: false, label: "5", note: "Diag C → E" },
+        { num: 6, x: 335, y: 285, isReset: false, label: "6", note: "Diag E → A" }
+      ],
+      arrows: [
+        { path: "M 220 140 L 220 380", color: "#F59E0B", dash: "8 6" },
+        { path: "M 220 380 L 450 140", color: "#38BDF8", dash: "8 6" },
+        { path: "M 450 140 L 680 380", color: "#38BDF8", dash: "8 6" },
+        { path: "M 680 380 L 680 140", color: "#F59E0B", dash: "8 6" },
+        { path: "M 680 140 L 450 380", color: "#38BDF8", dash: "8 6" },
+        { path: "M 450 380 L 220 140", color: "#38BDF8", dash: "8 6" }
+      ],
+      ballPositions: [
+        { x: 220, y: 140 },
+        { x: 220, y: 380 },
+        { x: 450, y: 140 },
+        { x: 680, y: 380 },
+        { x: 680, y: 140 },
+        { x: 450, y: 380 }
+      ]
+    }
+  },
+  {
+    id: "five-person-diamond",
+    title: "The 5-Person Diamond Drill",
+    cat: "Handball",
+    mins: 10,
+    players: "5 players (Diamond + Central Pivot E)",
+    overview: "A high-tempo synchronized diamond formation (A, B top / D, C sides / E center-bottom) running two color-coded looping sequences simultaneously: Amber Loop (A → E → D → A) and Sky Blue Loop (B → E → C → B).",
+    coachingNote: "COACHING NOTE: Player E is the central pivot who must handball cleanly off BOTH hands in the same beat — delivering left-handed to D on the Amber loop and right-handed to C on the Sky Blue loop with rhythm, posture, and sharp peripheral vision.",
+    drillType: "dual_loop",
+    focusPoints: [
+      "Dual-hand proficiency: Player E delivers left-handed to D and right-handed to C",
+      "Simultaneous dual-ball flow: Both loops operate concurrently with synchronized timing",
+      "Lead timing: Wing receivers (D, C) time their acceleration off the line",
+      "Clean execution in crowded central space without collisions"
+    ],
+    equipment: ["2 Footballs (Amber & Sky Blue)", "5 Cones / Marker points"],
+    steps: [
+      ["1. Simultaneous Drop to E", "Amber Loop: Player A handballs down to central pivot E. | Sky Blue Loop: Player B simultaneously handballs down to central pivot E."],
+      ["2. Pivot Distribution (Left & Right Hands)", "Amber Loop: E receives and handballs LEFT-HANDED to D. | Sky Blue Loop: E receives and handballs RIGHT-HANDED to C."],
+      ["3. Outside Return to Top", "Amber Loop: D receives and handballs back up to A. | Sky Blue Loop: C receives and handballs back up to B to complete both continuous loops."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 25, widthM: 25, fieldView: "centre_square", showDimensionLines: true },
+      players: [
+        { label: "A", x: 330, y: 110 },
+        { label: "B", x: 570, y: 110 },
+        { label: "D", x: 190, y: 270 },
+        { label: "C", x: 710, y: 270 },
+        { label: "E", x: 450, y: 410 }
+      ],
+      loopPaths: [
+        {
+          id: "amber-loop",
+          name: "Amber Loop (A → E → D → A)",
+          color: "#F59E0B",
+          ballColor: "#F59E0B",
+          path: "M 330 110 L 450 410 L 190 270 Z",
+          durationSec: 4.5,
+          steps: [
+            { num: 1, title: "Step 1: A → E", from: "A", to: "E", desc: "A handballs down into central pivot E", handCallout: "either" },
+            { num: 2, title: "Step 2: E → D (Left Hand)", from: "E", to: "D", desc: "E delivers LEFT-HANDED out to left wing D", handCallout: "left" },
+            { num: 3, title: "Step 3: D → A", from: "D", to: "A", desc: "D handballs back up to top-left A to complete the loop", handCallout: "either" }
+          ],
+          badges: [
+            { num: 1, x: 375, y: 260, label: "1 (A→E)" },
+            { num: 2, x: 310, y: 345, label: "2 (LH → D)" },
+            { num: 3, x: 250, y: 185, label: "3 (D→A)" }
+          ]
+        },
+        {
+          id: "sky-blue-loop",
+          name: "Sky Blue Loop (B → E → C → B)",
+          color: "#0284C7",
+          ballColor: "#38BDF8",
+          path: "M 570 110 L 450 410 L 710 270 Z",
+          durationSec: 4.5,
+          steps: [
+            { num: 1, title: "Step 1: B → E", from: "B", to: "E", desc: "B handballs down into central pivot E", handCallout: "either" },
+            { num: 2, title: "Step 2: E → C (Right Hand)", from: "E", to: "C", desc: "E delivers RIGHT-HANDED out to right wing C", handCallout: "right" },
+            { num: 3, title: "Step 3: C → B", from: "C", to: "B", desc: "C handballs back up to top-right B to complete the loop", handCallout: "either" }
+          ],
+          badges: [
+            { num: 1, x: 525, y: 260, label: "1 (B→E)" },
+            { num: 2, x: 590, y: 345, label: "2 (RH → C)" },
+            { num: 3, x: 650, y: 185, label: "3 (C→B)" }
+          ]
+        }
+      ],
+      arrows: [
+        { path: "M 330 110 L 450 410", color: "#F59E0B", dash: "8 6" },
+        { path: "M 450 410 L 190 270", color: "#F59E0B", dash: "8 6" },
+        { path: "M 190 270 L 330 110", color: "#F59E0B", dash: "8 6" },
+        { path: "M 570 110 L 450 410", color: "#38BDF8", dash: "8 6" },
+        { path: "M 450 410 L 710 270", color: "#38BDF8", dash: "8 6" },
+        { path: "M 710 270 L 570 110", color: "#38BDF8", dash: "8 6" }
+      ],
+      ballPositions: [
+        { x: 330, y: 110 },
+        { x: 450, y: 410 },
+        { x: 190, y: 270 }
+      ]
+    }
+  },
+  {
     id: "one-v-one-kick-tennis",
     title: "1v1 Kick Tennis",
     cat: "Kicking",

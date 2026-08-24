@@ -169,13 +169,58 @@ export interface DiagramContestCircle {
   label?: string;
 }
 
+export interface DiagramBadge {
+  num: number;
+  x: number;
+  y: number;
+  isReset?: boolean;
+  label?: string;
+  note?: string;
+}
+
+export interface DrillLoopSequence {
+  id: string;
+  name: string;
+  color: string;
+  ballColor?: string;
+  path: string; // SVG path string
+  durationSec?: number;
+  steps?: {
+    num: number;
+    title: string;
+    from: string;
+    to: string;
+    desc: string;
+    handCallout?: 'left' | 'right' | 'both' | 'either';
+  }[];
+  badges?: DiagramBadge[];
+}
+
+export type FieldViewMode = 'full' | 'half' | 'centre_square' | 'grid' | 'soccer';
+
+export interface DrillDimensions {
+  lengthM: number;
+  widthM: number;
+  fieldView?: FieldViewMode;
+  showDimensionLines?: boolean;
+  scalePlayers?: boolean;
+}
+
 export interface DiagramSpec {
-  surface?: 'aussie' | 'soccer'; // which base playing surface to draw; default 'aussie'
+  surface?: 'aussie' | 'soccer' | 'grid'; // which base playing surface to draw; default 'aussie'
+  fieldView?: FieldViewMode; // 'full' | 'half' | 'centre_square' | 'grid'
+  dimensions?: DrillDimensions;
   cones?: DiagramCone[];
   players?: DiagramPlayer[];
   arrows?: DiagramArrow[];
   zones?: DiagramZone[];
   contestCircle?: DiagramContestCircle;
+  // Continuous animated loop paths (e.g. A->D->B->F->C->E->A or dual loops)
+  loopPaths?: DrillLoopSequence[];
+  // Numbered badges on paths
+  numberedBadges?: DiagramBadge[];
+  // Primary continuous path for single loop animations
+  continuousPath?: string;
   // Ball position for each step of the drill (cycled with stepIndex % length).
   // Should have one entry per entry in `steps`, in order.
   ballPositions: { x: number; y: number }[];
@@ -213,6 +258,10 @@ export interface Drill {
   mins: number;
   players: string;
   overview: string;
+  coachingNote?: string;
+  drillType?: 'continuous_loop' | 'dual_loop' | 'standard';
+  focusPoints?: string[];
+  equipment?: string[];
   steps: [string, string][]; // [stepTitle, stepContent]
   diagram?: DiagramSpec; // optional - falls back to a generic diagram if omitted
 }

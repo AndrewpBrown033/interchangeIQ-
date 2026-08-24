@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Player, Rotation, Plan, LineupTemplate, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, POSITION_FULL_NAMES, matchPositions, detectRotationGaps, RotationGap } from '../constants';
-import { Plus, Trash, Copy, Edit3, Check, RefreshCw, AlertCircle, AlertTriangle, Sparkles, FolderOpen, Save, Layers, ArrowLeft, ShieldCheck, Users, Bot, List } from 'lucide-react';
+import { Plus, Trash, Copy, Edit3, Check, RefreshCw, AlertCircle, AlertTriangle, Sparkles, FolderOpen, Save, Layers, ArrowLeft, ShieldCheck, Users, Bot, List, ChevronDown, ChevronUp } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import ThreeWayRotationModal, { ThreeWayGroupEditData } from './ThreeWayRotationModal';
 
@@ -122,6 +122,7 @@ export default function RotationsScreen({
   const [editingThreeWayData, setEditingThreeWayData] = useState<ThreeWayGroupEditData | null>(null);
   const [showPlanMode, setShowPlanMode] = useState(false);
   const [editingRotation, setEditingRotation] = useState<Rotation | null>(null);
+  const [rotationGapMinimized, setRotationGapMinimized] = useState<boolean>(true);
 
   // Rotation Form states
   const [selectedQuarters, setSelectedQuarters] = useState<number[]>([1]);
@@ -650,43 +651,67 @@ export default function RotationsScreen({
         <>
           {/* Rotation Gap Alert Card */}
       {rotationGaps.length > 0 && (
-        <div className="p-4 bg-amber-50/90 border-2 border-amber-300 rounded-2xl space-y-2.5 shadow-sm">
-          <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="p-3.5 bg-amber-50/90 border-2 border-amber-300 rounded-2xl shadow-xs transition">
+          <div
+            onClick={() => setRotationGapMinimized(!rotationGapMinimized)}
+            className="flex items-center justify-between flex-wrap gap-2 cursor-pointer select-none"
+          >
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4.5 h-4.5 text-amber-600 shrink-0" />
               <span className="font-black text-xs text-amber-950 uppercase tracking-wide">
                 Rotation Plan Gaps Flagged ({rotationGaps.length} Issue{rotationGaps.length > 1 ? 's' : ''})
               </span>
+              <span className="text-[10px] font-extrabold bg-amber-200/80 text-amber-950 px-2 py-0.5 rounded-md">
+                {rotationGapMinimized ? 'Minimized' : 'Expanded'}
+              </span>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
               <button
                 onClick={handleAutoFillPlanGaps}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                <span>Auto-Fill Gaps (Preferred Positions)</span>
+                <span>Auto-Fill Gaps</span>
               </button>
               <button
                 onClick={handleAskJarvisFixPlanGaps}
-                className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white font-black text-xs rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                className="px-2.5 py-1 bg-purple-700 hover:bg-purple-800 text-white font-black text-xs rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
               >
                 <Bot className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>Ask Jarvis AI to Resolve</span>
+                <span>Ask Jarvis AI</span>
+              </button>
+              <button
+                onClick={() => setRotationGapMinimized(!rotationGapMinimized)}
+                className="p-1 text-amber-950 hover:bg-amber-200/60 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-black"
+              >
+                {rotationGapMinimized ? (
+                  <>
+                    <span className="text-[11px]">Show Details</span>
+                    <ChevronDown className="w-4 h-4" />
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[11px]">Hide</span>
+                    <ChevronUp className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-            {rotationGaps.map((gap) => (
-              <div key={gap.id} className="p-2.5 bg-white/90 border border-amber-200 rounded-xl text-xs flex items-start gap-2 shadow-2xs">
-                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <b className="text-amber-950 font-extrabold block">{gap.title}</b>
-                  <p className="text-amber-900 text-[11px] font-medium leading-tight">{gap.description}</p>
+          {!rotationGapMinimized && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2.5 mt-2 border-t border-amber-200">
+              {rotationGaps.map((gap) => (
+                <div key={gap.id} className="p-2.5 bg-white/90 border border-amber-200 rounded-xl text-xs flex items-start gap-2 shadow-2xs">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <b className="text-amber-950 font-extrabold block">{gap.title}</b>
+                    <p className="text-amber-900 text-[11px] font-medium leading-tight">{gap.description}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

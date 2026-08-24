@@ -131,9 +131,11 @@ export default function GameDayScreen({
   const [showScanLineup, setShowScanLineup] = useState(false);
   const [scoreExpanded, setScoreExpanded] = useState(false);
   const [insightsCollapsed, setInsightsCollapsed] = useState(true);
-  const [alertCollapsed, setAlertCollapsed] = useState(false);
+  const [alertCollapsed, setAlertCollapsed] = useState(true);
   const [gameDayInsightsCollapsed, setGameDayInsightsCollapsed] = useState(true);
   const [scoreboardCollapsed, setScoreboardCollapsed] = useState(false);
+  const [rotationGapMinimized, setRotationGapMinimized] = useState(true);
+  const [aiSuggestionsMinimized, setAiSuggestionsMinimized] = useState(true);
   const [isEditingGameDetails, setIsEditingGameDetails] = useState(false);
   const [editGameDraft, setEditGameDraft] = useState<GameInfo>({ team: '', opponent: '', round: '', date: '', time: '' });
 
@@ -1603,13 +1605,36 @@ export default function GameDayScreen({
       <div className={`card collapsible-card bg-white rounded-2xl border border-[var(--line)] shadow-sm ${alertCollapsed ? 'max-h-[56px] overflow-hidden' : ''}`}>
         <div
           onClick={() => setAlertCollapsed(!alertCollapsed)}
-          className="p-4 flex items-center justify-between cursor-pointer border-b border-gray-100"
+          className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer border-b border-gray-100 select-none hover:bg-slate-50/50 transition"
         >
-          <div className="flex items-center gap-2">
-            <AlertCircle className={`w-5 h-5 ${dueRotations.length > 0 ? 'text-[var(--red)] animate-pulse' : 'text-[var(--blue)]'}`} />
+          <div className="flex items-center gap-2 flex-wrap">
+            <Bot className={`w-5 h-5 ${dueRotations.length > 0 ? 'text-[var(--red)] animate-pulse' : 'text-purple-600'}`} />
             <h3 className="font-black text-sm text-[var(--navy)]">
-              Coach's Action Panel Q{score.quarter}
+              AI Assistant & Coach Action Panel Q{score.quarter}
             </h3>
+            {alertCollapsed && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] font-extrabold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
+                  Minimized
+                </span>
+                {dueRotations.length > 0 && (
+                  <span className="text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-md animate-pulse">
+                    ⚠️ {dueRotations.length} Due
+                  </span>
+                )}
+                {insights.suggestionsList && insights.suggestionsList.length > 0 && (
+                  <span className="text-[10px] font-black bg-purple-100 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-purple-600" />
+                    <span>{insights.suggestionsList.length} AI Suggestion{insights.suggestionsList.length > 1 ? 's' : ''}</span>
+                  </span>
+                )}
+                {insights.gaps && insights.gaps.length > 0 && (
+                  <span className="text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md">
+                    ⚠️ {insights.gaps.length} Gap{insights.gaps.length > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1620,9 +1645,21 @@ export default function GameDayScreen({
               className="px-2.5 py-1 text-[11px] font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
-              <span>Manage Rotations</span>
+              <span className="hidden sm:inline">Manage Rotations</span>
             </button>
-            {alertCollapsed ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronUp className="w-4 h-4 text-gray-400" />}
+            <span className="text-[11px] font-black text-slate-600 hover:text-slate-900 flex items-center gap-1">
+              {alertCollapsed ? (
+                <>
+                  <span className="hidden md:inline">Show Panel</span>
+                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                </>
+              ) : (
+                <>
+                  <span className="hidden md:inline">Hide</span>
+                  <ChevronUp className="w-4 h-4 text-gray-400" />
+                </>
+              )}
+            </span>
           </div>
         </div>
 
@@ -1773,15 +1810,21 @@ export default function GameDayScreen({
 
             {/* Rotation Gap Flag & Jarvis Assistance Card */}
             {insights.gaps && insights.gaps.length > 0 && (
-              <div className="p-3.5 bg-amber-50/90 border-2 border-amber-300 rounded-2xl space-y-2.5 shadow-xs mb-3">
-                <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="p-3 bg-amber-50/90 border-2 border-amber-300 rounded-2xl shadow-xs mb-3 transition">
+                <div
+                  onClick={() => setRotationGapMinimized(!rotationGapMinimized)}
+                  className="flex items-center justify-between flex-wrap gap-2 cursor-pointer select-none"
+                >
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                     <span className="font-black text-xs text-amber-950 uppercase tracking-wide">
                       Rotation Gap Flagged ({insights.gaps.length} Issue{insights.gaps.length > 1 ? 's' : ''})
                     </span>
+                    <span className="text-[10px] font-extrabold bg-amber-200/80 text-amber-950 px-2 py-0.5 rounded-md">
+                      {rotationGapMinimized ? 'Minimized' : 'Expanded'}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={handleAutoFillGaps}
                       className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
@@ -1794,134 +1837,183 @@ export default function GameDayScreen({
                       className="px-2.5 py-1 bg-purple-700 hover:bg-purple-800 text-white font-black text-[11px] rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
                     >
                       <Bot className="w-3 h-3 text-amber-300 shrink-0" />
-                      <span>Ask Jarvis AI to Resolve</span>
+                      <span>Ask Jarvis AI</span>
+                    </button>
+                    <button
+                      onClick={() => setRotationGapMinimized(!rotationGapMinimized)}
+                      className="p-1 text-amber-950 hover:bg-amber-200/60 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-black"
+                    >
+                      {rotationGapMinimized ? (
+                        <>
+                          <span className="text-[11px]">Show</span>
+                          <ChevronDown className="w-4 h-4" />
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-[11px]">Hide</span>
+                          <ChevronUp className="w-4 h-4" />
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pt-1">
-                  {insights.gaps.map((gap) => (
-                    <div key={gap.id} className="p-2 bg-white/90 border border-amber-200 rounded-xl text-xs flex items-start gap-2 shadow-2xs">
-                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <b className="text-amber-950 font-extrabold block">{gap.title}</b>
-                        <p className="text-amber-900 text-[11px] font-medium leading-tight">{gap.description}</p>
+                {!rotationGapMinimized && (
+                  <div className="space-y-1.5 pt-2.5 mt-2 border-t border-amber-200">
+                    {insights.gaps.map((gap) => (
+                      <div key={gap.id} className="p-2 bg-white/90 border border-amber-200 rounded-xl text-xs flex items-start gap-2 shadow-2xs">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <b className="text-amber-950 font-extrabold block">{gap.title}</b>
+                          <p className="text-amber-900 text-[11px] font-medium leading-tight">{gap.description}</p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Smart Suggestion Card with 5-Minute Rule Callouts */}
-            <div className="border-t border-gray-100 pt-3 space-y-2.5">
-              <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
-                <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600 animate-pulse" />
-                  <span>AI Bench Rotation Suggestions ({insights.suggestionsList.length} Changes)</span>
-                </span>
-                {ignoredCombinationKeys.length > 0 && (
-                  <button
-                    onClick={handleClearIgnoredSuggestions}
-                    className="px-2 py-0.5 text-[10px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-md transition flex items-center gap-1 cursor-pointer"
-                    title="Reset ignored combinations and recalculate AI options"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset Ignored Combinations ({ignoredCombinationKeys.length})</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Rule explanation bar */}
-              <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 flex-wrap ${
-                insights.is5MinMarkReached
-                  ? 'bg-purple-50/90 border-purple-200 text-purple-950 font-bold'
-                  : 'bg-blue-50/80 border-blue-200 text-blue-900 font-semibold'
-              }`}>
-                <div className="flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                  <span>
-                    <b>AI Rule:</b> Rotation changes start at the <b>5-minute mark (05:00)</b> of the quarter, evaluated from bench availability.
+            <div className="border-t border-gray-100 pt-3 space-y-2">
+              <div
+                onClick={() => setAiSuggestionsMinimized(!aiSuggestionsMinimized)}
+                className="flex items-center justify-between mb-1 flex-wrap gap-2 cursor-pointer p-1.5 hover:bg-purple-50/60 rounded-xl transition select-none"
+              >
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-purple-600 animate-pulse shrink-0" />
+                  <span className="text-[11px] font-black text-gray-800 uppercase tracking-wider">
+                    AI Bench Rotation Suggestions ({insights.suggestionsList.length} Changes)
+                  </span>
+                  <span className="text-[10px] font-extrabold bg-purple-100 text-purple-900 px-2 py-0.5 rounded-md">
+                    {aiSuggestionsMinimized ? 'Minimized' : 'Expanded'}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] font-black text-gray-800 bg-white/90 px-2 py-0.5 rounded border border-gray-200 shrink-0">
-                  Elapsed: {fmt(insights.elapsedSeconds)} / 15:00
-                </span>
-              </div>
 
-              {/* List of Multiple Suggested Changes */}
-              <div className="space-y-2 pt-1">
-                {insights.suggestionsList.map((item, idx) => (
-                  <div key={item.id} className="p-3 rounded-xl border border-gray-200 bg-gray-50/70 hover:bg-white transition space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {/* Scheduled alert badge directly in front of actual change */}
-                        <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${
-                          insights.is5MinMarkReached
-                            ? 'bg-purple-100 text-purple-900 border-purple-300 font-black'
-                            : 'bg-amber-100 text-amber-950 border-amber-300 font-extrabold'
-                        }`}>
-                          <Clock className="w-3 h-3 text-current shrink-0" />
-                          <span>
-                            {insights.is5MinMarkReached
-                              ? `Active @ Q${score.quarter} 05:00`
-                              : `Scheduled @ Q${score.quarter} 05:00 (${fmt(insights.secondsUntil5Min)} left)`}
-                          </span>
-                        </span>
-
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200">
-                          Rotation #{idx + 1} • {item.priorityLabel}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleIgnoreSuggestionItem(item)}
-                          className="px-2.5 py-1 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 font-extrabold text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer"
-                          title="Ignore this suggested combination and calculate another option"
-                        >
-                          <Ban className="w-3 h-3 text-rose-500" />
-                          <span>Ignore</span>
-                        </button>
-                        <button
-                          onClick={() => handleApplySuggestionItem(item)}
-                          className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          <span>Apply This Swap</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <p className="text-xs font-black text-gray-900 leading-snug">
-                      {item.suggestionText}
-                    </p>
-                    <p className="text-[11px] text-gray-600 font-medium flex items-center gap-1">
-                      <Info className="w-3 h-3 text-purple-500 shrink-0" />
-                      <span>{item.reason}</span>
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {insights.suggestionsList.length > 0 && (
-                <div className="pt-2">
+                <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                  {ignoredCombinationKeys.length > 0 && (
+                    <button
+                      onClick={handleClearIgnoredSuggestions}
+                      className="px-2 py-0.5 text-[10px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-md transition flex items-center gap-1 cursor-pointer"
+                      title="Reset ignored combinations and recalculate AI options"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset Ignored ({ignoredCombinationKeys.length})</span>
+                    </button>
+                  )}
                   <button
-                    onClick={handleApplyAllSuggestions}
-                    className={`w-full py-2.5 px-4 font-black text-xs rounded-xl transition shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
-                      insights.is5MinMarkReached
-                        ? 'bg-purple-700 hover:bg-purple-800 text-white ring-2 ring-purple-300'
-                        : 'bg-blue-600 hover:bg-blue-700 text-white'
-                    }`}
+                    onClick={() => setAiSuggestionsMinimized(!aiSuggestionsMinimized)}
+                    className="p-1 text-slate-700 hover:bg-purple-100 rounded-md transition cursor-pointer flex items-center gap-1 text-xs font-black"
                   >
-                    <RefreshCw className="w-4 h-4" />
-                    <span>
-                      {insights.is5MinMarkReached
-                        ? `⚡ Execute All ${insights.suggestionsList.length} AI Rotations Now`
-                        : `Execute All ${insights.suggestionsList.length} Rotations Early (Scheduled @ 05:00)`}
-                    </span>
+                    {aiSuggestionsMinimized ? (
+                      <>
+                        <span className="text-[11px]">Show Suggestions</span>
+                        <ChevronDown className="w-4 h-4" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[11px]">Hide</span>
+                        <ChevronUp className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
                 </div>
+              </div>
+
+              {!aiSuggestionsMinimized && (
+                <>
+                  {/* Rule explanation bar */}
+                  <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 flex-wrap ${
+                    insights.is5MinMarkReached
+                      ? 'bg-purple-50/90 border-purple-200 text-purple-950 font-bold'
+                      : 'bg-blue-50/80 border-blue-200 text-blue-900 font-semibold'
+                  }`}>
+                    <div className="flex items-center gap-1.5">
+                      <Info className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                      <span>
+                        <b>AI Rule:</b> Rotation changes start at the <b>5-minute mark (05:00)</b> of the quarter, evaluated from bench availability.
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] font-black text-gray-800 bg-white/90 px-2 py-0.5 rounded border border-gray-200 shrink-0">
+                      Elapsed: {fmt(insights.elapsedSeconds)} / 15:00
+                    </span>
+                  </div>
+
+                  {/* List of Multiple Suggested Changes */}
+                  <div className="space-y-2 pt-1">
+                    {insights.suggestionsList.map((item, idx) => (
+                      <div key={item.id} className="p-3 rounded-xl border border-gray-200 bg-gray-50/70 hover:bg-white transition space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {/* Scheduled alert badge directly in front of actual change */}
+                            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${
+                              insights.is5MinMarkReached
+                                ? 'bg-purple-100 text-purple-900 border-purple-300 font-black'
+                                : 'bg-amber-100 text-amber-950 border-amber-300 font-extrabold'
+                            }`}>
+                              <Clock className="w-3 h-3 text-current shrink-0" />
+                              <span>
+                                {insights.is5MinMarkReached
+                                  ? `Active @ Q${score.quarter} 05:00`
+                                  : `Scheduled @ Q${score.quarter} 05:00 (${fmt(insights.secondsUntil5Min)} left)`}
+                              </span>
+                            </span>
+
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200">
+                              Rotation #{idx + 1} • {item.priorityLabel}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleIgnoreSuggestionItem(item)}
+                              className="px-2.5 py-1 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 font-extrabold text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer"
+                              title="Ignore this suggested combination and calculate another option"
+                            >
+                              <Ban className="w-3 h-3 text-rose-500" />
+                              <span>Ignore</span>
+                            </button>
+                            <button
+                              onClick={() => handleApplySuggestionItem(item)}
+                              className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              <span>Apply This Swap</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-xs font-black text-gray-900 leading-snug">
+                          {item.suggestionText}
+                        </p>
+                        <p className="text-[11px] text-gray-600 font-medium flex items-center gap-1">
+                          <Info className="w-3 h-3 text-purple-500 shrink-0" />
+                          <span>{item.reason}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {insights.suggestionsList.length > 0 && (
+                    <div className="pt-2">
+                      <button
+                        onClick={handleApplyAllSuggestions}
+                        className={`w-full py-2.5 px-4 font-black text-xs rounded-xl transition shadow-sm flex items-center justify-center gap-2 cursor-pointer ${
+                          insights.is5MinMarkReached
+                            ? 'bg-purple-700 hover:bg-purple-800 text-white ring-2 ring-purple-300'
+                            : 'bg-blue-600 hover:bg-blue-700 text-white'
+                        }`}
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        <span>
+                          {insights.is5MinMarkReached
+                            ? `⚡ Execute All ${insights.suggestionsList.length} AI Rotations Now`
+                            : `Execute All ${insights.suggestionsList.length} Rotations Early (Scheduled @ 05:00)`}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

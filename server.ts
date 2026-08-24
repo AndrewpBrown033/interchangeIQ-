@@ -219,9 +219,10 @@ ${drillsSummary}`;
 
     // Check if a usable API key exists for the selected provider (env var OR an
     // admin-entered override from Admin > Jarvis Settings > API Keys)
-    const effectiveKey = provider === "gemini"
+    const rawKey = provider === "gemini"
       ? (apiKeyOverride || process.env.GEMINI_API_KEY)
       : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
+    const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
 
     const keySource = apiKeyOverride
       ? "Admin Override (Admin > Jarvis Settings)"
@@ -271,8 +272,8 @@ ${drillsSummary}`;
       // Use a one-off client with the admin-entered key if one was supplied,
       // otherwise fall back to the shared server-configured client.
       const geminiClient = apiKeyOverride
-        ? new GoogleGenAI({ apiKey: apiKeyOverride, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
-        : ai;
+        ? new GoogleGenAI({ apiKey: effectiveKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
+        : (process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({ apiKey: effectiveKey }));
 
       const geminiStart = Date.now();
       try {
@@ -291,8 +292,26 @@ ${drillsSummary}`;
         logTrace(`[Gemini PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
       } catch (geminiErr: any) {
         const elapsedMs = Date.now() - geminiStart;
-        logTrace(`[Gemini ERROR] Call failed after ${elapsedMs}ms: ${geminiErr.message || String(geminiErr)}`);
-        throw geminiErr;
+        const errMsg = geminiErr.message || String(geminiErr);
+        logTrace(`[Gemini ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+
+        let userAdvice = `G'day Coach! I encountered an issue connecting to the Gemini API.\n\n`;
+        if (errMsg.includes("401") || errMsg.includes("UNAUTHENTICATED") || errMsg.includes("invalid authentication")) {
+          userAdvice += `**API Key Authentication Error**: The Gemini API key is missing or invalid.\n\n👉 **How to fix**: Add a valid Gemini API key in **Admin > Jarvis Settings > API Keys**, or set **GEMINI_API_KEY** in platform Secrets. You can also switch to the **Claude** provider using the toggle in the header.`;
+        } else if (errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") || errMsg.includes("Quota")) {
+          userAdvice += `**Rate Limit / Quota Exceeded**: The Gemini API quota limit was reached. Try again in a few moments or switch to Claude using the top bar toggle.`;
+        } else {
+          userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or switch to Claude using the provider toggle above.`;
+        }
+
+        userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
+          (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.');
+
+        return res.json({
+          reply: userAdvice,
+          provider: "gemini",
+          debugLogs,
+        });
       }
     } else {
       logTrace(`[Claude] Initializing Anthropic SDK with model: claude-sonnet-5`);
@@ -313,7 +332,7 @@ ${drillsSummary}`;
 
       // Use a one-off client with the admin-entered key if one was supplied,
       // otherwise fall back to the shared server-configured client.
-      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: apiKeyOverride }) : anthropic;
+      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: effectiveKey }) : anthropic;
 
       const claudeStart = Date.now();
       try {
@@ -337,8 +356,26 @@ ${drillsSummary}`;
         logTrace(`[Claude PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
       } catch (claudeErr: any) {
         const elapsedMs = Date.now() - claudeStart;
-        logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${claudeErr.message || String(claudeErr)}`);
-        throw claudeErr;
+        const errMsg = claudeErr.message || String(claudeErr);
+        logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+
+        let userAdvice = `G'day Coach! I encountered an issue connecting to the Claude API.\n\n`;
+        if (errMsg.includes("credit balance is too low") || errMsg.includes("400") || errMsg.includes("402")) {
+          userAdvice += `**Claude Billing Notice**: The Anthropic API credit balance is too low to fulfill the request.\n\n👉 **Instant Fix**: Toggle to the **Gemini** provider using the **Gemini** button in the header top right! Gemini is configured and ready. Alternatively, add Anthropic API credits or set a custom key in **Admin > Jarvis Settings > API Keys**.`;
+        } else if (errMsg.includes("401") || errMsg.includes("invalid x-api-key")) {
+          userAdvice += `**API Key Error**: The Anthropic API key is invalid. Toggle to **Gemini** using the header selector or enter a valid Anthropic key in **Admin > Jarvis Settings**.`;
+        } else {
+          userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **Gemini** in the top bar.`;
+        }
+
+        userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
+          (Array.isArray(drills) ? drills.slice(0, 3).map((d: any) => `• **${d.title}** (${d.mins} mins) - ${d.overview}`).join('\n\n') : 'No drills found.');
+
+        return res.json({
+          reply: userAdvice,
+          provider: "claude",
+          debugLogs,
+        });
       }
     }
 
@@ -910,9 +947,10 @@ app.post("/api/import-lineup", async (req, res) => {
     const effectiveMime = mimeType || "image/jpeg";
     logTrace(`Image payload size: ~${Math.round((cleanBase64.length * 3) / 4 / 1024)} KB (base64 length ${cleanBase64.length})`);
 
-    const effectiveKey = provider === "gemini"
+    const rawKey = provider === "gemini"
       ? (apiKeyOverride || process.env.GEMINI_API_KEY)
       : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
+    const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
 
     const keySource = apiKeyOverride
       ? "Admin Override (Admin > Jarvis Settings)"
@@ -966,8 +1004,8 @@ Rules:
 
     if (provider === "gemini") {
       const geminiClient = apiKeyOverride
-        ? new GoogleGenAI({ apiKey: apiKeyOverride, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
-        : ai;
+        ? new GoogleGenAI({ apiKey: effectiveKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
+        : (process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({ apiKey: effectiveKey }));
 
       const geminiResponse = await geminiClient.models.generateContent({
         model: "gemini-3.6-flash",
@@ -987,7 +1025,7 @@ Rules:
       raw = geminiResponse.text || "";
       logTrace(`Gemini responded in ${Date.now() - callStartedAt}ms | Response length: ${raw.length} chars`);
     } else {
-      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: apiKeyOverride }) : anthropic;
+      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: effectiveKey }) : anthropic;
 
       const claudeResponse = await claudeClient.messages.create({
         model: "claude-sonnet-5",
@@ -1063,9 +1101,10 @@ app.post("/api/import-drill", async (req, res) => {
       return res.status(400).json({ error: "rawText is required." });
     }
 
-    const effectiveKey = provider === "gemini"
+    const rawKey = provider === "gemini"
       ? (apiKeyOverride || process.env.GEMINI_API_KEY)
       : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
+    const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
 
     if (!effectiveKey) {
       const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
@@ -1105,8 +1144,8 @@ Rules:
 
     if (provider === "gemini") {
       const geminiClient = apiKeyOverride
-        ? new GoogleGenAI({ apiKey: apiKeyOverride, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
-        : ai;
+        ? new GoogleGenAI({ apiKey: effectiveKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
+        : (process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({ apiKey: effectiveKey }));
 
       const geminiResponse = await geminiClient.models.generateContent({
         model: "gemini-3.6-flash",
@@ -1119,7 +1158,7 @@ Rules:
       });
       raw = geminiResponse.text || "";
     } else {
-      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: apiKeyOverride }) : anthropic;
+      const claudeClient = apiKeyOverride ? new Anthropic({ apiKey: effectiveKey }) : anthropic;
 
       const claudeResponse = await claudeClient.messages.create({
         model: "claude-sonnet-5",
