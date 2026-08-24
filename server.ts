@@ -181,7 +181,19 @@ app.post("/api/jarvis", async (req, res) => {
   const debugLogs: string[] = [];
   try {
     const { message, history, squad, drills, growthRecords, apiKeyOverride, openrouterModel } = req.body;
-    const provider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
+    let provider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
+    const originalProvider = provider;
+
+    if (apiKeyOverride && typeof apiKeyOverride === "string") {
+      const trimmedKey = apiKeyOverride.trim();
+      if (trimmedKey.startsWith("sk-or-") && provider !== "openrouter") {
+        provider = "openrouter";
+      } else if (trimmedKey.startsWith("sk-ant-") && provider !== "claude") {
+        provider = "claude";
+      } else if (trimmedKey.startsWith("AIza") && provider !== "gemini") {
+        provider = "gemini";
+      }
+    }
 
     if (!message) {
       return res.status(400).json({ error: "Message is required." });
@@ -328,7 +340,7 @@ ${drillsSummary}`;
       console.log(`[JARVIS TRACE] ${line}`);
     };
 
-    logTrace(`Request received for Jarvis AI | Provider: ${provider.toUpperCase()}`);
+    logTrace(`Request received for Jarvis AI | Provider: ${provider.toUpperCase()}${provider !== originalProvider ? ` (Auto-corrected from ${originalProvider.toUpperCase()} due to key prefix signature)` : ''}`);
 
     let replyText: string;
 

@@ -912,6 +912,8 @@ export default function App() {
           setApiKeys((prev) => ({
             anthropicApiKey: prev.anthropicApiKey || remote.anthropicApiKey,
             geminiApiKey: prev.geminiApiKey || remote.geminiApiKey,
+            openrouterApiKey: prev.openrouterApiKey || remote.openrouterApiKey,
+            openrouterModel: prev.openrouterModel || remote.openrouterModel,
             updatedAt: remote.updatedAt || prev.updatedAt,
             updatedBy: remote.updatedBy || prev.updatedBy,
           }));

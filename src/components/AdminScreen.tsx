@@ -226,6 +226,14 @@ export default function AdminScreen({
   const [geminiInput, setGeminiInput] = useState('');
   const [openrouterApiKeyInput, setOpenrouterApiKeyInput] = useState('');
   const [openrouterModelInput, setOpenrouterModelInput] = useState(apiKeys?.openrouterModel || 'openrouter/free');
+  
+  // Keep model input in sync when remote settings load or update
+  useEffect(() => {
+    if (apiKeys?.openrouterModel) {
+      setOpenrouterModelInput(apiKeys.openrouterModel);
+    }
+  }, [apiKeys?.openrouterModel]);
+
   const [showAnthropicInput, setShowAnthropicInput] = useState(false);
   const [showGeminiInput, setShowGeminiInput] = useState(false);
   const [showOpenrouterApiKeyInput, setShowOpenrouterApiKeyInput] = useState(false);
@@ -2663,26 +2671,36 @@ export default function AdminScreen({
                   </div>
 
                   {apiKeys?.anthropicApiKey && (
-                    <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                      <span className="font-mono text-xs text-gray-600 truncate">
-                        {showSavedAnthropicKey ? apiKeys.anthropicApiKey : maskKey(apiKeys.anthropicApiKey)}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setShowSavedAnthropicKey((v) => !v)}
-                          className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                          title={showSavedAnthropicKey ? 'Hide key' : 'Show full key'}
-                        >
-                          {showSavedAnthropicKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          onClick={() => handleRemoveApiKey('anthropic')}
-                          disabled={isSavingKeys}
-                          className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                        >
-                          Remove
-                        </button>
+                    <div className="flex flex-col gap-2">
+                      {apiKeys.anthropicApiKey.startsWith('sk-or-') && (
+                        <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Mismatched Key Type Detected!</strong> This key starts with <code>sk-or-</code>, which belongs to <strong>OpenRouter</strong>, but it is currently saved in the <strong>Claude (Anthropic)</strong> field. Standard Claude requests will fail. Please remove it and save it in the <strong>OpenRouter</strong> tab instead.
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                        <span className="font-mono text-xs text-gray-600 truncate">
+                          {showSavedAnthropicKey ? apiKeys.anthropicApiKey : maskKey(apiKeys.anthropicApiKey)}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setShowSavedAnthropicKey((v) => !v)}
+                            className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                            title={showSavedAnthropicKey ? 'Hide key' : 'Show full key'}
+                          >
+                            {showSavedAnthropicKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            onClick={() => handleRemoveApiKey('anthropic')}
+                            disabled={isSavingKeys}
+                            className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2752,26 +2770,36 @@ export default function AdminScreen({
                   </div>
 
                   {apiKeys?.geminiApiKey && (
-                    <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                      <span className="font-mono text-xs text-gray-600 truncate">
-                        {showSavedGeminiKey ? apiKeys.geminiApiKey : maskKey(apiKeys.geminiApiKey)}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setShowSavedGeminiKey((v) => !v)}
-                          className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                          title={showSavedGeminiKey ? 'Hide key' : 'Show full key'}
-                        >
-                          {showSavedGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          onClick={() => handleRemoveApiKey('gemini')}
-                          disabled={isSavingKeys}
-                          className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                        >
-                          Remove
-                        </button>
+                    <div className="flex flex-col gap-2">
+                      {(apiKeys.geminiApiKey.startsWith('sk-or-') || apiKeys.geminiApiKey.startsWith('sk-ant-')) && (
+                        <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Mismatched Key Type Detected!</strong> This key looks like an <strong>{apiKeys.geminiApiKey.startsWith('sk-or-') ? 'OpenRouter' : 'Claude (Anthropic)'}</strong> key, but it is currently saved in the <strong>Gemini (Google)</strong> field. Requests will fail. Please remove it and place it in the correct tab.
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                        <span className="font-mono text-xs text-gray-600 truncate">
+                          {showSavedGeminiKey ? apiKeys.geminiApiKey : maskKey(apiKeys.geminiApiKey)}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setShowSavedGeminiKey((v) => !v)}
+                            className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                            title={showSavedGeminiKey ? 'Hide key' : 'Show full key'}
+                          >
+                            {showSavedGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            onClick={() => handleRemoveApiKey('gemini')}
+                            disabled={isSavingKeys}
+                            className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2991,26 +3019,36 @@ export default function AdminScreen({
                       </div>
 
                       {apiKeys?.openrouterApiKey && (
-                        <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                          <span className="font-mono text-xs text-gray-600 truncate">
-                            {showSavedOpenrouterKey ? apiKeys.openrouterApiKey : maskKey(apiKeys.openrouterApiKey)}
-                          </span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setShowSavedOpenrouterKey((v) => !v)}
-                              className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                              title={showSavedOpenrouterKey ? 'Hide key' : 'Show full key'}
-                            >
-                              {showSavedOpenrouterKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                            </button>
-                            <button
-                              onClick={() => handleRemoveApiKey('openrouter')}
-                              disabled={isSavingKeys}
-                              className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                            >
-                              Remove
-                            </button>
+                        <div className="flex flex-col gap-2">
+                          {(apiKeys.openrouterApiKey.startsWith('sk-ant-') || apiKeys.openrouterApiKey.startsWith('AIza')) && (
+                            <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <span>
+                                <strong>Mismatched Key Type Detected!</strong> This key looks like a <strong>{apiKeys.openrouterApiKey.startsWith('sk-ant-') ? 'Claude (Anthropic)' : 'Gemini (Google)'}</strong> key, but it is currently saved in the <strong>OpenRouter</strong> field. Requests will fail. Please remove it and place it in the correct tab.
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                            <span className="font-mono text-xs text-gray-600 truncate">
+                              {showSavedOpenrouterKey ? apiKeys.openrouterApiKey : maskKey(apiKeys.openrouterApiKey)}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setShowSavedOpenrouterKey((v) => !v)}
+                                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                                title={showSavedOpenrouterKey ? 'Hide key' : 'Show full key'}
+                              >
+                                {showSavedOpenrouterKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                              </button>
+                              <button
+                                onClick={() => handleRemoveApiKey('openrouter')}
+                                disabled={isSavingKeys}
+                                className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                              >
+                                Remove
+                              </button>
+                            </div>
                           </div>
                         </div>
                       )}
