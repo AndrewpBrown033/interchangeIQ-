@@ -2766,7 +2766,7 @@ export default function AdminScreen({
                 <button
                   type="button"
                   onClick={() => setActiveKeyProvider('openrouter')}
-                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                     activeKeyProvider === 'openrouter'
                       ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
                       : 'text-gray-500 hover:text-gray-800'
@@ -2774,11 +2774,16 @@ export default function AdminScreen({
                 >
                   <Globe className="w-3.5 h-3.5 text-sky-500" />
                   <span>OpenRouter</span>
+                  {apiKeys?.openrouterEnabled === false && (
+                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-red-100 text-red-600 rounded-full border border-red-200">
+                      Off
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveKeyProvider('claude')}
-                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                     activeKeyProvider === 'claude'
                       ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
                       : 'text-gray-500 hover:text-gray-800'
@@ -2786,11 +2791,16 @@ export default function AdminScreen({
                 >
                   <Bot className="w-3.5 h-3.5 text-indigo-500" />
                   <span>Claude</span>
+                  {apiKeys?.claudeEnabled === false && (
+                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-red-100 text-red-600 rounded-full border border-red-200">
+                      Off
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveKeyProvider('gemini')}
-                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                     activeKeyProvider === 'gemini'
                       ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
                       : 'text-gray-500 hover:text-gray-800'
@@ -2798,6 +2808,11 @@ export default function AdminScreen({
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                   <span>Gemini</span>
+                  {apiKeys?.geminiEnabled === false && (
+                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-red-100 text-red-600 rounded-full border border-red-200">
+                      Off
+                    </span>
+                  )}
                 </button>
               </div>
 

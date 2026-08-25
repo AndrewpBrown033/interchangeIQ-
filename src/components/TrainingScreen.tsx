@@ -1732,14 +1732,36 @@ export default function TrainingScreen({
                     <p className="text-xs font-bold text-red-800 leading-snug">{importError}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-red-200/60">
-                    <button
-                      type="button"
-                      onClick={() => handleAiExtractDrill(aiProvider === 'gemini' ? 'openrouter' : 'gemini')}
-                      disabled={isImporting}
-                      className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
-                    >
-                      ⚡ Switch to {aiProvider === 'gemini' ? 'OpenRouter' : 'Gemini'} & Retry
-                    </button>
+                    {isOpenrouterEnabled && aiProvider !== 'openrouter' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAiExtractDrill('openrouter')}
+                        disabled={isImporting}
+                        className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
+                      >
+                        ⚡ Switch to OpenRouter & Retry
+                      </button>
+                    )}
+                    {isGeminiEnabled && aiProvider !== 'gemini' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAiExtractDrill('gemini')}
+                        disabled={isImporting}
+                        className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
+                      >
+                        ⚡ Switch to Gemini & Retry
+                      </button>
+                    )}
+                    {isClaudeEnabled && aiProvider !== 'claude' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAiExtractDrill('claude')}
+                        disabled={isImporting}
+                        className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
+                      >
+                        ⚡ Switch to Claude & Retry
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleApplyLocalParse}

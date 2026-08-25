@@ -789,6 +789,16 @@ export default function JarvisScreen({
                             <span className="text-[10px] font-bold text-amber-900 flex items-center gap-1">
                               ⚡ Quick Switch:
                             </span>
+                            {aiProvider !== 'openrouter' && isOpenrouterEnabled && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetAiProvider('openrouter')}
+                                className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
+                              >
+                                <Globe className="w-3 h-3" />
+                                <span>Switch to OpenRouter</span>
+                              </button>
+                            )}
                             {aiProvider !== 'gemini' && isGeminiEnabled && (
                               <button
                                 type="button"
