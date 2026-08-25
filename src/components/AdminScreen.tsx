@@ -430,9 +430,36 @@ export default function AdminScreen({
   const handleSaveApiKeys = async () => {
     if (!onUpdateApiKeys) return;
     const updates: ApiKeySettings = {};
-    if (anthropicInput.trim()) updates.anthropicApiKey = anthropicInput.trim();
-    if (geminiInput.trim()) updates.geminiApiKey = geminiInput.trim();
-    if (openrouterApiKeyInput.trim()) updates.openrouterApiKey = openrouterApiKeyInput.trim();
+
+    let autoRoutedNotice = '';
+
+    if (anthropicInput.trim()) {
+      const val = anthropicInput.trim();
+      if (val.startsWith('sk-or-')) {
+        updates.openrouterApiKey = val;
+        autoRoutedNotice = ' (Detected OpenRouter key sk-or-, automatically assigned to OpenRouter field)';
+      } else {
+        updates.anthropicApiKey = val;
+      }
+    }
+    if (geminiInput.trim()) {
+      const val = geminiInput.trim();
+      if (val.startsWith('sk-or-')) {
+        updates.openrouterApiKey = val;
+        autoRoutedNotice = ' (Detected OpenRouter key sk-or-, automatically assigned to OpenRouter field)';
+      } else {
+        updates.geminiApiKey = val;
+      }
+    }
+    if (openrouterApiKeyInput.trim()) {
+      const val = openrouterApiKeyInput.trim();
+      if (val.startsWith('sk-ant-')) {
+        updates.anthropicApiKey = val;
+        autoRoutedNotice = ' (Detected Claude key sk-ant-, automatically assigned to Claude field)';
+      } else {
+        updates.openrouterApiKey = val;
+      }
+    }
     if (openrouterModelInput.trim() !== (apiKeys?.openrouterModel || '')) updates.openrouterModel = openrouterModelInput.trim();
 
     if (Object.keys(updates).length === 0) {
@@ -450,7 +477,7 @@ export default function AdminScreen({
       setShowAnthropicInput(false);
       setShowGeminiInput(false);
       setShowOpenrouterApiKeyInput(false);
-      setKeysSavedNotice('Saved! AI settings are now available to every coach on your team.');
+      setKeysSavedNotice(`Saved! AI settings updated${autoRoutedNotice}.`);
     } catch (err: any) {
       setKeysSavedNotice(`Save failed: ${err.message || 'Unknown error'}`);
     } finally {

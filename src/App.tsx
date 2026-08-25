@@ -227,12 +227,36 @@ export default function App() {
     return DEFAULT_GROWTH_RECORDS;
   });
 
+  // Helper to ensure misplaced keys (e.g., OpenRouter key pasted in Claude field) are automatically auto-routed
+  const normalizeApiKeySettings = (keys: ApiKeySettings): ApiKeySettings => {
+    const result = { ...keys };
+    if (result.anthropicApiKey && result.anthropicApiKey.trim().startsWith('sk-or-')) {
+      if (!result.openrouterApiKey) {
+        result.openrouterApiKey = result.anthropicApiKey.trim();
+      }
+      result.anthropicApiKey = '';
+    }
+    if (result.geminiApiKey && result.geminiApiKey.trim().startsWith('sk-or-')) {
+      if (!result.openrouterApiKey) {
+        result.openrouterApiKey = result.geminiApiKey.trim();
+      }
+      result.geminiApiKey = '';
+    }
+    if (result.openrouterApiKey && result.openrouterApiKey.trim().startsWith('sk-ant-')) {
+      if (!result.anthropicApiKey) {
+        result.anthropicApiKey = result.openrouterApiKey.trim();
+      }
+      result.openrouterApiKey = '';
+    }
+    return result;
+  };
+
   // Jarvis AI Provider API Keys (entered via Admin > Jarvis Settings)
   const [apiKeys, setApiKeys] = useState<ApiKeySettings>(() => {
     try {
       const saved = localStorage.getItem('iiq_api_keys');
       const parsed = saved ? JSON.parse(saved) : null;
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') return normalizeApiKeySettings(parsed);
     } catch (e) {
       console.warn("Failed to parse apiKeys:", e);
     }
@@ -909,7 +933,7 @@ export default function App() {
         const snap = await getDoc(doc(db, 'settings', 'apiKeys'));
         if (snap.exists()) {
           const remote = snap.data() as ApiKeySettings;
-          setApiKeys((prev) => ({
+          setApiKeys((prev) => normalizeApiKeySettings({
             anthropicApiKey: prev.anthropicApiKey || remote.anthropicApiKey,
             geminiApiKey: prev.geminiApiKey || remote.geminiApiKey,
             openrouterApiKey: prev.openrouterApiKey || remote.openrouterApiKey,
@@ -927,12 +951,12 @@ export default function App() {
   // Save API keys locally and push (best-effort) to Firestore so other coaches'
   // devices can also pick them up.
   const handleUpdateApiKeys = async (newKeys: ApiKeySettings) => {
-    const merged: ApiKeySettings = {
+    const merged: ApiKeySettings = normalizeApiKeySettings({
       ...apiKeys,
       ...newKeys,
       updatedAt: Date.now(),
       updatedBy: userEmail || 'Administrator',
-    };
+    });
     setApiKeys(merged);
     try {
       await setDoc(doc(db, 'settings', 'apiKeys'), merged, { merge: true });
