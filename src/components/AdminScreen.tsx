@@ -49,7 +49,8 @@ import {
   Radio,
   Flame,
   ExternalLink,
-  Globe
+  Globe,
+  Sliders
 } from 'lucide-react';
 
 interface AdminScreenProps {
@@ -504,6 +505,25 @@ export default function AdminScreen({
     } finally {
       setIsSavingKeys(false);
       setTimeout(() => setKeysSavedNotice(''), 3000);
+    }
+  };
+
+  const handleToggleProvider = async (provider: 'claude' | 'gemini' | 'openrouter', enabled: boolean) => {
+    if (!onUpdateApiKeys) return;
+    try {
+      setIsSavingKeys(true);
+      const updates: Partial<ApiKeySettings> = {};
+      if (provider === 'claude') updates.claudeEnabled = enabled;
+      if (provider === 'gemini') updates.geminiEnabled = enabled;
+      if (provider === 'openrouter') updates.openrouterEnabled = enabled;
+      await onUpdateApiKeys(updates);
+      const name = provider === 'claude' ? 'Claude (Anthropic)' : provider === 'gemini' ? 'Gemini (Google)' : 'OpenRouter';
+      setKeysSavedNotice(`${name} has been ${enabled ? 'ENABLED' : 'DISABLED'}.`);
+    } catch (e: any) {
+      setKeysSavedNotice(`Failed to update provider status: ${e.message}`);
+    } finally {
+      setIsSavingKeys(false);
+      setTimeout(() => setKeysSavedNotice(''), 4000);
     }
   };
 
@@ -2636,6 +2656,110 @@ export default function AdminScreen({
                   {keysSavedNotice}
                 </div>
               )}
+
+              {/* AI Provider Activation & Status Toggles Card */}
+              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                      <Sliders className="w-4 h-4 text-indigo-600" />
+                      <span>AI Provider Activation & Status</span>
+                    </h4>
+                    <p className="text-xs text-gray-500 font-medium mt-0.5">
+                      Toggle AI providers ON or OFF. Disabled providers are deactivated and hidden from coaches across Jarvis & Training screens.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* OpenRouter Toggle */}
+                  <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
+                    apiKeys?.openrouterEnabled !== false ? 'bg-sky-50/50 border-sky-200' : 'bg-gray-50 border-gray-200 opacity-75'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                        apiKeys?.openrouterEnabled !== false ? 'bg-sky-500 text-white' : 'bg-gray-300 text-gray-600'
+                      }`}>
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-gray-900 block">OpenRouter</span>
+                        <span className={`text-[10px] font-bold ${apiKeys?.openrouterEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
+                          {apiKeys?.openrouterEnabled !== false ? 'Active' : 'Disabled'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProvider('openrouter', apiKeys?.openrouterEnabled === false)}
+                      className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
+                        apiKeys?.openrouterEnabled !== false ? 'bg-sky-600 justify-end' : 'bg-gray-300 justify-start'
+                      }`}
+                      title={apiKeys?.openrouterEnabled !== false ? 'Click to disable OpenRouter' : 'Click to enable OpenRouter'}
+                    >
+                      <div className="w-4 h-4 rounded-full bg-white shadow-md" />
+                    </button>
+                  </div>
+
+                  {/* Claude Toggle */}
+                  <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
+                    apiKeys?.claudeEnabled !== false ? 'bg-indigo-50/50 border-indigo-200' : 'bg-gray-50 border-gray-200 opacity-75'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                        apiKeys?.claudeEnabled !== false ? 'bg-indigo-600 text-white' : 'bg-gray-300 text-gray-600'
+                      }`}>
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-gray-900 block">Claude</span>
+                        <span className={`text-[10px] font-bold ${apiKeys?.claudeEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
+                          {apiKeys?.claudeEnabled !== false ? 'Active' : 'Disabled'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProvider('claude', apiKeys?.claudeEnabled === false)}
+                      className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
+                        apiKeys?.claudeEnabled !== false ? 'bg-indigo-600 justify-end' : 'bg-gray-300 justify-start'
+                      }`}
+                      title={apiKeys?.claudeEnabled !== false ? 'Click to disable Claude' : 'Click to enable Claude'}
+                    >
+                      <div className="w-4 h-4 rounded-full bg-white shadow-md" />
+                    </button>
+                  </div>
+
+                  {/* Gemini Toggle */}
+                  <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
+                    apiKeys?.geminiEnabled !== false ? 'bg-amber-50/50 border-amber-200' : 'bg-gray-50 border-gray-200 opacity-75'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                        apiKeys?.geminiEnabled !== false ? 'bg-amber-500 text-white' : 'bg-gray-300 text-gray-600'
+                      }`}>
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-gray-900 block">Gemini</span>
+                        <span className={`text-[10px] font-bold ${apiKeys?.geminiEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
+                          {apiKeys?.geminiEnabled !== false ? 'Active' : 'Disabled'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProvider('gemini', apiKeys?.geminiEnabled === false)}
+                      className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
+                        apiKeys?.geminiEnabled !== false ? 'bg-amber-500 justify-end' : 'bg-gray-300 justify-start'
+                      }`}
+                      title={apiKeys?.geminiEnabled !== false ? 'Click to disable Gemini' : 'Click to enable Gemini'}
+                    >
+                      <div className="w-4 h-4 rounded-full bg-white shadow-md" />
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               {/* Provider Selection Tabs */}
               <div className="flex bg-gray-100 p-1 rounded-xl max-w-md border border-gray-200/60 shadow-2xs">

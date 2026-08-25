@@ -938,6 +938,9 @@ export default function App() {
             geminiApiKey: prev.geminiApiKey || remote.geminiApiKey,
             openrouterApiKey: prev.openrouterApiKey || remote.openrouterApiKey,
             openrouterModel: prev.openrouterModel || remote.openrouterModel,
+            claudeEnabled: remote.claudeEnabled !== undefined ? remote.claudeEnabled : prev.claudeEnabled,
+            geminiEnabled: remote.geminiEnabled !== undefined ? remote.geminiEnabled : prev.geminiEnabled,
+            openrouterEnabled: remote.openrouterEnabled !== undefined ? remote.openrouterEnabled : prev.openrouterEnabled,
             updatedAt: remote.updatedAt || prev.updatedAt,
             updatedBy: remote.updatedBy || prev.updatedBy,
           }));

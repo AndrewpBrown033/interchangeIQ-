@@ -20,7 +20,8 @@ import {
   Cpu,
   Zap,
   Users,
-  Globe
+  Globe,
+  AlertCircle
 } from 'lucide-react';
 
 interface Message {
@@ -216,6 +217,10 @@ export default function JarvisScreen({
   const [addedPlanNotice, setAddedPlanNotice] = useState<string | null>(null);
 
   // AI provider selection - defaults to openrouter
+  const isClaudeEnabled = apiKeys?.claudeEnabled !== false;
+  const isGeminiEnabled = apiKeys?.geminiEnabled !== false;
+  const isOpenrouterEnabled = apiKeys?.openrouterEnabled !== false;
+
   const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
@@ -227,6 +232,20 @@ export default function JarvisScreen({
       return 'openrouter';
     }
   });
+
+  // Auto-switch aiProvider if currently selected provider is disabled in Admin
+  useEffect(() => {
+    const isCurrentEnabled =
+      (aiProvider === 'claude' && isClaudeEnabled) ||
+      (aiProvider === 'gemini' && isGeminiEnabled) ||
+      (aiProvider === 'openrouter' && isOpenrouterEnabled);
+
+    if (!isCurrentEnabled) {
+      if (isOpenrouterEnabled) setAiProvider('openrouter');
+      else if (isClaudeEnabled) setAiProvider('claude');
+      else if (isGeminiEnabled) setAiProvider('gemini');
+    }
+  }, [isClaudeEnabled, isGeminiEnabled, isOpenrouterEnabled, aiProvider]);
 
   const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
@@ -622,47 +641,60 @@ export default function JarvisScreen({
               </button>
             </div>
 
-            <div className="flex bg-white/10 backdrop-blur-md p-1 rounded-2xl border border-white/15" title="Choose which AI provider powers Jarvis">
-              <button
-                onClick={() => handleSetAiProvider('claude')}
-                className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
-                  aiProvider === 'claude'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-indigo-200 hover:text-white'
-                }`}
-              >
-                <Cpu className="w-3.5 h-3.5" />
-                <span>Claude</span>
-              </button>
-              <button
-                onClick={() => handleSetAiProvider('gemini')}
-                className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
-                  aiProvider === 'gemini'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-indigo-200 hover:text-white'
-                }`}
-              >
-                <Cpu className="w-3.5 h-3.5" />
-                <span>Gemini</span>
-              </button>
-              <button
-                onClick={() => handleSetAiProvider('openrouter')}
-                className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
-                  aiProvider === 'openrouter'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-indigo-200 hover:text-white'
-                }`}
-                title={`OpenRouter (openrouter.ai) - Model: ${apiKeys?.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free'}`}
-              >
-                <Globe className="w-3.5 h-3.5 text-sky-300" />
-                <span>OpenRouter</span>
-                {apiKeys?.openrouterModel && (
-                  <span className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] bg-sky-500/20 text-sky-300 rounded font-mono truncate max-w-[120px]">
-                    {apiKeys.openrouterModel.split('/').pop()}
-                  </span>
+            {!isClaudeEnabled && !isGeminiEnabled && !isOpenrouterEnabled ? (
+              <div className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-200 bg-amber-900/40 border border-amber-500/30 flex items-center gap-1.5" title="All AI providers have been disabled in Admin settings">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
+                <span>AI Providers Disabled in Admin</span>
+              </div>
+            ) : (
+              <div className="flex bg-white/10 backdrop-blur-md p-1 rounded-2xl border border-white/15" title="Choose which AI provider powers Jarvis">
+                {isClaudeEnabled && (
+                  <button
+                    onClick={() => handleSetAiProvider('claude')}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                      aiProvider === 'claude'
+                        ? 'bg-indigo-600 text-white shadow-md'
+                        : 'text-indigo-200 hover:text-white'
+                    }`}
+                  >
+                    <Cpu className="w-3.5 h-3.5" />
+                    <span>Claude</span>
+                  </button>
                 )}
-              </button>
-            </div>
+                {isGeminiEnabled && (
+                  <button
+                    onClick={() => handleSetAiProvider('gemini')}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                      aiProvider === 'gemini'
+                        ? 'bg-indigo-600 text-white shadow-md'
+                        : 'text-indigo-200 hover:text-white'
+                    }`}
+                  >
+                    <Cpu className="w-3.5 h-3.5" />
+                    <span>Gemini</span>
+                  </button>
+                )}
+                {isOpenrouterEnabled && (
+                  <button
+                    onClick={() => handleSetAiProvider('openrouter')}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                      aiProvider === 'openrouter'
+                        ? 'bg-indigo-600 text-white shadow-md'
+                        : 'text-indigo-200 hover:text-white'
+                    }`}
+                    title={`OpenRouter (openrouter.ai) - Model: ${apiKeys?.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free'}`}
+                  >
+                    <Globe className="w-3.5 h-3.5 text-sky-300" />
+                    <span>OpenRouter</span>
+                    {apiKeys?.openrouterModel && (
+                      <span className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] bg-sky-500/20 text-sky-300 rounded font-mono truncate max-w-[120px]">
+                        {apiKeys.openrouterModel.split('/').pop()}
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
 
             <button
               onClick={handleCreateNewThread}
@@ -757,7 +789,7 @@ export default function JarvisScreen({
                             <span className="text-[10px] font-bold text-amber-900 flex items-center gap-1">
                               ⚡ Quick Switch:
                             </span>
-                            {aiProvider !== 'gemini' && (
+                            {aiProvider !== 'gemini' && isGeminiEnabled && (
                               <button
                                 type="button"
                                 onClick={() => handleSetAiProvider('gemini')}
@@ -767,7 +799,7 @@ export default function JarvisScreen({
                                 <span>Switch to Gemini (Built-in)</span>
                               </button>
                             )}
-                            {aiProvider !== 'claude' && (
+                            {aiProvider !== 'claude' && isClaudeEnabled && (
                               <button
                                 type="button"
                                 onClick={() => handleSetAiProvider('claude')}

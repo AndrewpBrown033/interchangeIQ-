@@ -91,6 +91,10 @@ export default function TrainingScreen({
   const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'rotation' | 'pressure'>('pass');
 
   // AI provider selection
+  const isClaudeEnabled = apiKeys?.claudeEnabled !== false;
+  const isGeminiEnabled = apiKeys?.geminiEnabled !== false;
+  const isOpenrouterEnabled = apiKeys?.openrouterEnabled !== false;
+
   const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
@@ -102,6 +106,20 @@ export default function TrainingScreen({
       return 'openrouter';
     }
   });
+
+  // Auto-switch aiProvider if currently selected provider is disabled in Admin
+  useEffect(() => {
+    const isCurrentEnabled =
+      (aiProvider === 'claude' && isClaudeEnabled) ||
+      (aiProvider === 'gemini' && isGeminiEnabled) ||
+      (aiProvider === 'openrouter' && isOpenrouterEnabled);
+
+    if (!isCurrentEnabled) {
+      if (isOpenrouterEnabled) setAiProvider('openrouter');
+      else if (isClaudeEnabled) setAiProvider('claude');
+      else if (isGeminiEnabled) setAiProvider('gemini');
+    }
+  }, [isClaudeEnabled, isGeminiEnabled, isOpenrouterEnabled, aiProvider]);
 
   const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
@@ -1664,34 +1682,40 @@ export default function TrainingScreen({
                   <span>AI Drill Extractor</span>
                 </span>
                 <div className="flex bg-white p-0.5 rounded-lg border border-indigo-200">
-                  <button
-                    type="button"
-                    onClick={() => handleSetAiProvider('claude')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
-                      aiProvider === 'claude' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
-                    }`}
-                  >
-                    Claude
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetAiProvider('gemini')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
-                      aiProvider === 'gemini' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
-                    }`}
-                  >
-                    Gemini
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetAiProvider('openrouter')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
-                      aiProvider === 'openrouter' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
-                    }`}
-                    title="OpenRouter (openrouter.ai)"
-                  >
-                    OpenRouter
-                  </button>
+                  {isClaudeEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetAiProvider('claude')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
+                        aiProvider === 'claude' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
+                      }`}
+                    >
+                      Claude
+                    </button>
+                  )}
+                  {isGeminiEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetAiProvider('gemini')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
+                        aiProvider === 'gemini' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
+                      }`}
+                    >
+                      Gemini
+                    </button>
+                  )}
+                  {isOpenrouterEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetAiProvider('openrouter')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
+                        aiProvider === 'openrouter' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
+                      }`}
+                      title="OpenRouter (openrouter.ai)"
+                    >
+                      OpenRouter
+                    </button>
+                  )}
                 </div>
               </div>
               <textarea
