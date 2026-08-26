@@ -232,11 +232,13 @@ export interface ApiKeySettings {
   anthropicApiKey?: string;
   geminiApiKey?: string;
   openrouterApiKey?: string; // e.g. "sk-or-v1-..."
+  openrouterImageApiKey?: string; // e.g. "sk-or-v1-..." optional dedicated vision API key
   openrouterModel?: string; // e.g. "meta-llama/llama-3.3-70b-instruct", "deepseek/deepseek-r1"
   openrouterImageModel?: string; // e.g. "google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct"
   claudeEnabled?: boolean;
   geminiEnabled?: boolean;
   openrouterEnabled?: boolean;
+  openrouterImageEnabled?: boolean;
   updatedAt?: number;
   updatedBy?: string;
 }

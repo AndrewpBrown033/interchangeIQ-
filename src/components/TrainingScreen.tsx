@@ -96,31 +96,7 @@ export default function TrainingScreen({
   const isGeminiEnabled = apiKeys?.geminiEnabled !== false;
   const isOpenrouterEnabled = apiKeys?.openrouterEnabled !== false;
 
-  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
-    try {
-      const saved = localStorage.getItem('iiq_ai_provider');
-      if (saved === 'gemini' || saved === 'openrouter' || saved === 'claude') {
-        return saved;
-      }
-      return 'openrouter';
-    } catch (_e) {
-      return 'openrouter';
-    }
-  });
-
-  // Auto-switch aiProvider if currently selected provider is disabled in Admin
-  useEffect(() => {
-    const isCurrentEnabled =
-      (aiProvider === 'claude' && isClaudeEnabled) ||
-      (aiProvider === 'gemini' && isGeminiEnabled) ||
-      (aiProvider === 'openrouter' && isOpenrouterEnabled);
-
-    if (!isCurrentEnabled) {
-      if (isOpenrouterEnabled) setAiProvider('openrouter');
-      else if (isClaudeEnabled) setAiProvider('claude');
-      else if (isGeminiEnabled) setAiProvider('gemini');
-    }
-  }, [isClaudeEnabled, isGeminiEnabled, isOpenrouterEnabled, aiProvider]);
+  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>('openrouter');
 
   const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
@@ -1882,42 +1858,9 @@ export default function TrainingScreen({
                   <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                   <span>AI Drill Extractor</span>
                 </span>
-                <div className="flex bg-white p-0.5 rounded-lg border border-indigo-200">
-                  {isClaudeEnabled && (
-                    <button
-                      type="button"
-                      onClick={() => handleSetAiProvider('claude')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
-                        aiProvider === 'claude' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
-                      }`}
-                    >
-                      Claude
-                    </button>
-                  )}
-                  {isGeminiEnabled && (
-                    <button
-                      type="button"
-                      onClick={() => handleSetAiProvider('gemini')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
-                        aiProvider === 'gemini' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
-                      }`}
-                    >
-                      Gemini
-                    </button>
-                  )}
-                  {isOpenrouterEnabled && (
-                    <button
-                      type="button"
-                      onClick={() => handleSetAiProvider('openrouter')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer ${
-                        aiProvider === 'openrouter' ? 'bg-indigo-600 text-white' : 'text-indigo-600'
-                      }`}
-                      title="OpenRouter (openrouter.ai)"
-                    >
-                      OpenRouter
-                    </button>
-                  )}
-                </div>
+                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                  OpenRouter AI Engine
+                </span>
               </div>
               <textarea
                 value={importRawText}
@@ -1933,36 +1876,6 @@ export default function TrainingScreen({
                     <p className="text-xs font-bold text-red-800 leading-snug">{importError}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-red-200/60">
-                    {isOpenrouterEnabled && aiProvider !== 'openrouter' && (
-                      <button
-                        type="button"
-                        onClick={() => handleAiExtractDrill('openrouter')}
-                        disabled={isImporting}
-                        className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
-                      >
-                        ⚡ Switch to OpenRouter & Retry
-                      </button>
-                    )}
-                    {isGeminiEnabled && aiProvider !== 'gemini' && (
-                      <button
-                        type="button"
-                        onClick={() => handleAiExtractDrill('gemini')}
-                        disabled={isImporting}
-                        className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
-                      >
-                        ⚡ Switch to Gemini & Retry
-                      </button>
-                    )}
-                    {isClaudeEnabled && aiProvider !== 'claude' && (
-                      <button
-                        type="button"
-                        onClick={() => handleAiExtractDrill('claude')}
-                        disabled={isImporting}
-                        className="px-2.5 py-1 text-[11px] font-black bg-white border border-red-300 text-red-900 hover:bg-red-100/50 rounded-lg transition cursor-pointer shadow-2xs"
-                      >
-                        ⚡ Switch to Claude & Retry
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={handleApplyLocalParse}

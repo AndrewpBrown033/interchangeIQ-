@@ -221,31 +221,12 @@ export default function JarvisScreen({
   const isGeminiEnabled = apiKeys?.geminiEnabled !== false;
   const isOpenrouterEnabled = apiKeys?.openrouterEnabled !== false;
 
-  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
-    try {
-      const saved = localStorage.getItem('iiq_ai_provider');
-      if (saved === 'openrouter' || saved === 'claude' || saved === 'gemini') {
-        return saved;
-      }
-      return 'openrouter';
-    } catch (_e) {
-      return 'openrouter';
-    }
-  });
+  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>('openrouter');
 
-  // Auto-switch aiProvider if currently selected provider is disabled in Admin
+  // Ensure aiProvider remains set to openrouter
   useEffect(() => {
-    const isCurrentEnabled =
-      (aiProvider === 'claude' && isClaudeEnabled) ||
-      (aiProvider === 'gemini' && isGeminiEnabled) ||
-      (aiProvider === 'openrouter' && isOpenrouterEnabled);
-
-    if (!isCurrentEnabled) {
-      if (isOpenrouterEnabled) setAiProvider('openrouter');
-      else if (isClaudeEnabled) setAiProvider('claude');
-      else if (isGeminiEnabled) setAiProvider('gemini');
-    }
-  }, [isClaudeEnabled, isGeminiEnabled, isOpenrouterEnabled, aiProvider]);
+    if (aiProvider !== 'openrouter') setAiProvider('openrouter');
+  }, [aiProvider]);
 
   const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
@@ -641,60 +622,15 @@ export default function JarvisScreen({
               </button>
             </div>
 
-            {!isClaudeEnabled && !isGeminiEnabled && !isOpenrouterEnabled ? (
-              <div className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-200 bg-amber-900/40 border border-amber-500/30 flex items-center gap-1.5" title="All AI providers have been disabled in Admin settings">
-                <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
-                <span>AI Providers Disabled in Admin</span>
+            <div className="flex bg-white/10 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-white/15 items-center gap-2" title={`OpenRouter (openrouter.ai) - Model: ${apiKeys?.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free'}`}>
+              <Globe className="w-4 h-4 text-sky-300" />
+              <div className="flex flex-col">
+                <span className="text-xs font-black text-white">OpenRouter AI</span>
+                <span className="text-[9px] text-sky-200 font-mono truncate max-w-[140px]">
+                  {apiKeys?.openrouterModel ? apiKeys.openrouterModel.split('/').pop() : 'openrouter/free'}
+                </span>
               </div>
-            ) : (
-              <div className="flex bg-white/10 backdrop-blur-md p-1 rounded-2xl border border-white/15" title="Choose which AI provider powers Jarvis">
-                {isClaudeEnabled && (
-                  <button
-                    onClick={() => handleSetAiProvider('claude')}
-                    className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
-                      aiProvider === 'claude'
-                        ? 'bg-indigo-600 text-white shadow-md'
-                        : 'text-indigo-200 hover:text-white'
-                    }`}
-                  >
-                    <Cpu className="w-3.5 h-3.5" />
-                    <span>Claude</span>
-                  </button>
-                )}
-                {isGeminiEnabled && (
-                  <button
-                    onClick={() => handleSetAiProvider('gemini')}
-                    className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
-                      aiProvider === 'gemini'
-                        ? 'bg-indigo-600 text-white shadow-md'
-                        : 'text-indigo-200 hover:text-white'
-                    }`}
-                  >
-                    <Cpu className="w-3.5 h-3.5" />
-                    <span>Gemini</span>
-                  </button>
-                )}
-                {isOpenrouterEnabled && (
-                  <button
-                    onClick={() => handleSetAiProvider('openrouter')}
-                    className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
-                      aiProvider === 'openrouter'
-                        ? 'bg-indigo-600 text-white shadow-md'
-                        : 'text-indigo-200 hover:text-white'
-                    }`}
-                    title={`OpenRouter (openrouter.ai) - Model: ${apiKeys?.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free'}`}
-                  >
-                    <Globe className="w-3.5 h-3.5 text-sky-300" />
-                    <span>OpenRouter</span>
-                    {apiKeys?.openrouterModel && (
-                      <span className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] bg-sky-500/20 text-sky-300 rounded font-mono truncate max-w-[120px]">
-                        {apiKeys.openrouterModel.split('/').pop()}
-                      </span>
-                    )}
-                  </button>
-                )}
-              </div>
-            )}
+            </div>
 
             <button
               onClick={handleCreateNewThread}
@@ -799,26 +735,7 @@ export default function JarvisScreen({
                                 <span>Switch to OpenRouter</span>
                               </button>
                             )}
-                            {aiProvider !== 'gemini' && isGeminiEnabled && (
-                              <button
-                                type="button"
-                                onClick={() => handleSetAiProvider('gemini')}
-                                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
-                              >
-                                <Cpu className="w-3 h-3" />
-                                <span>Switch to Gemini (Built-in)</span>
-                              </button>
-                            )}
-                            {aiProvider !== 'claude' && isClaudeEnabled && (
-                              <button
-                                type="button"
-                                onClick={() => handleSetAiProvider('claude')}
-                                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
-                              >
-                                <Sparkles className="w-3 h-3" />
-                                <span>Switch to Claude</span>
-                              </button>
-                            )}
+
                           </div>
                         )}
 

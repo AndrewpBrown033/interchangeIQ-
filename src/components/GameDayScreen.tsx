@@ -73,6 +73,8 @@ interface GameDayScreenProps {
   activeTeamProfile?: TeamProfile;
   teams?: TeamProfile[];
   activeTeamId?: string | null;
+  autoOpenScan?: boolean;
+  onClearAutoOpenScan?: () => void;
 }
 
 export interface RotationSuggestionItem {
@@ -120,6 +122,8 @@ export default function GameDayScreen({
   activeTeamProfile,
   teams,
   activeTeamId,
+  autoOpenScan = false,
+  onClearAutoOpenScan,
 }: GameDayScreenProps) {
   // Clock state
   const [clockRemaining, setClockRemaining] = useState(15 * 60);
@@ -129,6 +133,16 @@ export default function GameDayScreen({
   // UI state overlays
   const [showPlanMode, setShowPlanMode] = useState(false);
   const [showScanLineup, setShowScanLineup] = useState(false);
+
+  // Auto open scanner effect
+  useEffect(() => {
+    if (autoOpenScan) {
+      setShowScanLineup(true);
+      if (onClearAutoOpenScan) {
+        onClearAutoOpenScan();
+      }
+    }
+  }, [autoOpenScan, onClearAutoOpenScan]);
   const [scoreExpanded, setScoreExpanded] = useState(false);
   const [insightsCollapsed, setInsightsCollapsed] = useState(true);
   const [alertCollapsed, setAlertCollapsed] = useState(true);

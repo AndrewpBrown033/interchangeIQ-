@@ -222,8 +222,8 @@ app.post("/api/ping-ai", async (req, res) => {
   };
 
   const { provider, apiKeyOverride, openrouterModel } = req.body;
-  const requestedProvider: "claude" | "gemini" | "openrouter" =
-    provider === "claude" ? "claude" : provider === "openrouter" ? "openrouter" : "gemini";
+  const requestedProvider: "claude" | "gemini" | "openrouter" | "openrouterImage" =
+    provider === "claude" ? "claude" : (provider === "openrouter" ? "openrouter" : (provider === "openrouterImage" ? "openrouterImage" : "gemini"));
 
   logTrace(`Initiating AI connection ping test for ${requestedProvider.toUpperCase()}...`);
   const startMs = Date.now();
@@ -255,13 +255,28 @@ app.post("/api/ping-ai", async (req, res) => {
           messages: [{ role: "user", content: "ping connection test" }],
         });
       });
+    } else if (requestedProvider === "openrouterImage") {
+      const key = (apiKeyOverride || process.env.OPENROUTER_IMAGE_API_KEY || process.env.OPENROUTER_API_KEY || "").trim();
+      if (!key) throw new Error("Vision Engine API Key is not configured.");
+      const client = getOpenRouterClient(key);
+      if (!client) throw new Error("Failed to initialize Vision Engine OpenRouter client.");
+
+      const model = (openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || "google/gemini-2.5-flash").trim();
+
+      await executeWithPingRetry("openrouterImage", logTrace, async () => {
+        await client.chat.completions.create({
+          model,
+          messages: [{ role: "user", content: "ping connection test" }],
+          max_tokens: 2,
+        });
+      });
     } else {
       const key = (apiKeyOverride || process.env.OPENROUTER_API_KEY || "").trim();
       if (!key) throw new Error("OPENROUTER_API_KEY is not configured.");
       const client = getOpenRouterClient(key);
       if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-      const model = (openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001").trim();
+      const model = (openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
 
       await executeWithPingRetry("openrouter", logTrace, async () => {
         await client.chat.completions.create({
@@ -1425,38 +1440,74 @@ function parseLineupFromText(text: string) {
 // Helper to sanitize and humanize raw AI API errors into clear instructions
 function sanitizeAiErrorMessage(err: any, provider: string): string {
   const rawMsg = typeof err?.message === "string" ? err.message : String(err || "");
+  const pName = provider ? provider.toUpperCase() : "AI PROVIDER";
 
-  try {
-    const parsed = JSON.parse(rawMsg);
-    if (parsed?.error?.message) {
-      if (parsed.error.code === 401 || parsed.error.status === "UNAUTHENTICATED" || parsed.error.message.includes("authentication") || parsed.error.message.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
-        return `Google Gemini API key was rejected (401 Unauthenticated). Please check your Gemini API key in Admin > Jarvis Settings > API Keys, or switch to Claude or OpenRouter.`;
-      }
-      if (parsed.error.code === 429 || parsed.error.status === "RESOURCE_EXHAUSTED") {
-        return `Google Gemini rate limit/quota reached (429). Please wait a moment or switch to Claude / OpenRouter.`;
-      }
-      return `Google Gemini: ${parsed.error.message}`;
-    }
-  } catch {}
-
-  if (rawMsg.includes("401") || rawMsg.includes("UNAUTHENTICATED") || rawMsg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") || rawMsg.includes("invalid x-api-key") || rawMsg.includes("Incorrect API key")) {
-    return `${provider.toUpperCase()} API authentication failed (401). The API key is missing or invalid. Please configure a valid key in Admin > Jarvis Settings > API Keys.`;
+  // Check for JSON inside rawMsg if wrapped by client SDKs e.g. "[GoogleGenAI Error]: { ... }"
+  let jsonObj: any = null;
+  const braceStart = rawMsg.indexOf("{");
+  const braceEnd = rawMsg.lastIndexOf("}");
+  if (braceStart !== -1 && braceEnd > braceStart) {
+    try {
+      jsonObj = JSON.parse(rawMsg.slice(braceStart, braceEnd + 1));
+    } catch {}
   }
-  if (rawMsg.includes("credit balance is too low") || rawMsg.includes("402") || rawMsg.includes("payment_required") || rawMsg.includes("payment required")) {
+
+  if (jsonObj?.error) {
+    const code = jsonObj.error.code;
+    const status = jsonObj.error.status;
+    const msg = String(jsonObj.error.message || "");
+    const reason = jsonObj.error.details?.[0]?.reason;
+
+    if (
+      code === 401 ||
+      code === 400 ||
+      status === "UNAUTHENTICATED" ||
+      status === "INVALID_ARGUMENT" ||
+      reason === "API_KEY_INVALID" ||
+      msg.includes("API key not valid") ||
+      msg.includes("API_KEY_INVALID") ||
+      msg.includes("invalid x-api-key")
+    ) {
+      return `${pName} API key is invalid or unauthenticated (Google Status ${code || 400}). Please check or update your ${pName} API key in Admin > Jarvis Settings > API Keys, or switch to another provider.`;
+    }
+    if (code === 429 || status === "RESOURCE_EXHAUSTED" || msg.includes("Quota") || msg.includes("rate limit")) {
+      return `${pName} rate limit or quota exceeded (429). Please wait a moment or switch providers.`;
+    }
+  }
+
+  const lower = rawMsg.toLowerCase();
+
+  if (
+    lower.includes("api key not valid") ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("invalid x-api-key") ||
+    lower.includes("incorrect api key") ||
+    lower.includes("unauthenticated") ||
+    lower.includes("access_token_type_unsupported") ||
+    lower.includes("401") ||
+    (lower.includes("400") && lower.includes("key"))
+  ) {
+    return `${pName} API key is missing or invalid. Please check or update your key in Admin > Jarvis Settings > API Keys or switch to another provider.`;
+  }
+
+  if (lower.includes("credit balance is too low") || lower.includes("402") || lower.includes("payment_required") || lower.includes("payment required")) {
     if (provider.toLowerCase() === "openrouter") {
-      return `OpenRouter credit balance is too low or empty. Please top up your OpenRouter account at openrouter.ai or switch to Gemini / Claude in Jarvis Settings.`;
+      return `OpenRouter credit balance is empty or too low. Please top up your OpenRouter account at openrouter.ai or switch to Gemini / Claude in Jarvis Settings.`;
     }
     if (provider.toLowerCase() === "claude" || provider.toLowerCase() === "anthropic") {
       return `Anthropic API credit balance is too low. Please top up your Anthropic console account at console.anthropic.com or switch to Gemini / OpenRouter in Jarvis Settings.`;
     }
-    return `${provider.toUpperCase()} API credit balance is too low (402). Please top up your account or switch to another provider in Jarvis Settings.`;
+    return `${pName} API credit balance is too low (402). Please top up your account or switch to another provider in Jarvis Settings.`;
   }
-  if (rawMsg.includes("429") || rawMsg.includes("RESOURCE_EXHAUSTED") || rawMsg.includes("Quota") || rawMsg.includes("rate_limit")) {
-    return `Rate limit or quota exceeded for ${provider.toUpperCase()}. Please try again in a few moments or switch to another provider.`;
+
+  if (lower.includes("429") || lower.includes("resource_exhausted") || lower.includes("quota") || lower.includes("rate_limit")) {
+    return `Rate limit or quota exceeded for ${pName}. Please try again in a few moments or switch to another provider.`;
   }
-  if (rawMsg.includes("timed out") || rawMsg.includes("ETIMEDOUT") || rawMsg.includes("ECONNRESET")) {
-    return `Network connection timed out while processing image with ${provider.toUpperCase()}. Please try again.`;
+
+  if (lower.includes("timed out") || lower.includes("etimedout") || lower.includes("econnreset")) {
+    return `Network connection timed out while processing request with ${pName}. Please try again.`;
   }
+
   return rawMsg.length > 250 ? `${rawMsg.slice(0, 250)}...` : rawMsg;
 }
 
@@ -1478,6 +1529,7 @@ app.post("/api/import-lineup", async (req, res) => {
     geminiApiKey,
     anthropicApiKey,
     openrouterApiKey,
+    openrouterImageApiKey,
     openrouterModel,
     openrouterImageModel
   } = req.body;
@@ -1562,7 +1614,9 @@ Rules:
   // Function to call Gemini Vision
   const tryGemini = async (keyOverride?: string) => {
     const key = (keyOverride || geminiApiKey || (requestedProvider === "gemini" ? apiKeyOverride : undefined) || process.env.GEMINI_API_KEY || "").trim();
-    if (!key) throw new Error("GEMINI_API_KEY is not configured.");
+    if (!key || key.startsWith("AIzaSyDummy") || key.length < 10) {
+      throw new Error("Google Gemini API key is missing or invalid. Please check your key in Admin > Jarvis Settings > API Keys.");
+    }
     const client = getGeminiClient(key);
     if (!client) throw new Error("Failed to initialize Google GenAI client.");
 
@@ -1590,7 +1644,9 @@ Rules:
   // Function to call Claude Vision
   const tryClaude = async (keyOverride?: string) => {
     const key = (keyOverride || anthropicApiKey || (requestedProvider === "claude" ? apiKeyOverride : undefined) || process.env.ANTHROPIC_API_KEY || "").trim();
-    if (!key) throw new Error("ANTHROPIC_API_KEY is not configured.");
+    if (!key || key.startsWith("sk-ant-dummy") || key.length < 10) {
+      throw new Error("Anthropic Claude API key is missing or invalid. Please check your key in Admin > Jarvis Settings > API Keys.");
+    }
     const client = getAnthropicClient(key);
     if (!client) throw new Error("Failed to initialize Anthropic client.");
 
@@ -1617,15 +1673,25 @@ Rules:
 
   // Function to call OpenRouter Vision
   const tryOpenRouter = async (keyOverride?: string, modelOverride?: string) => {
-    const key = (keyOverride || openrouterApiKey || (requestedProvider === "openrouter" ? apiKeyOverride : undefined) || process.env.OPENROUTER_API_KEY || "").trim();
-    if (!key) throw new Error("OPENROUTER_API_KEY is not configured.");
+    const key = (
+      openrouterImageApiKey ||
+      keyOverride ||
+      process.env.OPENROUTER_IMAGE_API_KEY ||
+      openrouterApiKey ||
+      (requestedProvider === "openrouter" ? apiKeyOverride : undefined) ||
+      process.env.OPENROUTER_API_KEY ||
+      ""
+    ).trim();
+    if (!key || key.startsWith("sk-or-dummy") || key.length < 10) {
+      throw new Error("OpenRouter API key is missing or invalid. Please check your key in Admin > Jarvis Settings > API Keys.");
+    }
     const client = getOpenRouterClient(key);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-    const requestedModel = (modelOverride || openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001").trim();
+    const requestedModel = (modelOverride || openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
     const candidateModels = (requestedModel === "openrouter/free" || !requestedModel)
-      ? ["google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct", "openai/gpt-4o-mini"]
-      : [requestedModel, "google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct"];
+      ? ["google/gemini-2.5-flash", "google/gemma-3-27b-it:free", "qwen/qwen2.5-vl-72b-instruct:free", "google/gemma-3-12b-it:free", "openrouter/free"]
+      : [requestedModel, "google/gemini-2.5-flash", "google/gemma-3-27b-it:free", "qwen/qwen2.5-vl-72b-instruct:free", "google/gemma-3-12b-it:free", "openrouter/free"];
 
     let lastOpenRouterErr: any = null;
     for (const visionModel of candidateModels) {
@@ -1662,50 +1728,17 @@ Rules:
   };
 
   let parsedLineup: any = null;
-  let usedProvider = requestedProvider;
+  let usedProvider = "openrouter";
   let fallbackNote = "";
   const providerErrors: string[] = [];
 
-  // 1. Try Requested Provider
+  // Strictly use OpenRouter Vision Engine for all image lineup extraction as requested
   try {
-    if (requestedProvider === "gemini") {
-      parsedLineup = await tryGemini();
-    } else if (requestedProvider === "claude") {
-      parsedLineup = await tryClaude();
-    } else {
-      parsedLineup = await tryOpenRouter();
-    }
+    parsedLineup = await tryOpenRouter();
   } catch (primaryErr: any) {
-    const errMsg = sanitizeAiErrorMessage(primaryErr, requestedProvider);
-    logTrace(`Primary provider (${requestedProvider}) failed: ${errMsg}`);
-    providerErrors.push(`${requestedProvider.toUpperCase()}: ${errMsg}`);
-
-    // 2. Attempt Fallback Chain if configured
-    const fallbackProviders: ("gemini" | "claude" | "openrouter")[] =
-      requestedProvider === "gemini" ? ["claude", "openrouter"] :
-      requestedProvider === "claude" ? ["gemini", "openrouter"] :
-      ["gemini", "claude"];
-
-    for (const fb of fallbackProviders) {
-      try {
-        logTrace(`Attempting automatic fallback to ${fb.toUpperCase()}...`);
-        if (fb === "gemini") {
-          parsedLineup = await tryGemini();
-        } else if (fb === "claude") {
-          parsedLineup = await tryClaude();
-        } else {
-          parsedLineup = await tryOpenRouter();
-        }
-        usedProvider = fb;
-        fallbackNote = `Primary provider (${requestedProvider}) failed; successfully extracted lineup using ${fb.toUpperCase()}.`;
-        logTrace(`Fallback to ${fb.toUpperCase()} succeeded!`);
-        break;
-      } catch (fbErr: any) {
-        const fbErrMsg = sanitizeAiErrorMessage(fbErr, fb);
-        logTrace(`Fallback to ${fb.toUpperCase()} failed: ${fbErrMsg}`);
-        providerErrors.push(`${fb.toUpperCase()}: ${fbErrMsg}`);
-      }
-    }
+    const errMsg = sanitizeAiErrorMessage(primaryErr, "openrouter");
+    logTrace(`OpenRouter Vision failed: ${errMsg}`);
+    providerErrors.push(`OPENROUTER: ${errMsg}`);
   }
 
   // If a valid lineup was extracted

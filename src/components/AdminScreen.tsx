@@ -227,8 +227,9 @@ export default function AdminScreen({
   const [anthropicInput, setAnthropicInput] = useState('');
   const [geminiInput, setGeminiInput] = useState('');
   const [openrouterApiKeyInput, setOpenrouterApiKeyInput] = useState('');
+  const [openrouterImageApiKeyInput, setOpenrouterImageApiKeyInput] = useState('');
   const [openrouterModelInput, setOpenrouterModelInput] = useState(apiKeys?.openrouterModel || 'openrouter/free');
-  const [openrouterImageModelInput, setOpenrouterImageModelInput] = useState(apiKeys?.openrouterImageModel || 'google/gemini-2.0-flash-001');
+  const [openrouterImageModelInput, setOpenrouterImageModelInput] = useState(apiKeys?.openrouterImageModel || 'google/gemini-2.5-flash');
 
   // Keep model input in sync when remote settings load or update
   useEffect(() => {
@@ -243,11 +244,13 @@ export default function AdminScreen({
   const [showAnthropicInput, setShowAnthropicInput] = useState(false);
   const [showGeminiInput, setShowGeminiInput] = useState(false);
   const [showOpenrouterApiKeyInput, setShowOpenrouterApiKeyInput] = useState(false);
+  const [showOpenrouterImageApiKeyInput, setShowOpenrouterImageApiKeyInput] = useState(false);
   const [isSavingKeys, setIsSavingKeys] = useState(false);
   const [keysSavedNotice, setKeysSavedNotice] = useState('');
   const [showSavedAnthropicKey, setShowSavedAnthropicKey] = useState(false);
   const [showSavedGeminiKey, setShowSavedGeminiKey] = useState(false);
   const [showSavedOpenrouterKey, setShowSavedOpenrouterKey] = useState(false);
+  const [showSavedOpenrouterImageApiKey, setShowSavedOpenrouterImageApiKey] = useState(false);
 
   const maskKey = (key?: string) => {
     if (!key) return '';
@@ -256,7 +259,7 @@ export default function AdminScreen({
   };
 
   // Jarvis AI Testing & Debug Trace state
-  const [testingJarvisProvider, setTestingJarvisProvider] = useState<'claude' | 'gemini' | 'openrouter' | null>(null);
+  const [testingJarvisProvider, setTestingJarvisProvider] = useState<'claude' | 'gemini' | 'openrouter' | 'openrouterImage' | null>(null);
   const [jarvisTestResult, setJarvisTestResult] = useState<{
     success: boolean;
     provider: string;
@@ -275,7 +278,7 @@ export default function AdminScreen({
   } | null>(null);
   const [isPingingProvider, setIsPingingProvider] = useState<string | null>(null);
 
-  const handlePingAiProvider = async (provider: 'claude' | 'gemini' | 'openrouter') => {
+  const handlePingAiProvider = async (provider: 'claude' | 'gemini' | 'openrouter' | 'openrouterImage') => {
     setIsPingingProvider(provider);
     setPingResult(null);
 
@@ -283,7 +286,9 @@ export default function AdminScreen({
       ? (geminiInput.trim() || apiKeys?.geminiApiKey)
       : (provider === 'claude'
         ? (anthropicInput.trim() || apiKeys?.anthropicApiKey)
-        : (openrouterApiKeyInput.trim() || apiKeys?.openrouterApiKey));
+        : (provider === 'openrouterImage'
+          ? (openrouterImageApiKeyInput.trim() || apiKeys?.openrouterImageApiKey)
+          : (openrouterApiKeyInput.trim() || apiKeys?.openrouterApiKey)));
 
     try {
       const res = await fetch('/api/ping-ai', {
@@ -292,8 +297,9 @@ export default function AdminScreen({
         body: JSON.stringify({
           provider,
           apiKeyOverride: apiKey,
-          openrouterModel: openrouterModelInput.trim() || apiKeys?.openrouterModel,
-          openrouterImageModel: openrouterImageModelInput.trim() || apiKeys?.openrouterImageModel,
+          openrouterModel: provider === 'openrouterImage'
+            ? (openrouterImageModelInput.trim() || apiKeys?.openrouterImageModel)
+            : (openrouterModelInput.trim() || apiKeys?.openrouterModel),
         }),
       });
 
@@ -318,7 +324,7 @@ export default function AdminScreen({
     }
   };
 
-  const handleTestJarvisAI = async (provider: 'claude' | 'gemini' | 'openrouter') => {
+  const handleTestJarvisAI = async (provider: 'claude' | 'gemini' | 'openrouter' | 'openrouterImage') => {
     setTestingJarvisProvider(provider);
     setJarvisTestResult(null);
 
@@ -326,7 +332,9 @@ export default function AdminScreen({
       ? (geminiInput.trim() || apiKeys?.geminiApiKey)
       : (provider === 'claude'
         ? (anthropicInput.trim() || apiKeys?.anthropicApiKey)
-        : (openrouterApiKeyInput.trim() || apiKeys?.openrouterApiKey));
+        : (provider === 'openrouterImage'
+          ? (openrouterImageApiKeyInput.trim() || apiKeys?.openrouterImageApiKey)
+          : (openrouterApiKeyInput.trim() || apiKeys?.openrouterApiKey)));
 
     try {
       const res = await fetch('/api/jarvis', {
@@ -334,9 +342,11 @@ export default function AdminScreen({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: 'Hello Jarvis, run a quick diagnostic test and confirm your AI connection.',
-          provider,
+          provider: provider === 'openrouterImage' ? 'openrouter' : provider,
           apiKeyOverride: apiKey,
-          openrouterModel: openrouterModelInput.trim() || apiKeys?.openrouterModel,
+          openrouterModel: provider === 'openrouterImage'
+            ? (openrouterImageModelInput.trim() || apiKeys?.openrouterImageModel)
+            : (openrouterModelInput.trim() || apiKeys?.openrouterModel),
           squad: [],
           drills: [],
         }),
@@ -519,6 +529,9 @@ export default function AdminScreen({
         updates.openrouterApiKey = val;
       }
     }
+    if (openrouterImageApiKeyInput.trim()) {
+      updates.openrouterImageApiKey = openrouterImageApiKeyInput.trim();
+    }
     if (openrouterModelInput.trim() !== (apiKeys?.openrouterModel || '')) updates.openrouterModel = openrouterModelInput.trim();
     if (openrouterImageModelInput.trim() !== (apiKeys?.openrouterImageModel || '')) updates.openrouterImageModel = openrouterImageModelInput.trim();
 
@@ -534,9 +547,11 @@ export default function AdminScreen({
       setAnthropicInput('');
       setGeminiInput('');
       setOpenrouterApiKeyInput('');
+      setOpenrouterImageApiKeyInput('');
       setShowAnthropicInput(false);
       setShowGeminiInput(false);
       setShowOpenrouterApiKeyInput(false);
+      setShowOpenrouterImageApiKeyInput(false);
       setKeysSavedNotice(`Saved! AI settings updated${autoRoutedNotice}.`);
     } catch (err: any) {
       setKeysSavedNotice(`Save failed: ${err.message || 'Unknown error'}`);
@@ -546,10 +561,10 @@ export default function AdminScreen({
     }
   };
 
-  const handleRemoveApiKey = async (provider: 'anthropic' | 'gemini' | 'openrouter') => {
+  const handleRemoveApiKey = async (provider: 'anthropic' | 'gemini' | 'openrouter' | 'openrouterImageApiKey') => {
     if (!onUpdateApiKeys) return;
-    const providerName = provider === 'anthropic' ? 'Claude' : (provider === 'gemini' ? 'Gemini' : 'OpenRouter');
-    const confirmed = window.confirm(`Remove the saved ${providerName} API key?`);
+    const providerName = provider === 'anthropic' ? 'Claude' : (provider === 'gemini' ? 'Gemini' : (provider === 'openrouterImageApiKey' ? 'Dedicated Vision API' : 'OpenRouter'));
+    const confirmed = window.confirm(`Remove the saved ${providerName} key?`);
     if (!confirmed) return;
     setIsSavingKeys(true);
     try {
@@ -557,6 +572,8 @@ export default function AdminScreen({
         await onUpdateApiKeys({ anthropicApiKey: '' });
       } else if (provider === 'gemini') {
         await onUpdateApiKeys({ geminiApiKey: '' });
+      } else if (provider === 'openrouterImageApiKey') {
+        await onUpdateApiKeys({ openrouterImageApiKey: '' });
       } else {
         await onUpdateApiKeys({ openrouterApiKey: '' });
       }
@@ -567,7 +584,7 @@ export default function AdminScreen({
     }
   };
 
-  const handleToggleProvider = async (provider: 'claude' | 'gemini' | 'openrouter', enabled: boolean) => {
+  const handleToggleProvider = async (provider: 'claude' | 'gemini' | 'openrouter' | 'openrouterImage', enabled: boolean) => {
     if (!onUpdateApiKeys) return;
     try {
       setIsSavingKeys(true);
@@ -575,8 +592,9 @@ export default function AdminScreen({
       if (provider === 'claude') updates.claudeEnabled = enabled;
       if (provider === 'gemini') updates.geminiEnabled = enabled;
       if (provider === 'openrouter') updates.openrouterEnabled = enabled;
+      if (provider === 'openrouterImage') updates.openrouterImageEnabled = enabled;
       await onUpdateApiKeys(updates);
-      const name = provider === 'claude' ? 'Claude (Anthropic)' : provider === 'gemini' ? 'Gemini (Google)' : 'OpenRouter';
+      const name = provider === 'claude' ? 'Claude (Anthropic)' : (provider === 'gemini' ? 'Gemini (Google)' : (provider === 'openrouterImage' ? 'Vision AI Engine' : 'OpenRouter'));
       setKeysSavedNotice(`${name} has been ${enabled ? 'ENABLED' : 'DISABLED'}.`);
     } catch (e: any) {
       setKeysSavedNotice(`Failed to update provider status: ${e.message}`);
@@ -2730,8 +2748,8 @@ export default function AdminScreen({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* OpenRouter Toggle */}
+                <div className="grid grid-cols-1 gap-3">
+                  {/* OpenRouter Status Card */}
                   <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
                     apiKeys?.openrouterEnabled !== false ? 'bg-sky-50/50 border-sky-200' : 'bg-gray-50 border-gray-200 opacity-75'
                   }`}>
@@ -2742,9 +2760,9 @@ export default function AdminScreen({
                         <Globe className="w-4 h-4" />
                       </div>
                       <div>
-                        <span className="text-xs font-black text-gray-900 block">OpenRouter</span>
+                        <span className="text-xs font-black text-gray-900 block">OpenRouter AI Provider</span>
                         <span className={`text-[10px] font-bold ${apiKeys?.openrouterEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
-                          {apiKeys?.openrouterEnabled !== false ? 'Active' : 'Disabled'}
+                          {apiKeys?.openrouterEnabled !== false ? 'Active & Configured' : 'Disabled'}
                         </span>
                       </div>
                     </div>
@@ -2760,59 +2778,30 @@ export default function AdminScreen({
                     </button>
                   </div>
 
-                  {/* Claude Toggle */}
+                  {/* Vision AI Engine Status Card */}
                   <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
-                    apiKeys?.claudeEnabled !== false ? 'bg-indigo-50/50 border-indigo-200' : 'bg-gray-50 border-gray-200 opacity-75'
+                    apiKeys?.openrouterImageEnabled !== false ? 'bg-purple-50/50 border-purple-200' : 'bg-gray-50 border-gray-200 opacity-75'
                   }`}>
                     <div className="flex items-center gap-2.5">
                       <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                        apiKeys?.claudeEnabled !== false ? 'bg-indigo-600 text-white' : 'bg-gray-300 text-gray-600'
+                        apiKeys?.openrouterImageEnabled !== false ? 'bg-purple-500 text-white' : 'bg-gray-300 text-gray-600'
                       }`}>
-                        <Bot className="w-4 h-4" />
+                        <Camera className="w-4 h-4" />
                       </div>
                       <div>
-                        <span className="text-xs font-black text-gray-900 block">Claude</span>
-                        <span className={`text-[10px] font-bold ${apiKeys?.claudeEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
-                          {apiKeys?.claudeEnabled !== false ? 'Active' : 'Disabled'}
+                        <span className="text-xs font-black text-gray-900 block">Vision AI Engine</span>
+                        <span className={`text-[10px] font-bold ${apiKeys?.openrouterImageEnabled !== false ? 'text-purple-600' : 'text-gray-400'}`}>
+                          {apiKeys?.openrouterImageEnabled !== false ? 'Active & Configured' : 'Disabled'}
                         </span>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleToggleProvider('claude', apiKeys?.claudeEnabled === false)}
+                      onClick={() => handleToggleProvider('openrouterImage', apiKeys?.openrouterImageEnabled === false)}
                       className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                        apiKeys?.claudeEnabled !== false ? 'bg-indigo-600 justify-end' : 'bg-gray-300 justify-start'
+                        apiKeys?.openrouterImageEnabled !== false ? 'bg-purple-600 justify-end' : 'bg-gray-300 justify-start'
                       }`}
-                      title={apiKeys?.claudeEnabled !== false ? 'Click to disable Claude' : 'Click to enable Claude'}
-                    >
-                      <div className="w-4 h-4 rounded-full bg-white shadow-md" />
-                    </button>
-                  </div>
-
-                  {/* Gemini Toggle */}
-                  <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
-                    apiKeys?.geminiEnabled !== false ? 'bg-amber-50/50 border-amber-200' : 'bg-gray-50 border-gray-200 opacity-75'
-                  }`}>
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                        apiKeys?.geminiEnabled !== false ? 'bg-amber-500 text-white' : 'bg-gray-300 text-gray-600'
-                      }`}>
-                        <Sparkles className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-black text-gray-900 block">Gemini</span>
-                        <span className={`text-[10px] font-bold ${apiKeys?.geminiEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
-                          {apiKeys?.geminiEnabled !== false ? 'Active' : 'Disabled'}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleProvider('gemini', apiKeys?.geminiEnabled === false)}
-                      className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                        apiKeys?.geminiEnabled !== false ? 'bg-amber-500 justify-end' : 'bg-gray-300 justify-start'
-                      }`}
-                      title={apiKeys?.geminiEnabled !== false ? 'Click to disable Gemini' : 'Click to enable Gemini'}
+                      title={apiKeys?.openrouterImageEnabled !== false ? 'Click to disable Vision Engine' : 'Click to enable Vision Engine'}
                     >
                       <div className="w-4 h-4 rounded-full bg-white shadow-md" />
                     </button>
@@ -2820,305 +2809,11 @@ export default function AdminScreen({
                 </div>
               </div>
 
-              {/* Provider Selection Tabs */}
-              <div className="flex bg-gray-100 p-1 rounded-xl max-w-md border border-gray-200/60 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setActiveKeyProvider('openrouter')}
-                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    activeKeyProvider === 'openrouter'
-                      ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
-                      : 'text-gray-500 hover:text-gray-800'
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5 text-sky-500" />
-                  <span>OpenRouter</span>
-                  {apiKeys?.openrouterEnabled === false && (
-                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-red-100 text-red-600 rounded-full border border-red-200">
-                      Off
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveKeyProvider('claude')}
-                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    activeKeyProvider === 'claude'
-                      ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
-                      : 'text-gray-500 hover:text-gray-800'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Claude</span>
-                  {apiKeys?.claudeEnabled === false && (
-                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-red-100 text-red-600 rounded-full border border-red-200">
-                      Off
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveKeyProvider('gemini')}
-                  className={`flex-1 py-2 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    activeKeyProvider === 'gemini'
-                      ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200/50'
-                      : 'text-gray-500 hover:text-gray-800'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Gemini</span>
-                  {apiKeys?.geminiEnabled === false && (
-                    <span className="px-1.5 py-0.2 text-[9px] font-black uppercase bg-red-100 text-red-600 rounded-full border border-red-200">
-                      Off
-                    </span>
-                  )}
-                </button>
-              </div>
 
-              {/* Claude / Anthropic Card */}
-              {activeKeyProvider === 'claude' && (
-                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3 animate-fadeIn">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                        <Bot className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-black text-gray-900">Claude (Anthropic)</h4>
-                        <p className="text-[11px] text-gray-400 font-semibold">Used when the AI provider toggle is set to Claude</p>
-                      </div>
-                    </div>
-                    {apiKeys?.anthropicApiKey && (
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
-                        Configured
-                      </span>
-                    )}
-                  </div>
-
-                  {apiKeys?.anthropicApiKey && (
-                    <div className="flex flex-col gap-2">
-                      {apiKeys.anthropicApiKey.startsWith('sk-or-') && (
-                        <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
-                          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                          <span>
-                            <strong>Mismatched Key Type Detected!</strong> This key starts with <code>sk-or-</code>, which belongs to <strong>OpenRouter</strong>, but it is currently saved in the <strong>Claude (Anthropic)</strong> field. Standard Claude requests will fail. Please remove it and save it in the <strong>OpenRouter</strong> tab instead.
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                        <span className="font-mono text-xs text-gray-600 truncate">
-                          {showSavedAnthropicKey ? apiKeys.anthropicApiKey : maskKey(apiKeys.anthropicApiKey)}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setShowSavedAnthropicKey((v) => !v)}
-                            className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                            title={showSavedAnthropicKey ? 'Hide key' : 'Show full key'}
-                          >
-                            {showSavedAnthropicKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            onClick={() => handleRemoveApiKey('anthropic')}
-                            disabled={isSavingKeys}
-                            className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-stretch gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type={showAnthropicInput ? 'text' : 'password'}
-                        value={anthropicInput}
-                        onChange={(e) => setAnthropicInput(e.target.value)}
-                        placeholder={apiKeys?.anthropicApiKey ? 'Enter a new key to replace it...' : 'sk-ant-...'}
-                        className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowAnthropicInput((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                      >
-                        {showAnthropicInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
-                    <p className="text-[10px] text-gray-400 font-semibold">
-                      Create key at <span className="font-mono">console.anthropic.com</span>
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handlePingAiProvider('claude')}
-                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
-                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        title="Run connection ping test to establish TLS connection and measure latency"
-                      >
-                        {isPingingProvider === 'claude' ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
-                            <span>Pinging Claude...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Zap className="w-3 h-3 text-emerald-600 fill-current" />
-                            <span>Ping Connection</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTestJarvisAI('claude')}
-                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
-                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        {testingJarvisProvider === 'claude' ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
-                            <span>Testing Claude...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play className="w-3 h-3 fill-current text-indigo-600" />
-                            <span>Test Claude & Debug</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Gemini / Google Card */}
-              {activeKeyProvider === 'gemini' && (
-                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-3 animate-fadeIn">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                        <Sparkles className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-black text-gray-900">Gemini (Google)</h4>
-                        <p className="text-[11px] text-gray-400 font-semibold">Used when the AI provider toggle is set to Gemini, and for Import with AI</p>
-                      </div>
-                    </div>
-                    {apiKeys?.geminiApiKey && (
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
-                        Configured
-                      </span>
-                    )}
-                  </div>
-
-                  {apiKeys?.geminiApiKey && (
-                    <div className="flex flex-col gap-2">
-                      {(apiKeys.geminiApiKey.startsWith('sk-or-') || apiKeys.geminiApiKey.startsWith('sk-ant-')) && (
-                        <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
-                          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                          <span>
-                            <strong>Mismatched Key Type Detected!</strong> This key looks like an <strong>{apiKeys.geminiApiKey.startsWith('sk-or-') ? 'OpenRouter' : 'Claude (Anthropic)'}</strong> key, but it is currently saved in the <strong>Gemini (Google)</strong> field. Requests will fail. Please remove it and place it in the correct tab.
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                        <span className="font-mono text-xs text-gray-600 truncate">
-                          {showSavedGeminiKey ? apiKeys.geminiApiKey : maskKey(apiKeys.geminiApiKey)}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setShowSavedGeminiKey((v) => !v)}
-                            className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                            title={showSavedGeminiKey ? 'Hide key' : 'Show full key'}
-                          >
-                            {showSavedGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            onClick={() => handleRemoveApiKey('gemini')}
-                            disabled={isSavingKeys}
-                            className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-stretch gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type={showGeminiInput ? 'text' : 'password'}
-                        value={geminiInput}
-                        onChange={(e) => setGeminiInput(e.target.value)}
-                        placeholder={apiKeys?.geminiApiKey ? 'Enter a new key to replace it...' : 'AIza...'}
-                        className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowGeminiInput((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                      >
-                        {showGeminiInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
-                    <p className="text-[10px] text-gray-400 font-semibold">
-                      Create key at <span className="font-mono">aistudio.google.com/app/apikey</span>
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handlePingAiProvider('gemini')}
-                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
-                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        title="Run connection ping test to establish TLS connection and measure latency"
-                      >
-                        {isPingingProvider === 'gemini' ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
-                            <span>Pinging Gemini...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Zap className="w-3 h-3 text-emerald-600 fill-current" />
-                            <span>Ping Connection</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTestJarvisAI('gemini')}
-                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
-                        className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        {testingJarvisProvider === 'gemini' ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
-                            <span>Testing Gemini...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play className="w-3 h-3 fill-current text-blue-600" />
-                            <span>Test Gemini & Debug</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
 
               {/* OpenRouter / Multi-Model Card */}
-              {activeKeyProvider === 'openrouter' && (
-                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
-                  <div className="flex items-center justify-between">
+              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
+                <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
                         <Globe className="w-4 h-4" />
@@ -3258,53 +2953,6 @@ export default function AdminScreen({
                       <p className="text-[9px] text-emerald-600 font-semibold flex items-center gap-1">
                         <span>✓ Selected models ending in <code>:free</code> have $0 cost and require no credit balance.</span>
                       </p>
-
-                      {/* Image / Vision Model Section */}
-                      <div className="pt-3 border-t border-gray-200/80 space-y-2.5">
-                        <div>
-                          <label className="text-[10px] font-black uppercase text-purple-700 flex items-center gap-1 mb-1">
-                            <Camera className="w-3.5 h-3.5 text-purple-600" />
-                            Image / Vision Model ID (Triggered on Whiteboard Photo Imports & Image Scans)
-                          </label>
-                          <input
-                            type="text"
-                            value={openrouterImageModelInput}
-                            onChange={(e) => setOpenrouterImageModelInput(e.target.value)}
-                            placeholder="google/gemini-2.0-flash-001"
-                            className="w-full p-2.5 text-xs border border-purple-200 bg-purple-50/20 rounded-xl text-purple-950 focus:outline-none focus:ring-1 focus:ring-purple-500 font-mono"
-                          />
-                        </div>
-
-                        <div>
-                          <span className="text-[9px] font-black uppercase text-purple-700 block mb-1.5 tracking-wider">📷 Vision & Image Models</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              { label: '📷 Gemini 2.0 Flash Vision', id: 'google/gemini-2.0-flash-001' },
-                              { label: '📷 Gemini 2.5 Flash (Free Vision)', id: 'google/gemini-2.5-flash:free' },
-                              { label: '📷 Llama 3.2 11B Vision', id: 'meta-llama/llama-3.2-11b-vision-instruct' },
-                              { label: '📷 GPT-4o Mini Vision', id: 'openai/gpt-4o-mini' },
-                              { label: '📷 Qwen 2 VL 72B', id: 'qwen/qwen-2-vl-72b-instruct' },
-                              { label: '📷 Claude 3.5 Sonnet Vision', id: 'anthropic/claude-3.5-sonnet' },
-                            ].map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => setOpenrouterImageModelInput(m.id)}
-                                className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
-                                  openrouterImageModelInput === m.id
-                                    ? 'bg-purple-600 text-white font-bold shadow-xs'
-                                    : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200/70'
-                                }`}
-                              >
-                                {m.label}
-                              </button>
-                            ))}
-                          </div>
-                          <p className="text-[9px] text-purple-700 font-semibold mt-1">
-                            ✓ When uploading a whiteboard photo or image, this dedicated vision model is triggered.
-                          </p>
-                        </div>
-                      </div>
                     </div>
 
                     {/* API Key field */}
@@ -3414,7 +3062,192 @@ export default function AdminScreen({
                     </div>
                   </div>
                 </div>
-              )}
+
+              {/* Vision AI Engine Card */}
+              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                      <Camera className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                        <span>Vision AI Engine (openrouter.ai)</span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800">
+                          Vision Specialist
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-gray-400 font-semibold">
+                        Scans whiteboard drawings, rosters, and physical team sheets using state-of-the-art vision models
+                      </p>
+                    </div>
+                  </div>
+                  {(apiKeys?.openrouterImageApiKey || apiKeys?.openrouterImageModel) && (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-purple-100 text-purple-700 border border-purple-200">
+                      Configured
+                    </span>
+                  )}
+                </div>
+
+                {/* When is this triggered info box */}
+                <div className="bg-purple-50/50 p-3 rounded-xl border border-purple-100 text-xs space-y-1.5 text-purple-950">
+                  <div className="font-bold flex items-center gap-1.5 text-purple-900">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span>When is this triggered?</span>
+                  </div>
+                  <ul className="list-disc list-inside space-y-1 pl-1 text-purple-900/90 text-[11px] font-medium">
+                    <li><strong>Whiteboard Photo Imports</strong>: Scanning AFL magnetic board photos in Team Sheet setup.</li>
+                    <li><strong>Lineup & Roster Scans</strong>: Uploading team sheet diagrams, printed rosters, or camera snaps.</li>
+                    <li><strong>Tactical Board Extractions</strong>: Automated player position mapping from whiteboard images.</li>
+                  </ul>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Model ID Selection with Categories */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                        Vision Model ID
+                      </label>
+                      <input
+                        type="text"
+                        value={openrouterImageModelInput}
+                        onChange={(e) => setOpenrouterImageModelInput(e.target.value)}
+                        placeholder="google/gemini-2.5-flash"
+                        className="w-full p-2.5 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-purple-500 font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-3.5">
+                      <div>
+                        <span className="text-[9px] font-black uppercase text-purple-600 block mb-1.5 tracking-wider">📷 Vision & Image Models</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { label: '📷 Gemini 2.5 Flash', id: 'google/gemini-2.5-flash' },
+                            { label: '📷 Gemma 3 27B Vision (Free)', id: 'google/gemma-3-27b-it:free' },
+                            { label: '📷 Qwen 2.5 VL 72B (Free)', id: 'qwen/qwen2.5-vl-72b-instruct:free' },
+                            { label: '📷 Auto Free Router', id: 'openrouter/free' },
+                            { label: '📷 GPT-4o Mini Vision', id: 'openai/gpt-4o-mini' },
+                            { label: '📷 Claude 3.5 Sonnet Vision', id: 'anthropic/claude-3.5-sonnet' },
+                          ].map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => setOpenrouterImageModelInput(m.id)}
+                              className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
+                                openrouterImageModelInput === m.id
+                                  ? 'bg-purple-600 text-white font-bold shadow-xs'
+                                  : 'bg-slate-100 hover:bg-purple-50 text-slate-700 hover:text-purple-700 border border-slate-200/80'
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* API Key field */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                        Dedicated Vision API Key (Optional Override)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showOpenrouterImageApiKeyInput ? 'text' : 'password'}
+                          value={openrouterImageApiKeyInput}
+                          onChange={(e) => setOpenrouterImageApiKeyInput(e.target.value)}
+                          placeholder={apiKeys?.openrouterImageApiKey ? 'Enter new Vision Key to replace...' : 'sk-or-v1-... (Leave blank to use main OpenRouter Key)'}
+                          className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-purple-500 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowOpenrouterImageApiKeyInput((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        >
+                          {showOpenrouterImageApiKeyInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                      <p className="text-[9px] text-gray-400 mt-1">If set, vision operations will use this key. If left blank, it automatically uses your main OpenRouter API key.</p>
+                    </div>
+
+                    {apiKeys?.openrouterImageApiKey && (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                          <span className="font-mono text-xs text-gray-600 truncate">
+                            {showSavedOpenrouterImageApiKey ? apiKeys.openrouterImageApiKey : maskKey(apiKeys.openrouterImageApiKey)}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowSavedOpenrouterImageApiKey((v) => !v)}
+                              className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                              title={showSavedOpenrouterImageApiKey ? 'Hide key' : 'Show full key'}
+                            >
+                              {showSavedOpenrouterImageApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveApiKey('openrouterImageApiKey')}
+                              disabled={isSavingKeys}
+                              className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                            >
+                              Remove Key
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+                  <p className="text-[10px] text-gray-400 font-semibold">
+                    Browse models at <span className="font-mono">openrouter.ai/models</span>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePingAiProvider('openrouterImage')}
+                      disabled={isPingingProvider !== null || testingJarvisProvider !== null}
+                      className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      title="Run connection ping test to establish TLS connection and measure latency"
+                    >
+                      {isPingingProvider === 'openrouterImage' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-purple-600" />
+                          <span>Pinging Vision Engine...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-3 h-3 text-purple-600 fill-current" />
+                          <span>Ping Connection</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTestJarvisAI('openrouterImage')}
+                      disabled={testingJarvisProvider !== null || isPingingProvider !== null}
+                      className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {testingJarvisProvider === 'openrouterImage' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-purple-600" />
+                          <span>Testing Vision Engine...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current text-purple-600" />
+                          <span>Test Vision Engine & Debug</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               {/* Ping Diagnostic Output Box */}
               {pingResult && (

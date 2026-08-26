@@ -72,12 +72,7 @@ export default function LineupPhotoImport({
   const [rows, setRows] = useState<MatchRow[]>([]);
   const [debugLogs, setDebugLogs] = useState<string[]>([]);
   const [rawText, setRawText] = useState('');
-  const [selectedProvider, setSelectedProvider] = useState<AIProvider>(() => {
-    if (apiKeys?.geminiEnabled !== false && apiKeys?.geminiApiKey) return 'gemini';
-    if (apiKeys?.claudeEnabled !== false && apiKeys?.anthropicApiKey) return 'claude';
-    if (apiKeys?.openrouterEnabled !== false && apiKeys?.openrouterApiKey) return 'openrouter';
-    return 'gemini';
-  });
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openrouter');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastImageBase64Ref = useRef<{ dataUrl: string; mimeType: string } | null>(null);
@@ -139,12 +134,12 @@ export default function LineupPhotoImport({
     setStep('review');
   };
 
-  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse = selectedProvider) => {
+  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse = 'openrouter') => {
     setError(null);
     setErrorDetails(null);
     setIsAuthError(false);
     setStep('processing');
-    logTrace(`Scanning image with provider: ${providerToUse.toUpperCase()}`);
+    logTrace(`Scanning image with OpenRouter Vision Engine`);
 
     try {
       const requestStartedAt = Date.now();
@@ -154,16 +149,12 @@ export default function LineupPhotoImport({
         body: JSON.stringify({
           imageBase64: dataUrl,
           mimeType: mimeType || 'image/jpeg',
-          provider: providerToUse,
-          apiKeyOverride:
-            providerToUse === 'gemini'
-              ? apiKeys?.geminiApiKey
-              : providerToUse === 'claude'
-              ? apiKeys?.anthropicApiKey
-              : apiKeys?.openrouterApiKey,
+          provider: 'openrouter',
+          apiKeyOverride: apiKeys?.openrouterApiKey,
           geminiApiKey: apiKeys?.geminiApiKey,
           anthropicApiKey: apiKeys?.anthropicApiKey,
           openrouterApiKey: apiKeys?.openrouterApiKey,
+          openrouterImageApiKey: apiKeys?.openrouterImageApiKey,
           openrouterModel: apiKeys?.openrouterModel,
           openrouterImageModel: apiKeys?.openrouterImageModel || apiKeys?.openrouterModel,
         }),
@@ -188,13 +179,19 @@ export default function LineupPhotoImport({
         const detailsMsg = data.details || 'Could not extract the lineup from the photo.';
         logTrace(`Request failed: ${errorMsg} | ${detailsMsg}`);
 
+        const lowerDetails = detailsMsg.toLowerCase();
         const authErr =
           res.status === 401 ||
           res.status === 403 ||
-          detailsMsg.includes('401') ||
-          detailsMsg.includes('UNAUTHENTICATED') ||
-          detailsMsg.includes('Authentication') ||
-          detailsMsg.includes('API key is missing');
+          res.status === 400 ||
+          lowerDetails.includes('401') ||
+          lowerDetails.includes('400') ||
+          lowerDetails.includes('unauthenticated') ||
+          lowerDetails.includes('api key') ||
+          lowerDetails.includes('api_key_invalid') ||
+          lowerDetails.includes('authentication') ||
+          lowerDetails.includes('invalid') ||
+          lowerDetails.includes('invalid_argument');
 
         setIsAuthError(authErr);
         setError(errorMsg);
@@ -220,7 +217,7 @@ export default function LineupPhotoImport({
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
       lastImageBase64Ref.current = { dataUrl, mimeType: file.type || 'image/jpeg' };
-      handleScanImage(dataUrl, file.type || 'image/jpeg', selectedProvider);
+      handleScanImage(dataUrl, file.type || 'image/jpeg', 'openrouter');
     };
     reader.onerror = () => {
       logTrace('FileReader error — could not read the selected file.');
@@ -398,56 +395,21 @@ export default function LineupPhotoImport({
                 </button>
               </div>
 
-              {/* AI Provider Selector (for photo scan) */}
+              {/* AI Provider Badge (for photo scan) */}
               {activeTab === 'photo' && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-gray-700 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      Vision AI Provider:
-                    </span>
-                    <span className="text-[10px] text-gray-400 font-medium">
-                      Managed in Admin &gt; Jarvis Settings
-                    </span>
+                <div className="p-3 bg-emerald-50/60 border border-emerald-200/80 rounded-xl flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-600" />
+                    <div>
+                      <span className="text-xs font-bold text-emerald-900 block">OpenRouter Vision AI Engine</span>
+                      <span className="text-[10px] text-emerald-700 font-medium font-mono">
+                        Model: {apiKeys?.openrouterImageModel || apiKeys?.openrouterModel || 'google/gemini-2.5-flash'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProvider('gemini')}
-                      className={`py-1.5 px-2 text-xs font-bold rounded-lg border flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                        selectedProvider === 'gemini'
-                          ? 'bg-blue-50 border-blue-300 text-blue-800 shadow-xs'
-                          : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                      }`}
-                    >
-                      <span>Gemini 3.7</span>
-                      {apiKeys?.geminiApiKey && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="API Key Configured" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProvider('claude')}
-                      className={`py-1.5 px-2 text-xs font-bold rounded-lg border flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                        selectedProvider === 'claude'
-                          ? 'bg-purple-50 border-purple-300 text-purple-800 shadow-xs'
-                          : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                      }`}
-                    >
-                      <span>Claude Sonnet</span>
-                      {apiKeys?.anthropicApiKey && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="API Key Configured" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProvider('openrouter')}
-                      className={`py-1.5 px-2 text-xs font-bold rounded-lg border flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                        selectedProvider === 'openrouter'
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs'
-                          : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                      }`}
-                    >
-                      <span>OpenRouter</span>
-                      {apiKeys?.openrouterApiKey && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="API Key Configured" />}
-                    </button>
-                  </div>
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-lg border border-emerald-200">
+                    Active
+                  </span>
                 </div>
               )}
 
@@ -463,46 +425,27 @@ export default function LineupPhotoImport({
                   </div>
 
                   {/* Smart fallback actions */}
-                  {isAuthError && lastImageBase64Ref.current && (
+                  {isAuthError && (
                     <div className="pt-2 border-t border-red-200 flex flex-wrap gap-2">
-                      <span className="text-[10px] font-bold text-red-800 uppercase block w-full">Quick Alternatives:</span>
-                      {selectedProvider !== 'claude' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedProvider('claude');
-                            if (lastImageBase64Ref.current) {
-                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'claude');
-                            }
-                          }}
-                          className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-700 font-bold text-[11px] rounded-lg border border-purple-200 transition cursor-pointer flex items-center gap-1"
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>Try with Claude</span>
-                        </button>
-                      )}
-                      {selectedProvider !== 'openrouter' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedProvider('openrouter');
-                            if (lastImageBase64Ref.current) {
-                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'openrouter');
-                            }
-                          }}
-                          className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-lg border border-emerald-200 transition cursor-pointer flex items-center gap-1"
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>Try with OpenRouter</span>
-                        </button>
-                      )}
                       <button
                         type="button"
-                        onClick={() => setActiveTab('text')}
-                        className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 font-bold text-[11px] rounded-lg border border-blue-200 transition cursor-pointer flex items-center gap-1"
+                        onClick={() => {
+                          if (lastImageBase64Ref.current) {
+                            handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'openrouter');
+                          }
+                        }}
+                        className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-lg border border-emerald-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
                       >
-                        <FileText className="w-3 h-3" />
-                        <span>Paste Text Instead (No API Key Needed)</span>
+                        <Sparkles className="w-3 h-3 text-emerald-600" />
+                        <span>Retry Scan with OpenRouter</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setError(null); setErrorDetails(null); setActiveTab('text'); }}
+                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[11px] rounded-lg border border-slate-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                      >
+                        <FileText className="w-3 h-3 text-slate-600" />
+                        <span>Paste Text Instead (No Key Required)</span>
                       </button>
                     </div>
                   )}

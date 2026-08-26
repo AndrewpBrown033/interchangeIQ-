@@ -29,7 +29,8 @@ import { FirebaseDebugModal } from './components/FirebaseDebug';
 // Lucide Icons
 import {
   LayoutDashboard, Play, RefreshCw, Users, History, BarChart3,
-  BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft
+  BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
+  Sparkles
 } from 'lucide-react';
 
 // Helper functions to serialize/deserialize Drill steps to avoid nested arrays in Firestore
@@ -342,11 +343,12 @@ export default function App() {
     return [];
   });
 
-  // Load Lineup dialog states
+    // Load Lineup dialog states
   const [formNewGameOpponent, setFormNewGameOpponent] = useState('');
   const [formNewGameRound, setFormNewGameRound] = useState('Round 1');
   const [formNewGameDate, setFormNewGameDate] = useState(new Date().toISOString().slice(0, 10));
   const [formNewGameLineupId, setFormNewGameLineupId] = useState('');
+  const [autoOpenScanLineup, setAutoOpenScanLineup] = useState(false);
 
   // Selected player ID for deep linking profile card
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -937,11 +939,13 @@ export default function App() {
             anthropicApiKey: prev.anthropicApiKey || remote.anthropicApiKey,
             geminiApiKey: prev.geminiApiKey || remote.geminiApiKey,
             openrouterApiKey: prev.openrouterApiKey || remote.openrouterApiKey,
+            openrouterImageApiKey: prev.openrouterImageApiKey || remote.openrouterImageApiKey,
             openrouterModel: prev.openrouterModel || remote.openrouterModel,
             openrouterImageModel: prev.openrouterImageModel || remote.openrouterImageModel,
             claudeEnabled: remote.claudeEnabled !== undefined ? remote.claudeEnabled : prev.claudeEnabled,
             geminiEnabled: remote.geminiEnabled !== undefined ? remote.geminiEnabled : prev.geminiEnabled,
             openrouterEnabled: remote.openrouterEnabled !== undefined ? remote.openrouterEnabled : prev.openrouterEnabled,
+            openrouterImageEnabled: remote.openrouterImageEnabled !== undefined ? remote.openrouterImageEnabled : prev.openrouterImageEnabled,
             updatedAt: remote.updatedAt || prev.updatedAt,
             updatedBy: remote.updatedBy || prev.updatedBy,
           }));
@@ -1910,6 +1914,7 @@ export default function App() {
     setFormNewGameRound(`Round ${history.length + 1}`);
     setFormNewGameDate(new Date().toISOString().slice(0, 10));
     setFormNewGameLineupId('');
+    setAutoOpenScanLineup(false);
     setShowNewGameModal(true);
   };
 
@@ -1937,7 +1942,10 @@ export default function App() {
     });
     setRotations(rotations.map((r) => ({ ...r, applied: false, status: 'scheduled' })));
 
-    if (formNewGameLineupId) {
+    if (formNewGameLineupId === 'scan') {
+      setAutoOpenScanLineup(true);
+      setLineup({});
+    } else if (formNewGameLineupId) {
       const template = savedLineups.find((l) => l.id === formNewGameLineupId);
       if (template) {
         setLineup({ ...template.slots });
@@ -2396,6 +2404,8 @@ export default function App() {
             soundTone={soundTone}
             hapticEnabled={hapticEnabled}
             hapticPattern={hapticPattern}
+            autoOpenScan={autoOpenScanLineup}
+            onClearAutoOpenScan={() => setAutoOpenScanLineup(false)}
           />
         )}
         {activeTab === 'rotations' && (
@@ -2672,10 +2682,20 @@ export default function App() {
                   className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
                 >
                   <option value="">Start with empty field</option>
+                  <option value="scan">📷 Scan & import team list with AI...</option>
                   {savedLineups.map((l) => (
                     <option key={l.id} value={l.id}>{l.name} ({Object.keys(l.slots).length} slots)</option>
                   ))}
                 </select>
+
+                {formNewGameLineupId === 'scan' && (
+                  <div className="mt-2.5 p-3 bg-purple-50 rounded-xl border border-purple-100 flex items-start gap-2.5 text-[11px] text-purple-950 font-bold animate-fadeIn">
+                    <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                    <span>
+                      Upon starting, the Photo Scanner will open automatically to scan your team sheet, physical roster, or chalkboard lineup via Vision AI.
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
