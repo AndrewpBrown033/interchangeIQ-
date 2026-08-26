@@ -1442,8 +1442,14 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
   if (rawMsg.includes("401") || rawMsg.includes("UNAUTHENTICATED") || rawMsg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") || rawMsg.includes("invalid x-api-key") || rawMsg.includes("Incorrect API key")) {
     return `${provider.toUpperCase()} API authentication failed (401). The API key is missing or invalid. Please configure a valid key in Admin > Jarvis Settings > API Keys.`;
   }
-  if (rawMsg.includes("credit balance is too low") || rawMsg.includes("402")) {
-    return `Anthropic API credit balance is too low. Please top up your Anthropic account or switch to Gemini / OpenRouter in Jarvis Settings.`;
+  if (rawMsg.includes("credit balance is too low") || rawMsg.includes("402") || rawMsg.includes("payment_required") || rawMsg.includes("payment required")) {
+    if (provider.toLowerCase() === "openrouter") {
+      return `OpenRouter credit balance is too low or empty. Please top up your OpenRouter account at openrouter.ai or switch to Gemini / Claude in Jarvis Settings.`;
+    }
+    if (provider.toLowerCase() === "claude" || provider.toLowerCase() === "anthropic") {
+      return `Anthropic API credit balance is too low. Please top up your Anthropic console account at console.anthropic.com or switch to Gemini / OpenRouter in Jarvis Settings.`;
+    }
+    return `${provider.toUpperCase()} API credit balance is too low (402). Please top up your account or switch to another provider in Jarvis Settings.`;
   }
   if (rawMsg.includes("429") || rawMsg.includes("RESOURCE_EXHAUSTED") || rawMsg.includes("Quota") || rawMsg.includes("rate_limit")) {
     return `Rate limit or quota exceeded for ${provider.toUpperCase()}. Please try again in a few moments or switch to another provider.`;
@@ -1472,7 +1478,8 @@ app.post("/api/import-lineup", async (req, res) => {
     geminiApiKey,
     anthropicApiKey,
     openrouterApiKey,
-    openrouterModel
+    openrouterModel,
+    openrouterImageModel
   } = req.body;
 
   const requestedProvider: "claude" | "gemini" | "openrouter" =
@@ -1615,7 +1622,7 @@ Rules:
     const client = getOpenRouterClient(key);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-    const requestedModel = (modelOverride || openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001").trim();
+    const requestedModel = (modelOverride || openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001").trim();
     const candidateModels = (requestedModel === "openrouter/free" || !requestedModel)
       ? ["google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct", "openai/gpt-4o-mini"]
       : [requestedModel, "google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct"];

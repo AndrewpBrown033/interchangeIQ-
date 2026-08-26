@@ -233,6 +233,7 @@ export interface ApiKeySettings {
   geminiApiKey?: string;
   openrouterApiKey?: string; // e.g. "sk-or-v1-..."
   openrouterModel?: string; // e.g. "meta-llama/llama-3.3-70b-instruct", "deepseek/deepseek-r1"
+  openrouterImageModel?: string; // e.g. "google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct"
   claudeEnabled?: boolean;
   geminiEnabled?: boolean;
   openrouterEnabled?: boolean;

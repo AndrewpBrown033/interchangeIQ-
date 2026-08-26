@@ -44,6 +44,7 @@ import {
   Key,
   Eye,
   EyeOff,
+  Camera,
   Bell,
   Smartphone,
   Radio,
@@ -227,13 +228,17 @@ export default function AdminScreen({
   const [geminiInput, setGeminiInput] = useState('');
   const [openrouterApiKeyInput, setOpenrouterApiKeyInput] = useState('');
   const [openrouterModelInput, setOpenrouterModelInput] = useState(apiKeys?.openrouterModel || 'openrouter/free');
-  
+  const [openrouterImageModelInput, setOpenrouterImageModelInput] = useState(apiKeys?.openrouterImageModel || 'google/gemini-2.0-flash-001');
+
   // Keep model input in sync when remote settings load or update
   useEffect(() => {
     if (apiKeys?.openrouterModel) {
       setOpenrouterModelInput(apiKeys.openrouterModel);
     }
-  }, [apiKeys?.openrouterModel]);
+    if (apiKeys?.openrouterImageModel) {
+      setOpenrouterImageModelInput(apiKeys.openrouterImageModel);
+    }
+  }, [apiKeys?.openrouterModel, apiKeys?.openrouterImageModel]);
 
   const [showAnthropicInput, setShowAnthropicInput] = useState(false);
   const [showGeminiInput, setShowGeminiInput] = useState(false);
@@ -288,6 +293,7 @@ export default function AdminScreen({
           provider,
           apiKeyOverride: apiKey,
           openrouterModel: openrouterModelInput.trim() || apiKeys?.openrouterModel,
+          openrouterImageModel: openrouterImageModelInput.trim() || apiKeys?.openrouterImageModel,
         }),
       });
 
@@ -514,6 +520,7 @@ export default function AdminScreen({
       }
     }
     if (openrouterModelInput.trim() !== (apiKeys?.openrouterModel || '')) updates.openrouterModel = openrouterModelInput.trim();
+    if (openrouterImageModelInput.trim() !== (apiKeys?.openrouterImageModel || '')) updates.openrouterImageModel = openrouterImageModelInput.trim();
 
     if (Object.keys(updates).length === 0) {
       setKeysSavedNotice('Enter settings or a key to save.');
@@ -3251,6 +3258,53 @@ export default function AdminScreen({
                       <p className="text-[9px] text-emerald-600 font-semibold flex items-center gap-1">
                         <span>✓ Selected models ending in <code>:free</code> have $0 cost and require no credit balance.</span>
                       </p>
+
+                      {/* Image / Vision Model Section */}
+                      <div className="pt-3 border-t border-gray-200/80 space-y-2.5">
+                        <div>
+                          <label className="text-[10px] font-black uppercase text-purple-700 flex items-center gap-1 mb-1">
+                            <Camera className="w-3.5 h-3.5 text-purple-600" />
+                            Image / Vision Model ID (Triggered on Whiteboard Photo Imports & Image Scans)
+                          </label>
+                          <input
+                            type="text"
+                            value={openrouterImageModelInput}
+                            onChange={(e) => setOpenrouterImageModelInput(e.target.value)}
+                            placeholder="google/gemini-2.0-flash-001"
+                            className="w-full p-2.5 text-xs border border-purple-200 bg-purple-50/20 rounded-xl text-purple-950 focus:outline-none focus:ring-1 focus:ring-purple-500 font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-purple-700 block mb-1.5 tracking-wider">📷 Vision & Image Models</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: '📷 Gemini 2.0 Flash Vision', id: 'google/gemini-2.0-flash-001' },
+                              { label: '📷 Gemini 2.5 Flash (Free Vision)', id: 'google/gemini-2.5-flash:free' },
+                              { label: '📷 Llama 3.2 11B Vision', id: 'meta-llama/llama-3.2-11b-vision-instruct' },
+                              { label: '📷 GPT-4o Mini Vision', id: 'openai/gpt-4o-mini' },
+                              { label: '📷 Qwen 2 VL 72B', id: 'qwen/qwen-2-vl-72b-instruct' },
+                              { label: '📷 Claude 3.5 Sonnet Vision', id: 'anthropic/claude-3.5-sonnet' },
+                            ].map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setOpenrouterImageModelInput(m.id)}
+                                className={`px-2 py-1 text-[10px] font-mono rounded-lg cursor-pointer transition flex items-center gap-1 ${
+                                  openrouterImageModelInput === m.id
+                                    ? 'bg-purple-600 text-white font-bold shadow-xs'
+                                    : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200/70'
+                                }`}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="text-[9px] text-purple-700 font-semibold mt-1">
+                            ✓ When uploading a whiteboard photo or image, this dedicated vision model is triggered.
+                          </p>
+                        </div>
+                      </div>
                     </div>
 
                     {/* API Key field */}

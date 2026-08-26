@@ -165,6 +165,7 @@ export default function LineupPhotoImport({
           anthropicApiKey: apiKeys?.anthropicApiKey,
           openrouterApiKey: apiKeys?.openrouterApiKey,
           openrouterModel: apiKeys?.openrouterModel,
+          openrouterImageModel: apiKeys?.openrouterImageModel || apiKeys?.openrouterModel,
         }),
       });
 
