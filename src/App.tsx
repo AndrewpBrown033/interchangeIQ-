@@ -24,6 +24,7 @@ import AdminScreen from './components/AdminScreen';
 import SettingsScreen from './components/SettingsScreen';
 import LoginScreen from './components/LoginScreen';
 import JuniorRulesScreen from './components/JuniorRulesScreen';
+import TimeoutScreen from './components/TimeoutScreen';
 import { FirebaseDebugModal } from './components/FirebaseDebug';
 
 // Lucide Icons
@@ -2188,38 +2189,15 @@ export default function App() {
 
   if (isTimedOut) {
     return (
-      <div className="min-h-screen bg-slate-950 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950 via-slate-950 to-slate-950 flex items-center justify-center p-4">
-        <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl p-10 flex flex-col items-center justify-center border border-slate-100">
-          
-          {/* Shield Icon Container */}
-          <div className="w-20 h-20 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center mb-8">
-            <ShieldAlert className="w-10 h-10 text-blue-600" strokeWidth={2.0} />
-          </div>
-
-          {/* Heading */}
-          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-950 text-center mb-4 tracking-tight">
-            Session Securely Terminated
-          </h1>
-
-          {/* Description */}
-          <p className="text-sm md:text-base text-slate-500 font-medium leading-relaxed text-center mb-10 max-w-md px-2">
-            For your security, your <span className="font-semibold text-gray-800">InterchangeIQ</span> cloud connection was logged out due to 10 minutes of complete inactivity. Your local database state has been cleared from memory.
-          </p>
-
-          {/* Action Button */}
-          <button
-            onClick={() => {
-              localStorage.removeItem('iiq_session_timed_out');
-              setIsTimedOut(false);
-              setIsAuthenticated(false);
-            }}
-            className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/10 hover:shadow-xl transition-all duration-200 text-center cursor-pointer text-base"
-          >
-            Sign In Again
-          </button>
-
-        </div>
-      </div>
+      <TimeoutScreen
+        onSignInAgain={() => {
+          localStorage.removeItem('iiq_session_timed_out');
+          setIsTimedOut(false);
+          setIsAuthenticated(false);
+        }}
+        isDebugEnabled={isDebugEnabled}
+        userName={userName}
+      />
     );
   }
 
