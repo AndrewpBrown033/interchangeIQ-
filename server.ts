@@ -1442,33 +1442,36 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
   const rawMsg = typeof err?.message === "string" ? err.message : String(err || "");
   const pName = provider ? provider.toUpperCase() : "AI PROVIDER";
 
-  // Check for JSON inside rawMsg if wrapped by client SDKs e.g. "[GoogleGenAI Error]: { ... }"
-  let jsonObj: any = null;
-  const braceStart = rawMsg.indexOf("{");
-  const braceEnd = rawMsg.lastIndexOf("}");
-  if (braceStart !== -1 && braceEnd > braceStart) {
-    try {
-      jsonObj = JSON.parse(rawMsg.slice(braceStart, braceEnd + 1));
-    } catch {}
+  // Check err.error or err.response?.data or JSON inside rawMsg
+  let jsonObj: any = err?.error || err?.response?.data || null;
+  if (!jsonObj) {
+    const braceStart = rawMsg.indexOf("{");
+    const braceEnd = rawMsg.lastIndexOf("}");
+    if (braceStart !== -1 && braceEnd > braceStart) {
+      try {
+        jsonObj = JSON.parse(rawMsg.slice(braceStart, braceEnd + 1));
+      } catch {}
+    }
   }
 
   if (jsonObj?.error) {
     const code = jsonObj.error.code;
     const status = jsonObj.error.status;
     const msg = String(jsonObj.error.message || "");
-    const reason = jsonObj.error.details?.[0]?.reason;
+    const reason = jsonObj.error.details?.[0]?.reason || jsonObj.error.reason;
+    const domain = jsonObj.error.details?.[0]?.domain || "";
 
     if (
-      code === 401 ||
       code === 400 ||
-      status === "UNAUTHENTICATED" ||
+      code === 401 ||
       status === "INVALID_ARGUMENT" ||
+      status === "UNAUTHENTICATED" ||
       reason === "API_KEY_INVALID" ||
-      msg.includes("API key not valid") ||
-      msg.includes("API_KEY_INVALID") ||
-      msg.includes("invalid x-api-key")
+      msg.toLowerCase().includes("api key not valid") ||
+      msg.toLowerCase().includes("api_key_invalid") ||
+      domain.includes("generativelanguage.googleapis.com")
     ) {
-      return `${pName} API key is invalid or unauthenticated (Google Status ${code || 400}). Please check or update your ${pName} API key in Admin > Jarvis Settings > API Keys, or switch to another provider.`;
+      return `API key for ${domain.includes("googleapis") ? "Google Gemini" : pName} is invalid or unauthenticated. Please verify or update your key in Admin > Jarvis Settings > API Keys, or switch to another provider.`;
     }
     if (code === 429 || status === "RESOURCE_EXHAUSTED" || msg.includes("Quota") || msg.includes("rate limit")) {
       return `${pName} rate limit or quota exceeded (429). Please wait a moment or switch providers.`;
@@ -1478,26 +1481,39 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
   const lower = rawMsg.toLowerCase();
 
   if (
+    lower.includes("generativelanguage.googleapis.com") ||
     lower.includes("api key not valid") ||
     lower.includes("api_key_invalid") ||
     lower.includes("invalid x-api-key") ||
     lower.includes("incorrect api key") ||
     lower.includes("unauthenticated") ||
     lower.includes("access_token_type_unsupported") ||
-    lower.includes("401") ||
-    (lower.includes("400") && lower.includes("key"))
+    (lower.includes("400") && lower.includes("key")) ||
+    (lower.includes("401") && lower.includes("key"))
   ) {
-    return `${pName} API key is missing or invalid. Please check or update your key in Admin > Jarvis Settings > API Keys or switch to another provider.`;
+    const effectiveProvider = lower.includes("generativelanguage") || lower.includes("google") ? "Google Gemini" : pName;
+    return `${effectiveProvider} API key is missing or invalid. Please check or update your key in Admin > Jarvis Settings > API Keys, or switch to another provider.`;
   }
 
-  if (lower.includes("credit balance is too low") || lower.includes("402") || lower.includes("payment_required") || lower.includes("payment required")) {
+  if (
+    lower.includes("credit balance is too low") ||
+    lower.includes("402") ||
+    lower.includes("payment_required") ||
+    lower.includes("payment required") ||
+    lower.includes("insufficient credits") ||
+    lower.includes("no credit")
+  ) {
     if (provider.toLowerCase() === "openrouter") {
-      return `OpenRouter credit balance is empty or too low. Please top up your OpenRouter account at openrouter.ai or switch to Gemini / Claude in Jarvis Settings.`;
+      return `OpenRouter credit balance is empty or too low (402). Please top up your OpenRouter account at openrouter.ai/settings/credits, switch your Vision Engine popup setting to Gemini or Claude, or try copy-pasting the team sheet.`;
     }
     if (provider.toLowerCase() === "claude" || provider.toLowerCase() === "anthropic") {
-      return `Anthropic API credit balance is too low. Please top up your Anthropic console account at console.anthropic.com or switch to Gemini / OpenRouter in Jarvis Settings.`;
+      return `Anthropic API credit balance is too low. Please top up your Anthropic console account at console.anthropic.com or switch to Gemini in Jarvis Settings.`;
     }
     return `${pName} API credit balance is too low (402). Please top up your account or switch to another provider in Jarvis Settings.`;
+  }
+
+  if (lower.includes("unavailable for free") || lower.includes("not available for free")) {
+    return `The requested OpenRouter free model is no longer available. OpenRouter frequently updates free tiers. Please switch your Vision Engine option to 'Gemini' or 'Claude' inside the scanner popup, or use the direct text paste import (no keys required).`;
   }
 
   if (lower.includes("429") || lower.includes("resource_exhausted") || lower.includes("quota") || lower.includes("rate_limit")) {
@@ -1535,7 +1551,7 @@ app.post("/api/import-lineup", async (req, res) => {
   } = req.body;
 
   const requestedProvider: "claude" | "gemini" | "openrouter" =
-    req.body.provider === "claude" ? "claude" : req.body.provider === "openrouter" ? "openrouter" : "gemini";
+    req.body.provider === "claude" ? "claude" : req.body.provider === "gemini" ? "gemini" : "openrouter";
 
   logTrace(`Request received | Provider: ${requestedProvider.toUpperCase()} | hasImage: ${Boolean(imageBase64)} | hasText: ${Boolean(rawText)}`);
 
@@ -1620,25 +1636,40 @@ Rules:
     const client = getGeminiClient(key);
     if (!client) throw new Error("Failed to initialize Google GenAI client.");
 
-    logTrace(`Calling Gemini 3.7 Flash Vision API (key masked: ${key.slice(0, 4)}...${key.slice(-4)})...`);
-    const resp = await executeWithPingRetry("gemini", logTrace, () =>
-      client.models.generateContent({
-        model: "gemini-3.7-flash",
-        contents: [{
-          role: "user",
-          parts: [
-            { inlineData: { mimeType: effectiveMime, data: cleanBase64 } },
-            { text: "Extract the lineup from this AFL magnetic whiteboard photo." },
-          ],
-        }],
-        config: {
-          systemInstruction,
-          temperature: 0.2,
-          responseMimeType: "application/json",
-        },
-      })
-    );
-    return extractJsonPayload(resp.text || "");
+    const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-3.7-flash"];
+    let lastErr: any = null;
+
+    for (const gModel of geminiModels) {
+      try {
+        logTrace(`Calling Google Gemini Vision (${gModel}, key masked: ${key.slice(0, 4)}...${key.slice(-4)})...`);
+        const resp = await executeWithPingRetry("gemini", logTrace, () =>
+          client.models.generateContent({
+            model: gModel,
+            contents: [{
+              role: "user",
+              parts: [
+                { inlineData: { mimeType: effectiveMime, data: cleanBase64 } },
+                { text: "Extract the starting lineup from this AFL magnetic whiteboard photo. Return ONLY valid JSON." },
+              ],
+            }],
+            config: {
+              systemInstruction,
+              temperature: 0.2,
+              responseMimeType: "application/json",
+            },
+          })
+        );
+        return extractJsonPayload(resp.text || "");
+      } catch (err: any) {
+        lastErr = err;
+        const msg = String(err?.message || err || "");
+        logTrace(`Gemini model ${gModel} failed: ${msg.slice(0, 160)}`);
+        if (msg.includes("API key not valid") || msg.includes("API_KEY_INVALID") || msg.includes("INVALID_ARGUMENT") || msg.includes("UNAUTHENTICATED")) {
+          throw err;
+        }
+      }
+    }
+    throw lastErr || new Error("Google Gemini Vision request failed.");
   };
 
   // Function to call Claude Vision
@@ -1673,7 +1704,7 @@ Rules:
 
   // Function to call OpenRouter Vision
   const tryOpenRouter = async (keyOverride?: string, modelOverride?: string) => {
-    const key = (
+    const rawKey = (
       openrouterImageApiKey ||
       keyOverride ||
       process.env.OPENROUTER_IMAGE_API_KEY ||
@@ -1682,21 +1713,46 @@ Rules:
       process.env.OPENROUTER_API_KEY ||
       ""
     ).trim();
-    if (!key || key.startsWith("sk-or-dummy") || key.length < 10) {
+
+    // Smart Auto-Routing: If the user entered a Google Gemini API Key in the OpenRouter Vision field
+    if (rawKey.startsWith("AIza")) {
+      logTrace("Detected Google Gemini API key in OpenRouter key field. Auto-routing to Google Gemini Vision Engine...");
+      return await tryGemini(rawKey);
+    }
+    // Smart Auto-Routing: If the user entered an Anthropic Claude Key in the OpenRouter Vision field
+    if (rawKey.startsWith("sk-ant-")) {
+      logTrace("Detected Anthropic Claude API key in OpenRouter key field. Auto-routing to Claude Vision Engine...");
+      return await tryClaude(rawKey);
+    }
+
+    if (!rawKey || rawKey.startsWith("sk-or-dummy") || rawKey.length < 10) {
       throw new Error("OpenRouter API key is missing or invalid. Please check your key in Admin > Jarvis Settings > API Keys.");
     }
-    const client = getOpenRouterClient(key);
+    const client = getOpenRouterClient(rawKey);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
     const requestedModel = (modelOverride || openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
     const candidateModels = (requestedModel === "openrouter/free" || !requestedModel)
-      ? ["google/gemini-2.5-flash", "google/gemma-3-27b-it:free", "qwen/qwen2.5-vl-72b-instruct:free", "google/gemma-3-12b-it:free", "openrouter/free"]
-      : [requestedModel, "google/gemini-2.5-flash", "google/gemma-3-27b-it:free", "qwen/qwen2.5-vl-72b-instruct:free", "google/gemma-3-12b-it:free", "openrouter/free"];
+      ? [
+          "google/gemini-2.0-flash-exp:free",
+          "meta-llama/llama-3.2-11b-vision-instruct:free",
+          "qwen/qwen-2-vl-7b-instruct:free",
+          "google/gemini-2.5-flash",
+          "openrouter/free"
+        ]
+      : [
+          requestedModel,
+          "google/gemini-2.0-flash-exp:free",
+          "meta-llama/llama-3.2-11b-vision-instruct:free",
+          "qwen/qwen-2-vl-7b-instruct:free",
+          "google/gemini-2.5-flash",
+          "openrouter/free"
+        ];
 
     let lastOpenRouterErr: any = null;
     for (const visionModel of candidateModels) {
       try {
-        logTrace(`Calling OpenRouter Vision API (model: ${visionModel}, key: ${key.slice(0, 4)}...)...`);
+        logTrace(`Calling OpenRouter Vision API (model: ${visionModel}, key: ${rawKey.slice(0, 4)}...)...`);
         const resp = await executeWithPingRetry("openrouter", logTrace, () =>
           client.chat.completions.create({
             model: visionModel,
@@ -1728,17 +1784,51 @@ Rules:
   };
 
   let parsedLineup: any = null;
-  let usedProvider = "openrouter";
+  let usedProvider = requestedProvider;
   let fallbackNote = "";
   const providerErrors: string[] = [];
 
-  // Strictly use OpenRouter Vision Engine for all image lineup extraction as requested
-  try {
-    parsedLineup = await tryOpenRouter();
-  } catch (primaryErr: any) {
-    const errMsg = sanitizeAiErrorMessage(primaryErr, "openrouter");
-    logTrace(`OpenRouter Vision failed: ${errMsg}`);
-    providerErrors.push(`OPENROUTER: ${errMsg}`);
+  // Determine provider execution order based on user request or key presence
+  const providersToAttempt: ("openrouter" | "gemini" | "claude")[] = [];
+  if (requestedProvider === "gemini") {
+    providersToAttempt.push("gemini", "openrouter", "claude");
+  } else if (requestedProvider === "claude") {
+    providersToAttempt.push("claude", "openrouter", "gemini");
+  } else {
+    // Default openrouter first, with automatic smart fallback
+    providersToAttempt.push("openrouter", "gemini", "claude");
+  }
+
+  for (const prov of providersToAttempt) {
+    try {
+      if (prov === "openrouter") {
+        parsedLineup = await tryOpenRouter();
+        usedProvider = "openrouter";
+        break;
+      } else if (prov === "gemini") {
+        const hasGeminiKey = Boolean(geminiApiKey || (apiKeyOverride && apiKeyOverride.startsWith("AIza")) || process.env.GEMINI_API_KEY);
+        if (!hasGeminiKey && prov !== requestedProvider) continue;
+        parsedLineup = await tryGemini();
+        usedProvider = "gemini";
+        if (prov !== requestedProvider) {
+          fallbackNote = "Scanned using Google Gemini Vision Engine (Automatic Fallback)";
+        }
+        break;
+      } else if (prov === "claude") {
+        const hasClaudeKey = Boolean(anthropicApiKey || (apiKeyOverride && apiKeyOverride.startsWith("sk-ant-")) || process.env.ANTHROPIC_API_KEY);
+        if (!hasClaudeKey && prov !== requestedProvider) continue;
+        parsedLineup = await tryClaude();
+        usedProvider = "claude";
+        if (prov !== requestedProvider) {
+          fallbackNote = "Scanned using Anthropic Claude Vision Engine (Automatic Fallback)";
+        }
+        break;
+      }
+    } catch (provErr: any) {
+      const errMsg = sanitizeAiErrorMessage(provErr, prov);
+      logTrace(`${prov.toUpperCase()} Vision attempt failed: ${errMsg}`);
+      providerErrors.push(`${prov.toUpperCase()}: ${errMsg}`);
+    }
   }
 
   // If a valid lineup was extracted

@@ -810,25 +810,38 @@ export default function App() {
   };
 
   // Manual Force Sync function
-  const handleForceSync = async (): Promise<boolean> => {
+  const handleForceSync = async (overrides?: {
+    players?: Player[];
+    lineup?: Record<string, string>;
+    score?: Score;
+    gameInfo?: GameInfo;
+    rotations?: Rotation[];
+    plans?: Plan[];
+    activePlanIds?: string[];
+    history?: GameHistory[];
+    savedLineups?: LineupTemplate[];
+    drills?: Drill[];
+    growthRecords?: SkillAssessment[];
+    trainingState?: TrainingState;
+  }): Promise<boolean> => {
     if (!activeTeamId) return false;
     const currentTeams = Array.isArray(teams) ? teams : [];
     const teamName = currentTeams.find(t => t.id === activeTeamId)?.name || 'New Team';
     const cleanData = JSON.parse(JSON.stringify({
       id: activeTeamId,
       name: teamName,
-      players: Array.isArray(players) ? players : [],
-      lineup,
-      score,
-      gameInfo,
-      rotations,
-      plans,
-      activePlanIds,
-      history,
-      savedLineups,
-      drills: sanitizeDrillList(drills),
-      growthRecords,
-      trainingState,
+      players: overrides?.players !== undefined ? overrides.players : (Array.isArray(players) ? players : []),
+      lineup: overrides?.lineup !== undefined ? overrides.lineup : lineup,
+      score: overrides?.score !== undefined ? overrides.score : score,
+      gameInfo: overrides?.gameInfo !== undefined ? overrides.gameInfo : gameInfo,
+      rotations: overrides?.rotations !== undefined ? overrides.rotations : rotations,
+      plans: overrides?.plans !== undefined ? overrides.plans : plans,
+      activePlanIds: overrides?.activePlanIds !== undefined ? overrides.activePlanIds : activePlanIds,
+      history: overrides?.history !== undefined ? overrides.history : history,
+      savedLineups: overrides?.savedLineups !== undefined ? overrides.savedLineups : savedLineups,
+      drills: sanitizeDrillList(overrides?.drills !== undefined ? overrides.drills : drills),
+      growthRecords: overrides?.growthRecords !== undefined ? overrides.growthRecords : growthRecords,
+      trainingState: overrides?.trainingState !== undefined ? overrides.trainingState : trainingState,
       updatedAt: Date.now()
     }));
 
@@ -859,6 +872,67 @@ export default function App() {
       setCloudConnected(false);
       return true;
     }
+  };
+
+  // Wrapped instant-sync state handlers to ensure clicking any Save action saves live record immediately to Firestore
+  const handleUpdatePlayers = async (nextPlayers: Player[]) => {
+    setPlayers(nextPlayers);
+    await handleForceSync({ players: nextPlayers });
+  };
+
+  const handleUpdateLineup = async (nextLineup: Record<string, string>) => {
+    setLineup(nextLineup);
+    await handleForceSync({ lineup: nextLineup });
+  };
+
+  const handleUpdateScore = async (nextScore: Score) => {
+    setScore(nextScore);
+    await handleForceSync({ score: nextScore });
+  };
+
+  const handleUpdateGameInfo = async (nextGameInfo: GameInfo) => {
+    setGameInfo(nextGameInfo);
+    await handleForceSync({ gameInfo: nextGameInfo });
+  };
+
+  const handleUpdateRotations = async (nextRotations: Rotation[]) => {
+    setRotations(nextRotations);
+    await handleForceSync({ rotations: nextRotations });
+  };
+
+  const handleUpdatePlans = async (nextPlans: Plan[]) => {
+    setPlans(nextPlans);
+    await handleForceSync({ plans: nextPlans });
+  };
+
+  const handleUpdateActivePlanIds = async (nextPlanIds: string[]) => {
+    setActivePlanIds(nextPlanIds);
+    await handleForceSync({ activePlanIds: nextPlanIds });
+  };
+
+  const handleUpdateHistory = async (nextHistory: GameHistory[]) => {
+    setHistory(nextHistory);
+    await handleForceSync({ history: nextHistory });
+  };
+
+  const handleUpdateGrowthRecords = async (nextGrowth: SkillAssessment[]) => {
+    setGrowthRecords(nextGrowth);
+    await handleForceSync({ growthRecords: nextGrowth });
+  };
+
+  const handleUpdateDrills = async (nextDrills: Drill[]) => {
+    setDrills(nextDrills);
+    await handleForceSync({ drills: nextDrills });
+  };
+
+  const handleUpdateTrainingState = async (nextState: TrainingState) => {
+    setTrainingState(nextState);
+    await handleForceSync({ trainingState: nextState });
+  };
+
+  const handleUpdateSavedLineups = async (nextTemplates: LineupTemplate[]) => {
+    setSavedLineups(nextTemplates);
+    await handleForceSync({ savedLineups: nextTemplates });
   };
 
   // Automated Rule: Default Sync on Login
@@ -1405,6 +1479,7 @@ export default function App() {
 
     const unsubscribe = onSnapshot(docRef, (docSnap) => {
       const currentTeams = Array.isArray(teams) ? teams : [];
+      const isInitialLoad = currentTeamSyncedIdRef.current !== activeTeamId;
       const activeTeamObj = currentTeams.find(t => t.id === activeTeamId);
 
       // Attempt to read local cache as fallback for offline or unpopulated documents
@@ -1434,9 +1509,11 @@ export default function App() {
       if (docSnap.exists()) {
         const data = docSnap.data();
         
-        // Mark that we are applying remote updates using ref and state
-        isSyncingFromServerRef.current = true;
-        setIsSyncingFromServer(true);
+        // Mark that we are applying remote updates using ref and state (Only during initial load of this team)
+        if (isInitialLoad) {
+          isSyncingFromServerRef.current = true;
+          setIsSyncingFromServer(true);
+        }
 
         // The Demo Team is a sandbox every Provisional/new user lands on. If
         // its doc hasn't been seeded with the sample squad/games/lineup yet
@@ -1556,10 +1633,15 @@ export default function App() {
         currentTeamSyncedIdRef.current = activeTeamId;
 
         // Reset the server-sync flag after states have processed
-        setTimeout(() => {
+        if (isInitialLoad) {
+          setTimeout(() => {
+            isSyncingFromServerRef.current = false;
+            setIsSyncingFromServer(false);
+          }, 800);
+        } else {
           isSyncingFromServerRef.current = false;
           setIsSyncingFromServer(false);
-        }, 800);
+        }
       } else {
         // Document does not exist in Firestore yet (new team). Check local cache or use defaults!
         setCloudConnected(true);
@@ -1652,10 +1734,15 @@ export default function App() {
 
         currentTeamSyncedIdRef.current = activeTeamId;
 
-        setTimeout(() => {
+        if (isInitialLoad) {
+          setTimeout(() => {
+            isSyncingFromServerRef.current = false;
+            setIsSyncingFromServer(false);
+          }, 800);
+        } else {
           isSyncingFromServerRef.current = false;
           setIsSyncingFromServer(false);
-        }, 800);
+        }
       }
     }, (_error) => {
       setCloudConnected(false);
@@ -1859,20 +1946,35 @@ export default function App() {
       })),
     };
 
-    setHistory((prev) => [archivedGame, ...prev]);
-    logAudit(`Archived game vs ${archivedGame.team} (${score.home.goals}.${score.home.behinds} to ${score.away.goals}.${score.away.behinds})`);
-
-    // Reset current active states
-    setLineup({});
-    setScore({
+    const nextHistory = [archivedGame, ...history];
+    const nextLineup = {};
+    const nextScore = {
       quarter: 1,
       home: { goals: 0, behinds: 0, quarters: [{ g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }] },
       away: { goals: 0, behinds: 0, quarters: [{ g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }] },
-    });
-    setRotations(rotations.map((r) => ({ ...r, applied: false, status: 'scheduled' })));
-    setPlayers(players.map((p) => ({ ...p, active: 0, bench: 0 })));
+    };
+    const nextRotations = rotations.map((r) => ({ ...r, applied: false, status: 'scheduled' as const }));
+    const nextPlayers = players.map((p) => ({ ...p, active: 0, bench: 0 }));
     const activeTeamName = teams.find((t) => t.id === activeTeamId)?.name || 'My Squad';
-    setGameInfo({ team: activeTeamName, round: 'Round 1', date: new Date().toISOString().slice(0, 10), opponent: '' });
+    const nextGameInfo = { team: activeTeamName, round: 'Round 1', date: new Date().toISOString().slice(0, 10), opponent: '' };
+
+    setHistory(nextHistory);
+    setLineup(nextLineup);
+    setScore(nextScore);
+    setRotations(nextRotations);
+    setPlayers(nextPlayers);
+    setGameInfo(nextGameInfo);
+
+    logAudit(`Archived game vs ${archivedGame.team} (${score.home.goals}.${score.home.behinds} to ${score.away.goals}.${score.away.behinds})`);
+
+    handleForceSync({
+      history: nextHistory,
+      lineup: nextLineup,
+      score: nextScore,
+      rotations: nextRotations,
+      players: nextPlayers,
+      gameInfo: nextGameInfo,
+    });
 
     setActiveTab('history');
   };
@@ -1888,8 +1990,10 @@ export default function App() {
       slots: { ...lineup },
     };
 
-    setSavedLineups((prev) => [...prev, newTemplate]);
+    const nextSavedLineups = [...savedLineups, newTemplate];
+    setSavedLineups(nextSavedLineups);
     logAudit(`Saved lineup template: ${newTemplate.name}`);
+    handleForceSync({ savedLineups: nextSavedLineups });
     alert(`Lineup template "${newTemplate.name}" saved!`);
   };
 
@@ -1897,15 +2001,19 @@ export default function App() {
   const handleLoadSavedLineup = (id: string) => {
     const template = savedLineups.find((l) => l.id === id);
     if (!template) return;
-    setLineup({ ...template.slots });
+    const nextLineup = { ...template.slots };
+    setLineup(nextLineup);
     logAudit(`Loaded lineup template: ${template.name}`);
+    handleForceSync({ lineup: nextLineup });
     setShowLoadLineupModal(false);
   };
 
   // Delete saved lineup template
   const handleDeleteLineupTemplate = (id: string) => {
     if (!window.confirm('Delete this template?')) return;
-    setSavedLineups(savedLineups.filter((l) => l.id !== id));
+    const nextSavedLineups = savedLineups.filter((l) => l.id !== id);
+    setSavedLineups(nextSavedLineups);
+    handleForceSync({ savedLineups: nextSavedLineups });
   };
 
   // New Game Trigger
@@ -1926,35 +2034,48 @@ export default function App() {
 
     const activeTeamName = teams.find((t) => t.id === activeTeamId)?.name || 'My Squad';
 
-    setGameInfo({
+    const nextGameInfo = {
       team: activeTeamName,
       opponent: formNewGameOpponent.trim(),
       round: formNewGameRound.trim(),
       date: formNewGameDate,
-    });
+    };
 
     // Reset timers & scores
-    setPlayers(players.map((p) => ({ ...p, active: 0, bench: 0 })));
-    setScore({
+    const nextPlayers = players.map((p) => ({ ...p, active: 0, bench: 0 }));
+    const nextScore = {
       quarter: 1,
       home: { goals: 0, behinds: 0, quarters: [{ g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }] },
       away: { goals: 0, behinds: 0, quarters: [{ g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }, { g: 0, b: 0 }] },
-    });
-    setRotations(rotations.map((r) => ({ ...r, applied: false, status: 'scheduled' })));
+    };
+    const nextRotations = rotations.map((r) => ({ ...r, applied: false, status: 'scheduled' as const }));
 
+    let nextLineup: Record<string, string> = {};
     if (formNewGameLineupId === 'scan') {
       setAutoOpenScanLineup(true);
-      setLineup({});
     } else if (formNewGameLineupId) {
       const template = savedLineups.find((l) => l.id === formNewGameLineupId);
       if (template) {
-        setLineup({ ...template.slots });
+        nextLineup = { ...template.slots };
       }
-    } else {
-      setLineup({});
     }
 
+    setGameInfo(nextGameInfo);
+    setPlayers(nextPlayers);
+    setScore(nextScore);
+    setRotations(nextRotations);
+    setLineup(nextLineup);
+
     logAudit(`Began new match vs ${formNewGameOpponent.trim()}`);
+
+    handleForceSync({
+      gameInfo: nextGameInfo,
+      players: nextPlayers,
+      score: nextScore,
+      rotations: nextRotations,
+      lineup: nextLineup,
+    });
+
     setShowNewGameModal(false);
     setActiveTab('lineup');
   };
@@ -2377,19 +2498,19 @@ export default function App() {
         {activeTab === 'lineup' && (
           <GameDayScreen
             players={players}
-            onUpdatePlayers={setPlayers}
+            onUpdatePlayers={handleUpdatePlayers}
             lineup={lineup}
-            onUpdateLineup={setLineup}
+            onUpdateLineup={handleUpdateLineup}
             apiKeys={apiKeys}
             isDebugEnabled={isDebugEnabled}
             score={score}
-            onUpdateScore={setScore}
+            onUpdateScore={handleUpdateScore}
             gameInfo={gameInfo}
-            onUpdateGameInfo={setGameInfo}
+            onUpdateGameInfo={handleUpdateGameInfo}
             rotations={rotations}
-            onUpdateRotations={setRotations}
+            onUpdateRotations={handleUpdateRotations}
             plans={plans}
-            onUpdatePlans={setPlans}
+            onUpdatePlans={handleUpdatePlans}
             activePlanIds={activePlanIds}
             onTogglePlanRunning={handleTogglePlanRunning}
             onCompleteGame={handleCompleteGame}
@@ -2412,13 +2533,13 @@ export default function App() {
           <RotationsScreen
             players={players}
             rotations={rotations}
-            onUpdateRotations={setRotations}
+            onUpdateRotations={handleUpdateRotations}
             plans={plans}
-            onUpdatePlans={setPlans}
+            onUpdatePlans={handleUpdatePlans}
             activePlanIds={activePlanIds}
             onTogglePlanRunning={handleTogglePlanRunning}
             lineup={lineup}
-            onUpdateLineup={setLineup}
+            onUpdateLineup={handleUpdateLineup}
             onNavigate={handleSelectTab}
             teams={teams}
             activeTeamId={activeTeamId}
@@ -2431,15 +2552,15 @@ export default function App() {
         {activeTab === 'jarvis' && (
           <JarvisScreen
             players={players}
-            onUpdatePlayers={setPlayers}
+            onUpdatePlayers={handleUpdatePlayers}
             lineup={lineup}
-            onUpdateLineup={setLineup}
+            onUpdateLineup={handleUpdateLineup}
             rotations={rotations}
-            onUpdateRotations={setRotations}
+            onUpdateRotations={handleUpdateRotations}
             drills={drills}
             growthRecords={growthRecords}
             trainingState={trainingState}
-            onUpdateTrainingState={setTrainingState}
+            onUpdateTrainingState={handleUpdateTrainingState}
             onNavigateTab={handleSelectTab}
             apiKeys={apiKeys}
           />
@@ -2447,15 +2568,15 @@ export default function App() {
         {activeTab === 'team' && (
           <TeamScreen
             players={players}
-            onUpdatePlayers={setPlayers}
+            onUpdatePlayers={handleUpdatePlayers}
             selectedPlayerId={selectedPlayerId}
             onSelectPlayerId={setSelectedPlayerId}
             lineup={lineup}
-            onUpdateLineup={setLineup}
+            onUpdateLineup={handleUpdateLineup}
             savedLineups={savedLineups}
             history={history}
             growthRecords={growthRecords}
-            onUpdateGrowthRecords={setGrowthRecords}
+            onUpdateGrowthRecords={handleUpdateGrowthRecords}
             teamName={teams.find(t => t.id === activeTeamId)?.name}
             isInactive={teams.find(t => t.id === activeTeamId)?.isInactive}
             onNavigateTab={handleSelectTab}
@@ -2465,7 +2586,7 @@ export default function App() {
           <PlayerGrowthScreen
             players={players}
             growthRecords={growthRecords}
-            onUpdateGrowthRecords={setGrowthRecords}
+            onUpdateGrowthRecords={handleUpdateGrowthRecords}
             selectedPlayerId={selectedPlayerId}
             onSelectPlayerId={setSelectedPlayerId}
           />
@@ -2473,9 +2594,9 @@ export default function App() {
         {activeTab === 'training' && (
           <TrainingScreen
             drills={drills}
-            onUpdateDrills={setDrills}
+            onUpdateDrills={handleUpdateDrills}
             trainingState={trainingState}
-            onUpdateTrainingState={setTrainingState}
+            onUpdateTrainingState={handleUpdateTrainingState}
             onNavigateToJarvis={() => handleSelectTab('jarvis')}
             apiKeys={apiKeys}
           />
@@ -2483,15 +2604,15 @@ export default function App() {
         {activeTab === 'history' && (
           <HistoryScreen
             history={history}
-            onUpdateHistory={setHistory}
+            onUpdateHistory={handleUpdateHistory}
           />
         )}
         {activeTab === 'scoring' && (
           <ScoringScreen
             score={score}
-            onUpdateScore={setScore}
+            onUpdateScore={handleUpdateScore}
             gameInfo={gameInfo}
-            onUpdateGameInfo={setGameInfo}
+            onUpdateGameInfo={handleUpdateGameInfo}
           />
         )}
         {activeTab === 'admin' && (
@@ -2506,7 +2627,7 @@ export default function App() {
             currentUserRole={currentUserRole}
             onNavigateTab={handleSelectTab}
             players={players}
-            onUpdatePlayers={setPlayers}
+            onUpdatePlayers={handleUpdatePlayers}
             savedLineups={savedLineups}
             history={history}
             lineup={lineup}

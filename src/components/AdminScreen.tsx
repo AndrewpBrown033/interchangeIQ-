@@ -3175,6 +3175,14 @@ export default function AdminScreen({
 
                     {apiKeys?.openrouterImageApiKey && (
                       <div className="flex flex-col gap-2">
+                        {(apiKeys.openrouterImageApiKey.startsWith('sk-ant-') || apiKeys.openrouterImageApiKey.startsWith('AIza')) && (
+                          <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Mismatched Key Type Detected!</strong> This key looks like a <strong>{apiKeys.openrouterImageApiKey.startsWith('sk-ant-') ? 'Claude (Anthropic)' : 'Gemini (Google)'}</strong> key, but it is currently saved in the <strong>OpenRouter Dedicated Vision</strong> field. The system will auto-route to {apiKeys.openrouterImageApiKey.startsWith('sk-ant-') ? 'Claude' : 'Google Gemini'}, but we recommend placing it under the dedicated {apiKeys.openrouterImageApiKey.startsWith('sk-ant-') ? 'Claude' : 'Gemini'} tab.
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
                           <span className="font-mono text-xs text-gray-600 truncate">
                             {showSavedOpenrouterImageApiKey ? apiKeys.openrouterImageApiKey : maskKey(apiKeys.openrouterImageApiKey)}

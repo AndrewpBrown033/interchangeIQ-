@@ -134,12 +134,13 @@ export default function LineupPhotoImport({
     setStep('review');
   };
 
-  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse = 'openrouter') => {
+  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse?: string) => {
+    const prov = (providerToUse || selectedProvider || 'openrouter') as AIProvider;
     setError(null);
     setErrorDetails(null);
     setIsAuthError(false);
     setStep('processing');
-    logTrace(`Scanning image with OpenRouter Vision Engine`);
+    logTrace(`Scanning image with ${prov.toUpperCase()} Vision Engine...`);
 
     try {
       const requestStartedAt = Date.now();
@@ -149,8 +150,8 @@ export default function LineupPhotoImport({
         body: JSON.stringify({
           imageBase64: dataUrl,
           mimeType: mimeType || 'image/jpeg',
-          provider: 'openrouter',
-          apiKeyOverride: apiKeys?.openrouterApiKey,
+          provider: prov,
+          apiKeyOverride: prov === 'gemini' ? apiKeys?.geminiApiKey : (prov === 'claude' ? apiKeys?.anthropicApiKey : (apiKeys?.openrouterImageApiKey || apiKeys?.openrouterApiKey)),
           geminiApiKey: apiKeys?.geminiApiKey,
           anthropicApiKey: apiKeys?.anthropicApiKey,
           openrouterApiKey: apiKeys?.openrouterApiKey,
@@ -189,9 +190,9 @@ export default function LineupPhotoImport({
           lowerDetails.includes('unauthenticated') ||
           lowerDetails.includes('api key') ||
           lowerDetails.includes('api_key_invalid') ||
+          lowerDetails.includes('invalid_argument') ||
           lowerDetails.includes('authentication') ||
-          lowerDetails.includes('invalid') ||
-          lowerDetails.includes('invalid_argument');
+          lowerDetails.includes('invalid');
 
         setIsAuthError(authErr);
         setError(errorMsg);
@@ -217,7 +218,7 @@ export default function LineupPhotoImport({
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
       lastImageBase64Ref.current = { dataUrl, mimeType: file.type || 'image/jpeg' };
-      handleScanImage(dataUrl, file.type || 'image/jpeg', 'openrouter');
+      handleScanImage(dataUrl, file.type || 'image/jpeg', selectedProvider);
     };
     reader.onerror = () => {
       logTrace('FileReader error — could not read the selected file.');
@@ -395,60 +396,125 @@ export default function LineupPhotoImport({
                 </button>
               </div>
 
-              {/* AI Provider Badge (for photo scan) */}
+              {/* Vision Engine Selector (for photo scan) */}
               {activeTab === 'photo' && (
-                <div className="p-3 bg-emerald-50/60 border border-emerald-200/80 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-emerald-600" />
-                    <div>
-                      <span className="text-xs font-bold text-emerald-900 block">OpenRouter Vision AI Engine</span>
-                      <span className="text-[10px] text-emerald-700 font-medium font-mono">
-                        Model: {apiKeys?.openrouterImageModel || apiKeys?.openrouterModel || 'google/gemini-2.5-flash'}
-                      </span>
-                    </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Vision Engine</span>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      {selectedProvider === 'openrouter'
+                        ? (apiKeys?.openrouterImageModel || apiKeys?.openrouterModel || 'google/gemini-2.5-flash')
+                        : selectedProvider === 'gemini'
+                        ? 'gemini-2.5-flash'
+                        : 'claude-sonnet-5'}
+                    </span>
                   </div>
-                  <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-lg border border-emerald-200">
-                    Active
-                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedProvider('openrouter'); setError(null); }}
+                      className={`py-1.5 px-2 text-[11px] font-bold rounded-md flex items-center justify-center gap-1 transition cursor-pointer ${
+                        selectedProvider === 'openrouter'
+                          ? 'bg-white text-emerald-800 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 text-emerald-600" />
+                      <span>OpenRouter</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedProvider('gemini'); setError(null); }}
+                      className={`py-1.5 px-2 text-[11px] font-bold rounded-md flex items-center justify-center gap-1 transition cursor-pointer ${
+                        selectedProvider === 'gemini'
+                          ? 'bg-white text-blue-800 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 text-blue-600" />
+                      <span>Gemini</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedProvider('claude'); setError(null); }}
+                      className={`py-1.5 px-2 text-[11px] font-bold rounded-md flex items-center justify-center gap-1 transition cursor-pointer ${
+                        selectedProvider === 'claude'
+                          ? 'bg-white text-amber-800 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 text-amber-600" />
+                      <span>Claude</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
               {/* Error Notice & Recovery Card */}
               {error && (
-                <div className="rounded-xl p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2 animate-fade-in">
+                <div className="rounded-xl p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2.5 animate-fade-in">
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
-                    <div>
+                    <div className="space-y-0.5">
                       <p className="font-bold text-red-800">{error}</p>
-                      {errorDetails && <p className="text-[11px] text-red-600 mt-0.5 leading-relaxed">{errorDetails}</p>}
+                      {errorDetails && <p className="text-[11px] text-red-600 leading-relaxed font-sans">{errorDetails}</p>}
                     </div>
                   </div>
 
                   {/* Smart fallback actions */}
-                  {isAuthError && (
-                    <div className="pt-2 border-t border-red-200 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (lastImageBase64Ref.current) {
-                            handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'openrouter');
-                          }
-                        }}
-                        className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-lg border border-emerald-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                      >
-                        <Sparkles className="w-3 h-3 text-emerald-600" />
-                        <span>Retry Scan with OpenRouter</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setError(null); setErrorDetails(null); setActiveTab('text'); }}
-                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[11px] rounded-lg border border-slate-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                      >
-                        <FileText className="w-3 h-3 text-slate-600" />
-                        <span>Paste Text Instead (No Key Required)</span>
-                      </button>
-                    </div>
-                  )}
+                  <div className="pt-2 border-t border-red-200 flex flex-wrap gap-1.5">
+                    {lastImageBase64Ref.current && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (lastImageBase64Ref.current) {
+                              setSelectedProvider('openrouter');
+                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'openrouter');
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-lg border border-emerald-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                        >
+                          <Sparkles className="w-3 h-3 text-emerald-600" />
+                          <span>Retry (OpenRouter)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (lastImageBase64Ref.current) {
+                              setSelectedProvider('gemini');
+                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'gemini');
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 font-bold text-[11px] rounded-lg border border-blue-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                        >
+                          <Sparkles className="w-3 h-3 text-blue-600" />
+                          <span>Retry (Gemini)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (lastImageBase64Ref.current) {
+                              setSelectedProvider('claude');
+                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'claude');
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-700 font-bold text-[11px] rounded-lg border border-amber-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                        >
+                          <Sparkles className="w-3 h-3 text-amber-600" />
+                          <span>Retry (Claude)</span>
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { setError(null); setErrorDetails(null); setActiveTab('text'); }}
+                      className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[11px] rounded-lg border border-slate-300 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                    >
+                      <FileText className="w-3 h-3 text-slate-600" />
+                      <span>Paste Text Instead (No Key Required)</span>
+                    </button>
+                  </div>
                 </div>
               )}
 
