@@ -67,6 +67,8 @@ export default function TeamEditModal({ isOpen = true, onClose, team, onSave }: 
   const [ageGroup, setAgeGroup] = useState<string>('Under 12');
   const [defaultPlayingTemplateId, setDefaultPlayingTemplateId] = useState<string>('12-a-side');
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
 
   const logoFileRef = useRef<HTMLInputElement>(null);
   const iconFileRef = useRef<HTMLInputElement>(null);
@@ -133,6 +135,8 @@ export default function TeamEditModal({ isOpen = true, onClose, team, onSave }: 
       return;
     }
 
+    setIsSaving(true);
+
     const updatedTeam: TeamProfile = {
       id: team ? team.id : `team_${Date.now()}`,
       name: trimmedName,
@@ -149,7 +153,11 @@ export default function TeamEditModal({ isOpen = true, onClose, team, onSave }: 
     };
 
     onSave(updatedTeam);
-    onClose();
+    setIsSaving(false);
+    setIsSaved(true);
+    setTimeout(() => {
+      onClose();
+    }, 300);
   };
 
   return (
@@ -504,10 +512,17 @@ export default function TeamEditModal({ isOpen = true, onClose, team, onSave }: 
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
+              disabled={isSaving}
+              className={`px-6 py-2.5 font-extrabold text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer ${
+                isSaved
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+              }`}
             >
               <Check className="w-4 h-4" />
-              <span>{team ? 'Save Team Identity' : 'Create Team Squad'}</span>
+              <span>
+                {isSaving ? 'Saving...' : isSaved ? 'Saved! ✓' : team ? 'Save Team Identity' : 'Create Team Squad'}
+              </span>
             </button>
           </div>
         </form>

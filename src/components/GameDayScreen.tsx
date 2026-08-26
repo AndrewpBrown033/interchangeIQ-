@@ -153,6 +153,8 @@ export default function GameDayScreen({
   const [rotationGapMinimized, setRotationGapMinimized] = useState(true);
   const [aiSuggestionsMinimized, setAiSuggestionsMinimized] = useState(true);
   const [isEditingGameDetails, setIsEditingGameDetails] = useState(false);
+  const [isSavingGameDetails, setIsSavingGameDetails] = useState(false);
+  const [isGameDetailsSaved, setIsGameDetailsSaved] = useState(false);
   const [editGameDraft, setEditGameDraft] = useState<GameInfo>({ team: '', opponent: '', round: '', date: '', time: '' });
 
   // 5-Minute Mark AI Rotation Rule Tracking
@@ -1597,14 +1599,25 @@ export default function GameDayScreen({
                         Cancel
                       </button>
                       <button
-                        onClick={() => {
-                          onUpdateGameInfo(editGameDraft);
-                          setIsEditingGameDetails(false);
+                        onClick={async () => {
+                          setIsSavingGameDetails(true);
+                          await onUpdateGameInfo(editGameDraft);
+                          setIsSavingGameDetails(false);
+                          setIsGameDetailsSaved(true);
+                          setTimeout(() => {
+                            setIsEditingGameDetails(false);
+                            setIsGameDetailsSaved(false);
+                          }, 350);
                         }}
-                        className="px-4 py-1.5 bg-[var(--cyan)] hover:brightness-110 text-black font-black rounded-lg text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                        disabled={isSavingGameDetails}
+                        className={`px-4 py-1.5 font-black rounded-lg text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer ${
+                          isGameDetailsSaved
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-[var(--cyan)] hover:brightness-110 text-black'
+                        }`}
                       >
                         <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>Save Details</span>
+                        <span>{isSavingGameDetails ? 'Saving...' : isGameDetailsSaved ? 'Saved! ✓' : 'Save Details'}</span>
                       </button>
                     </div>
                   </div>

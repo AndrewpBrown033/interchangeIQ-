@@ -133,6 +133,8 @@ export default function RotationsScreen({
   const [formP3Id, setFormP3Id] = useState<string>('');
   const [formNote, setFormNote] = useState<string>('');
   const [formError, setFormError] = useState<string>('');
+  const [isSavingRot, setIsSavingRot] = useState<boolean>(false);
+  const [isRotSaved, setIsRotSaved] = useState<boolean>(false);
 
   const currentPlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
 
@@ -458,6 +460,7 @@ export default function RotationsScreen({
         status: 'scheduled',
       }));
 
+      setIsSavingRot(true);
       onUpdateRotations([...updatedRotations, ...additionalRots]);
     } else {
       const newRots: Rotation[] = selectedQuarters.map((q) => ({
@@ -477,10 +480,16 @@ export default function RotationsScreen({
         status: 'scheduled',
       }));
 
+      setIsSavingRot(true);
       onUpdateRotations([...rotations, ...newRots]);
     }
 
-    setShowRotationModal(false);
+    setIsSavingRot(false);
+    setIsRotSaved(true);
+    setTimeout(() => {
+      setShowRotationModal(false);
+      setIsRotSaved(false);
+    }, 350);
   };
 
   const handleDeleteRotation = (rotId: string) => {
@@ -1415,9 +1424,14 @@ export default function RotationsScreen({
               </button>
               <button
                 onClick={handleSaveRotation}
-                className="px-4 py-2 text-xs font-bold bg-[var(--green)] hover:opacity-90 text-white rounded-xl"
+                disabled={isSavingRot}
+                className={`px-4 py-2 text-xs font-bold rounded-xl transition shadow-xs flex items-center gap-1.5 ${
+                  isRotSaved
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-[var(--green)] hover:opacity-90 text-white'
+                }`}
               >
-                Save Rotation
+                {isSavingRot ? 'Saving...' : isRotSaved ? 'Saved! ✓' : editingRotation ? 'Save Rotation' : 'Schedule Rotation'}
               </button>
             </div>
           </div>

@@ -52,6 +52,8 @@ export default function TrainingScreen({
   apiKeys,
 }: TrainingScreenProps) {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
+  const [isSavingDrill, setIsSavingDrill] = useState(false);
+  const [isDrillSaved, setIsDrillSaved] = useState(false);
   const [editingDrill, setEditingDrill] = useState<Drill | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
@@ -662,8 +664,8 @@ export default function TrainingScreen({
       updatedList = [...drills, newDrill];
     }
 
+    setIsSavingDrill(true);
     onUpdateDrills(updatedList);
-    setShowAddEditModal(false);
 
     setFieldView(formFieldView);
     setDrillLengthM(formLengthM);
@@ -675,6 +677,13 @@ export default function TrainingScreen({
       activeId: drillId,
       step: 0,
     });
+
+    setIsSavingDrill(false);
+    setIsDrillSaved(true);
+    setTimeout(() => {
+      setShowAddEditModal(false);
+      setIsDrillSaved(false);
+    }, 350);
   };
 
   const handleDeleteDrill = (drillId: string, e: React.MouseEvent) => {
@@ -2094,9 +2103,16 @@ export default function TrainingScreen({
               </button>
               <button
                 onClick={handleSaveDrill}
-                className="px-4 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-md cursor-pointer"
+                disabled={isSavingDrill}
+                className={`px-4 py-2 text-xs font-black text-white rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5 ${
+                  isDrillSaved
+                    ? 'bg-emerald-700'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
               >
-                {editingDrill ? 'Save Changes' : 'Create Drill'}
+                <span>
+                  {isSavingDrill ? 'Saving...' : isDrillSaved ? 'Saved! ✓' : editingDrill ? 'Save Changes' : 'Create Drill'}
+                </span>
               </button>
             </div>
           </div>

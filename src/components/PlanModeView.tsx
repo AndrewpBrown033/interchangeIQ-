@@ -108,6 +108,8 @@ export default function PlanModeView({
   // prop everything else in the app already uses for local-first sync.
   const [substituteMode, setSubstituteMode] = useState(true);
   const [pendingMoves, setPendingMoves] = useState<Rotation[]>([]);
+  const [isSavingPending, setIsSavingPending] = useState<boolean>(false);
+  const [isPendingSaved, setIsPendingSaved] = useState<boolean>(false);
 
   // Which move (pending or already-saved) is currently selected — drives
   // both the on-field arrow-in-context and the per-move Apply to Game button.
@@ -254,11 +256,17 @@ export default function PlanModeView({
   // the on-field numbered markers.
   const handleSaveChanges = () => {
     if (pendingMoves.length === 0) return;
+    setIsSavingPending(true);
     const existingMaxSeq = plannedMoves.reduce((max, r) => Math.max(max, r.planSeq || 0), 0);
     const toSave = pendingMoves.map((r, i) => ({ ...r, planSeq: existingMaxSeq + i + 1 }));
     onUpdateRotations([...rotations, ...toSave]);
     setPendingMoves([]);
     setSelectedMoveId(toSave[toSave.length - 1]?.id || null);
+    setIsSavingPending(false);
+    setIsPendingSaved(true);
+    setTimeout(() => {
+      setIsPendingSaved(false);
+    }, 1200);
   };
 
   const handleClearQueue = () => {
@@ -525,10 +533,15 @@ export default function PlanModeView({
                 <div className="flex items-center gap-1">
                   <button
                     onClick={handleSaveChanges}
-                    className="px-2 py-1 text-[10px] font-black bg-emerald-600 hover:bg-emerald-500 text-white rounded-md transition cursor-pointer flex items-center gap-1"
+                    disabled={isSavingPending}
+                    className={`px-2.5 py-1 text-[10px] font-black text-white rounded-md transition cursor-pointer flex items-center gap-1 shadow-xs ${
+                      isPendingSaved
+                        ? 'bg-emerald-700'
+                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
                   >
                     <Save className="w-3 h-3" />
-                    Save Changes
+                    <span>{isSavingPending ? 'Saving...' : isPendingSaved ? 'Saved! ✓' : 'Save Changes'}</span>
                   </button>
                   <button
                     onClick={handleDiscardPending}

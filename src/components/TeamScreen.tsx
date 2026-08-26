@@ -103,6 +103,12 @@ export default function TeamScreen({
   const [formAgeGroup, setFormAgeGroup] = useState<'U10' | 'U12' | 'U14' | 'U16' | 'U18' | 'Seniors'>('U16');
   const [formHeightGroupOverride, setFormHeightGroupOverride] = useState<'' | 'Small' | 'Medium' | 'Tall'>('');
   const [showPositionalRubricModal, setShowPositionalRubricModal] = useState(false);
+  const [isSavingPlayer, setIsSavingPlayer] = useState(false);
+  const [isPlayerSaved, setIsPlayerSaved] = useState(false);
+  const [isSavingAttr, setIsSavingAttr] = useState(false);
+  const [isAttrSaved, setIsAttrSaved] = useState(false);
+  const [isSavingCombine, setIsSavingCombine] = useState(false);
+  const [isCombineSaved, setIsCombineSaved] = useState(false);
 
   // Live-computed height classification preview for the form
   const formHeightCmNum = parseFloat(formHeightCm) || 0;
@@ -228,8 +234,14 @@ export default function TeamScreen({
       }
       return p;
     });
+    setIsSavingAttr(true);
     onUpdatePlayers(updated);
-    setShowAdjustAttributesModal(false);
+    setIsSavingAttr(false);
+    setIsAttrSaved(true);
+    setTimeout(() => {
+      setShowAdjustAttributesModal(false);
+      setIsAttrSaved(false);
+    }, 350);
   };
 
   // Handlers for combine test snapshot loading/recording
@@ -303,8 +315,14 @@ export default function TeamScreen({
       developmentGoals: 'AFL Combine physical testing snapshot.',
       coachNotes: 'Snapshot combine metrics recorded. Does not influence static attributes.'
     };
+    setIsSavingCombine(true);
     onUpdateGrowthRecords([newCombine, ...growthRecords]);
-    setShowCombineModal(false);
+    setIsSavingCombine(false);
+    setIsCombineSaved(true);
+    setTimeout(() => {
+      setShowCombineModal(false);
+      setIsCombineSaved(false);
+    }, 350);
   };
 
   const handleExportCSV = () => {
@@ -403,6 +421,7 @@ export default function TeamScreen({
       ageGroup: formAgeGroup,
     };
 
+    setIsSavingPlayer(true);
     if (editingPlayer) {
       onUpdatePlayers(
         players.map((p) => (p.id === editingPlayer.id ? { ...p, ...data } : p))
@@ -438,7 +457,12 @@ export default function TeamScreen({
       onUpdatePlayers([...players, newPlayer]);
     }
 
-    setShowAddEditModal(false);
+    setIsSavingPlayer(false);
+    setIsPlayerSaved(true);
+    setTimeout(() => {
+      setShowAddEditModal(false);
+      setIsPlayerSaved(false);
+    }, 350);
   };
 
   const handleDeletePlayer = (id: string) => {
@@ -2103,9 +2127,14 @@ export default function TeamScreen({
               </button>
               <button
                 onClick={handleSavePlayer}
-                className="px-4 py-2 text-xs font-bold bg-[var(--green)] hover:opacity-90 text-white rounded-xl"
+                disabled={isSavingPlayer}
+                className={`px-4 py-2 text-xs font-bold rounded-xl transition shadow-xs flex items-center gap-1.5 ${
+                  isPlayerSaved
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-[var(--green)] hover:opacity-90 text-white'
+                }`}
               >
-                Save Player
+                {isSavingPlayer ? 'Saving...' : isPlayerSaved ? 'Saved! ✓' : editingPlayer ? 'Save Player' : 'Add Player'}
               </button>
             </div>
           </div>
@@ -2387,9 +2416,14 @@ export default function TeamScreen({
               <button
                 type="button"
                 onClick={handleSaveAdjustAttributes}
-                className="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs transition cursor-pointer"
+                disabled={isSavingAttr}
+                className={`px-5 py-2 text-xs font-black rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 ${
+                  isAttrSaved
+                    ? 'bg-emerald-800 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
               >
-                Save Static Attributes
+                <span>{isSavingAttr ? 'Saving...' : isAttrSaved ? 'Saved! ✓' : 'Save Static Attributes'}</span>
               </button>
             </div>
           </div>
@@ -2493,9 +2527,14 @@ export default function TeamScreen({
               <button
                 type="button"
                 onClick={handleSaveCombineSnapshot}
-                className="px-5 py-2 text-xs font-black bg-amber-500 hover:bg-amber-600 text-white rounded-xl shadow-xs transition cursor-pointer"
+                disabled={isSavingCombine}
+                className={`px-5 py-2 text-xs font-black rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1.5 ${
+                  isCombineSaved
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-amber-500 hover:bg-amber-600 text-white'
+                }`}
               >
-                Save Combine Snapshot
+                <span>{isSavingCombine ? 'Saving...' : isCombineSaved ? 'Saved! ✓' : 'Save Combine Snapshot'}</span>
               </button>
             </div>
           </div>

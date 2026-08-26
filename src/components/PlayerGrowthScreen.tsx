@@ -156,6 +156,8 @@ export default function PlayerGrowthScreen({
   // Notes
   const [formGoals, setFormGoals] = useState('');
   const [formNotes, setFormNotes] = useState('');
+  const [isSavingAssessment, setIsSavingAssessment] = useState(false);
+  const [isAssessmentSaved, setIsAssessmentSaved] = useState(false);
 
   // Task-focused modal entry state ('fitness' | 'kicking' | 'skills' | 'goals' | 'all')
   const [entryTaskMode, setEntryTaskMode] = useState<'fitness' | 'kicking' | 'skills' | 'goals' | 'all'>('fitness');
@@ -513,13 +515,19 @@ export default function PlayerGrowthScreen({
       coachNotes: formNotes.trim(),
     };
 
+    setIsSavingAssessment(true);
     if (editingRecord) {
       onUpdateGrowthRecords(growthRecords.map(r => r.id === editingRecord.id ? assessmentData : r));
     } else {
       onUpdateGrowthRecords([...growthRecords, assessmentData]);
     }
 
-    setShowAddModal(false);
+    setIsSavingAssessment(false);
+    setIsAssessmentSaved(true);
+    setTimeout(() => {
+      setShowAddModal(false);
+      setIsAssessmentSaved(false);
+    }, 350);
   };
 
   const handleDeleteAssessment = (id: string) => {
@@ -2695,9 +2703,16 @@ export default function PlayerGrowthScreen({
               </button>
               <button
                 onClick={handleSaveAssessment}
-                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm cursor-pointer"
+                disabled={isSavingAssessment}
+                className={`px-5 py-2.5 font-bold text-xs rounded-xl shadow-sm cursor-pointer transition flex items-center gap-1.5 ${
+                  isAssessmentSaved
+                    ? 'bg-emerald-800 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
               >
-                Save Assessment
+                <span>
+                  {isSavingAssessment ? 'Saving...' : isAssessmentSaved ? 'Saved! ✓' : editingRecord ? 'Save Assessment' : 'Log Assessment'}
+                </span>
               </button>
             </div>
           </div>

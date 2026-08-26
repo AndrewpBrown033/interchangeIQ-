@@ -101,6 +101,8 @@ export default function ThreeWayRotationModal({
     editingGroupData?.groupId ? false : true
   );
   const [validationError, setValidationError] = React.useState<string>('');
+  const [isSavingPlan, setIsSavingPlan] = React.useState<boolean>(false);
+  const [isPlanSaved, setIsPlanSaved] = React.useState<boolean>(false);
 
   React.useEffect(() => {
     if (editingGroupData) {
@@ -309,6 +311,7 @@ export default function ThreeWayRotationModal({
       inSlot: item.inSlot,
     }));
 
+    setIsSavingPlan(true);
     if (editingGroupData?.groupId) {
       // Remove previous group rotations across plans/same plan and replace with updated set
       const otherRotations = rotations.filter((r) => r.groupId !== editingGroupData.groupId);
@@ -320,7 +323,12 @@ export default function ThreeWayRotationModal({
       onUpdateRotations([...rotations, ...newRotations]);
     }
 
-    onClose();
+    setIsSavingPlan(false);
+    setIsPlanSaved(true);
+    setTimeout(() => {
+      onClose();
+      setIsPlanSaved(false);
+    }, 350);
   };
 
   return (
@@ -793,10 +801,15 @@ export default function ThreeWayRotationModal({
             <button
               type="button"
               onClick={handleGenerate}
-              className="px-5 py-2 text-xs font-black bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl transition shadow-sm flex items-center gap-1.5 cursor-pointer"
+              disabled={isSavingPlan}
+              className={`px-5 py-2 text-xs font-black rounded-xl transition shadow-sm flex items-center gap-1.5 cursor-pointer ${
+                isPlanSaved
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+              }`}
             >
-              <RefreshCw className="w-4 h-4" />
-              <span>Generate 3-Way Plan</span>
+              <RefreshCw className={`w-4 h-4 ${isSavingPlan ? 'animate-spin' : ''}`} />
+              <span>{isSavingPlan ? 'Saving Schedule...' : isPlanSaved ? 'Saved! ✓' : 'Generate 3-Way Plan'}</span>
             </button>
           </div>
         </div>
