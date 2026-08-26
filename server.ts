@@ -1460,6 +1460,7 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
     const msg = String(jsonObj.error.message || "");
     const reason = jsonObj.error.details?.[0]?.reason || jsonObj.error.reason;
     const domain = jsonObj.error.details?.[0]?.domain || "";
+    const service = jsonObj.error.details?.[0]?.metadata?.service || "";
 
     if (
       code === 400 ||
@@ -1469,9 +1470,10 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
       reason === "API_KEY_INVALID" ||
       msg.toLowerCase().includes("api key not valid") ||
       msg.toLowerCase().includes("api_key_invalid") ||
-      domain.includes("generativelanguage.googleapis.com")
+      domain.includes("googleapis") ||
+      service.includes("generativelanguage")
     ) {
-      return `API key for ${domain.includes("googleapis") ? "Google Gemini" : pName} is invalid or unauthenticated. Please verify or update your key in Admin > Jarvis Settings > API Keys, or switch to another provider.`;
+      return `Google Gemini API key is invalid or unauthorized. Please verify or update your key in Admin > AI Settings (or directly in the scanner), or switch to OpenRouter / Claude.`;
     }
     if (code === 429 || status === "RESOURCE_EXHAUSTED" || msg.includes("Quota") || msg.includes("rate limit")) {
       return `${pName} rate limit or quota exceeded (429). Please wait a moment or switch providers.`;
@@ -1492,7 +1494,7 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
     (lower.includes("401") && lower.includes("key"))
   ) {
     const effectiveProvider = lower.includes("generativelanguage") || lower.includes("google") ? "Google Gemini" : pName;
-    return `${effectiveProvider} API key is missing or invalid. Please check or update your key in Admin > Jarvis Settings > API Keys, or switch to another provider.`;
+    return `${effectiveProvider} API key is missing or invalid. Please check or update your key in Admin > AI Settings (or directly in the scanner popup), or switch to another provider.`;
   }
 
   if (

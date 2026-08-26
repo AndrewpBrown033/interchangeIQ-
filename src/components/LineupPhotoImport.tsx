@@ -32,11 +32,50 @@ interface LineupPhotoImportProps {
   onUpdatePlayers: (players: Player[]) => void;
   onUpdateLineup: (lineup: Record<string, string>) => void;
   apiKeys?: ApiKeySettings;
+  onUpdateApiKeys?: (keys: ApiKeySettings) => void;
   isDebugEnabled?: boolean;
   onClose: () => void;
 }
 
 const ON_FIELD_POSITION_CODES = POSITIONS.map(([code]) => code);
+
+function humanizeLineupError(errorMsg: any, detailsMsg: any, provider: AIProvider): { title: string; details: string; isKeyIssue: boolean } {
+  const combined = `${typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg || '')} ${typeof detailsMsg === 'string' ? detailsMsg : JSON.stringify(detailsMsg || '')}`;
+  const lower = combined.toLowerCase();
+
+  if (
+    lower.includes('api key not valid') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('generativelanguage.googleapis.com') ||
+    lower.includes('invalid_argument') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('invalid x-api-key') ||
+    lower.includes('incorrect api key') ||
+    (lower.includes('400') && lower.includes('key')) ||
+    (lower.includes('401') && lower.includes('key'))
+  ) {
+    const pLabel = lower.includes('generativelanguage') || lower.includes('google') || provider === 'gemini' ? 'Google Gemini' : (provider === 'claude' ? 'Anthropic Claude' : 'OpenRouter');
+    return {
+      title: `${pLabel} API Key Invalid or Missing`,
+      details: `Your ${pLabel} API key is missing or was not recognized. You can enter a valid key below, switch vision engines, or paste team sheet text directly with zero keys required.`,
+      isKeyIssue: true,
+    };
+  }
+
+  if (lower.includes('credit') || lower.includes('402') || lower.includes('balance is too low')) {
+    return {
+      title: 'AI Account Credit Balance Required (402)',
+      details: 'Your AI provider balance is empty. You can top up your account, switch to Gemini, or use the free text paste tab.',
+      isKeyIssue: true,
+    };
+  }
+
+  return {
+    title: typeof errorMsg === 'string' && errorMsg.length < 80 ? errorMsg : 'Lineup Scan Error',
+    details: typeof detailsMsg === 'string' && detailsMsg.length > 0 && !detailsMsg.startsWith('{') ? detailsMsg : 'Could not extract player positions from the photo. Please ensure good lighting and clear player tags.',
+    isKeyIssue: false,
+  };
+}
 
 function findMatch(players: Player[], name: string, number: string): Player | null {
   const num = number.trim();
@@ -61,6 +100,7 @@ export default function LineupPhotoImport({
   onUpdatePlayers,
   onUpdateLineup,
   apiKeys,
+  onUpdateApiKeys,
   isDebugEnabled,
   onClose,
 }: LineupPhotoImportProps) {
@@ -69,6 +109,8 @@ export default function LineupPhotoImport({
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [isAuthError, setIsAuthError] = useState(false);
+  const [inlineApiKeyInput, setInlineApiKeyInput] = useState('');
+  const [showKeyInput, setShowKeyInput] = useState(false);
   const [rows, setRows] = useState<MatchRow[]>([]);
   const [debugLogs, setDebugLogs] = useState<string[]>([]);
   const [rawText, setRawText] = useState('');
@@ -134,13 +176,17 @@ export default function LineupPhotoImport({
     setStep('review');
   };
 
-  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse?: string) => {
+  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse?: string, customKey?: string) => {
     const prov = (providerToUse || selectedProvider || 'openrouter') as AIProvider;
     setError(null);
     setErrorDetails(null);
     setIsAuthError(false);
     setStep('processing');
     logTrace(`Scanning image with ${prov.toUpperCase()} Vision Engine...`);
+
+    const effectiveGeminiKey = customKey && prov === 'gemini' ? customKey : apiKeys?.geminiApiKey;
+    const effectiveClaudeKey = customKey && prov === 'claude' ? customKey : apiKeys?.anthropicApiKey;
+    const effectiveOpenRouterKey = customKey && prov === 'openrouter' ? customKey : (apiKeys?.openrouterImageApiKey || apiKeys?.openrouterApiKey);
 
     try {
       const requestStartedAt = Date.now();
@@ -151,11 +197,11 @@ export default function LineupPhotoImport({
           imageBase64: dataUrl,
           mimeType: mimeType || 'image/jpeg',
           provider: prov,
-          apiKeyOverride: prov === 'gemini' ? apiKeys?.geminiApiKey : (prov === 'claude' ? apiKeys?.anthropicApiKey : (apiKeys?.openrouterImageApiKey || apiKeys?.openrouterApiKey)),
-          geminiApiKey: apiKeys?.geminiApiKey,
-          anthropicApiKey: apiKeys?.anthropicApiKey,
-          openrouterApiKey: apiKeys?.openrouterApiKey,
-          openrouterImageApiKey: apiKeys?.openrouterImageApiKey,
+          apiKeyOverride: prov === 'gemini' ? effectiveGeminiKey : (prov === 'claude' ? effectiveClaudeKey : effectiveOpenRouterKey),
+          geminiApiKey: effectiveGeminiKey,
+          anthropicApiKey: effectiveClaudeKey,
+          openrouterApiKey: effectiveOpenRouterKey,
+          openrouterImageApiKey: effectiveOpenRouterKey,
           openrouterModel: apiKeys?.openrouterModel,
           openrouterImageModel: apiKeys?.openrouterImageModel || apiKeys?.openrouterModel,
         }),
@@ -176,27 +222,18 @@ export default function LineupPhotoImport({
       }
 
       if (!res.ok || !data.lineup) {
-        const errorMsg = data.error || 'Lineup scan failed';
-        const detailsMsg = data.details || 'Could not extract the lineup from the photo.';
-        logTrace(`Request failed: ${errorMsg} | ${detailsMsg}`);
+        const rawErrMsg = data.error || 'Lineup scan failed';
+        const rawDetailsMsg = data.details || 'Could not extract the lineup from the photo.';
+        logTrace(`Request failed: ${rawErrMsg} | ${rawDetailsMsg}`);
 
-        const lowerDetails = detailsMsg.toLowerCase();
-        const authErr =
-          res.status === 401 ||
-          res.status === 403 ||
-          res.status === 400 ||
-          lowerDetails.includes('401') ||
-          lowerDetails.includes('400') ||
-          lowerDetails.includes('unauthenticated') ||
-          lowerDetails.includes('api key') ||
-          lowerDetails.includes('api_key_invalid') ||
-          lowerDetails.includes('invalid_argument') ||
-          lowerDetails.includes('authentication') ||
-          lowerDetails.includes('invalid');
+        const humanized = humanizeLineupError(rawErrMsg, rawDetailsMsg, prov);
 
-        setIsAuthError(authErr);
-        setError(errorMsg);
-        setErrorDetails(detailsMsg);
+        setIsAuthError(humanized.isKeyIssue);
+        setError(humanized.title);
+        setErrorDetails(humanized.details);
+        if (humanized.isKeyIssue) {
+          setShowKeyInput(true);
+        }
         setStep('upload');
         return;
       }
@@ -460,6 +497,64 @@ export default function LineupPhotoImport({
                       {errorDetails && <p className="text-[11px] text-red-600 leading-relaxed font-sans">{errorDetails}</p>}
                     </div>
                   </div>
+
+                  {/* Inline API Key Quick Entry & Re-Scan */}
+                  {(showKeyInput || isAuthError) && (
+                    <div className="pt-2 border-t border-red-200/80 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-red-900">
+                          Configure {selectedProvider === 'gemini' ? 'Google Gemini' : selectedProvider === 'claude' ? 'Claude' : 'OpenRouter'} Key:
+                        </span>
+                        {selectedProvider === 'gemini' && (
+                          <a
+                            href="https://aistudio.google.com/app/apikey"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] text-blue-600 hover:underline font-bold"
+                          >
+                            Get Free Google Key →
+                          </a>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="password"
+                          value={inlineApiKeyInput}
+                          onChange={(e) => setInlineApiKeyInput(e.target.value)}
+                          placeholder={selectedProvider === 'gemini' ? 'AIzaSy...' : selectedProvider === 'claude' ? 'sk-ant-...' : 'sk-or-v1-...'}
+                          className="flex-1 px-2.5 py-1.5 bg-white border border-red-300 rounded-lg text-xs font-mono text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={!inlineApiKeyInput.trim()}
+                          onClick={() => {
+                            const trimmed = inlineApiKeyInput.trim();
+                            if (!trimmed) return;
+                            if (onUpdateApiKeys && apiKeys) {
+                              if (selectedProvider === 'gemini') {
+                                onUpdateApiKeys({ ...apiKeys, geminiApiKey: trimmed });
+                              } else if (selectedProvider === 'claude') {
+                                onUpdateApiKeys({ ...apiKeys, anthropicApiKey: trimmed });
+                              } else {
+                                onUpdateApiKeys({ ...apiKeys, openrouterImageApiKey: trimmed, openrouterApiKey: trimmed });
+                              }
+                            }
+                            if (lastImageBase64Ref.current) {
+                              handleScanImage(
+                                lastImageBase64Ref.current.dataUrl,
+                                lastImageBase64Ref.current.mimeType,
+                                selectedProvider,
+                                trimmed
+                              );
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition cursor-pointer shrink-0 shadow-xs"
+                        >
+                          Save & Scan
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Smart fallback actions */}
                   <div className="pt-2 border-t border-red-200 flex flex-wrap gap-1.5">

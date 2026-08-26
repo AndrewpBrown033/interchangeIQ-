@@ -47,6 +47,7 @@ interface GameDayScreenProps {
   lineup: Record<string, string>;
   onUpdateLineup: (lineup: Record<string, string>) => void;
   apiKeys?: ApiKeySettings;
+  onUpdateApiKeys?: (keys: ApiKeySettings) => void;
   isDebugEnabled?: boolean;
   score: Score;
   onUpdateScore: (score: Score) => void;
@@ -96,6 +97,7 @@ export default function GameDayScreen({
   lineup,
   onUpdateLineup,
   apiKeys,
+  onUpdateApiKeys,
   isDebugEnabled,
   score,
   onUpdateScore,
@@ -3045,6 +3047,7 @@ export default function GameDayScreen({
           onUpdatePlayers={onUpdatePlayers}
           onUpdateLineup={onUpdateLineup}
           apiKeys={apiKeys}
+          onUpdateApiKeys={onUpdateApiKeys}
           isDebugEnabled={isDebugEnabled}
           onClose={() => setShowScanLineup(false)}
         />

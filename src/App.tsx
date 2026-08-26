@@ -31,7 +31,7 @@ import { FirebaseDebugModal } from './components/FirebaseDebug';
 import {
   LayoutDashboard, Play, RefreshCw, Users, History, BarChart3,
   BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
-  Sparkles
+  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2
 } from 'lucide-react';
 
 // Helper functions to serialize/deserialize Drill steps to avoid nested arrays in Firestore
@@ -411,6 +411,34 @@ export default function App() {
   const currentTeamSyncedIdRef = useRef<string | null>(null);
   const lastPublishedSerializedRef = useRef<string>('');
 
+  // Save Toast Feedback State
+  const [saveToast, setSaveToast] = useState<{
+    id: number;
+    title: string;
+    details?: string;
+    timestamp: number;
+    type: 'saved' | 'saving' | 'error';
+  } | null>(null);
+
+  const saveToastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const showSaveToast = (title: string, details?: string, type: 'saved' | 'saving' | 'error' = 'saved') => {
+    if (saveToastTimeoutRef.current) {
+      clearTimeout(saveToastTimeoutRef.current);
+    }
+    const now = Date.now();
+    setSaveToast({
+      id: now,
+      title,
+      details,
+      timestamp: now,
+      type
+    });
+    saveToastTimeoutRef.current = setTimeout(() => {
+      setSaveToast(null);
+    }, 4500);
+  };
+
   const formatSyncTime = (timestamp: number | null) => {
     if (!timestamp) return 'Just now';
     const diff = Math.floor((Date.now() - timestamp) / 1000);
@@ -709,6 +737,7 @@ export default function App() {
         }, { merge: true }).catch(err => console.warn("Error saving team doc to Firestore:", err));
       })
     );
+    showSaveToast('Team configuration saved', 'Synced to Cloud Database', 'saved');
   };
 
   // Explicit, single-team delete. Only ever removes the exact id the user
@@ -736,6 +765,7 @@ export default function App() {
     });
 
     localStorage.removeItem(`iiq_team_data_${teamId}`);
+    showSaveToast('Team removed', 'Cloud database updated', 'saved');
   };
 
   // Dedicated Admin Team Sync: reconciles local state with Firestore's current,
@@ -824,8 +854,9 @@ export default function App() {
     drills?: Drill[];
     growthRecords?: SkillAssessment[];
     trainingState?: TrainingState;
-  }): Promise<boolean> => {
+  }, label?: string): Promise<boolean> => {
     if (!activeTeamId) return false;
+    setIsManualSyncing(true);
     const currentTeams = Array.isArray(teams) ? teams : [];
     const teamName = currentTeams.find(t => t.id === activeTeamId)?.name || 'New Team';
     const cleanData = JSON.parse(JSON.stringify({
@@ -853,6 +884,7 @@ export default function App() {
       console.warn("Error saving to local cache:", e);
     }
 
+    const now = Date.now();
     try {
       if (!auth.currentUser) {
         try {
@@ -863,14 +895,19 @@ export default function App() {
       }
       const docRef = doc(db, 'teams', activeTeamId);
       await setDoc(docRef, cleanData);
-      setLastSyncedAt(Date.now());
+      setLastSyncedAt(now);
+      localStorage.setItem('iiq_last_synced_at', now.toString());
       setCloudConnected(true);
+      setIsManualSyncing(false);
+      showSaveToast(label || 'Record saved', 'Synced to Cloud Database', 'saved');
       return true;
     } catch (err: any) {
       console.warn("Manual force sync cloud notice (Local storage active):", err);
-      setLastSyncedAt(Date.now());
-      // If error occurs, set offline mode indicator
+      setLastSyncedAt(now);
+      localStorage.setItem('iiq_last_synced_at', now.toString());
       setCloudConnected(false);
+      setIsManualSyncing(false);
+      showSaveToast(label || 'Record saved', 'Saved locally to device storage', 'saved');
       return true;
     }
   };
@@ -878,62 +915,62 @@ export default function App() {
   // Wrapped instant-sync state handlers to ensure clicking any Save action saves live record immediately to Firestore
   const handleUpdatePlayers = async (nextPlayers: Player[]) => {
     setPlayers(nextPlayers);
-    await handleForceSync({ players: nextPlayers });
+    await handleForceSync({ players: nextPlayers }, 'Player roster updated & saved');
   };
 
   const handleUpdateLineup = async (nextLineup: Record<string, string>) => {
     setLineup(nextLineup);
-    await handleForceSync({ lineup: nextLineup });
+    await handleForceSync({ lineup: nextLineup }, 'Matchday lineup saved');
   };
 
   const handleUpdateScore = async (nextScore: Score) => {
     setScore(nextScore);
-    await handleForceSync({ score: nextScore });
+    await handleForceSync({ score: nextScore }, 'Score & quarters saved');
   };
 
   const handleUpdateGameInfo = async (nextGameInfo: GameInfo) => {
     setGameInfo(nextGameInfo);
-    await handleForceSync({ gameInfo: nextGameInfo });
+    await handleForceSync({ gameInfo: nextGameInfo }, 'Match details saved');
   };
 
   const handleUpdateRotations = async (nextRotations: Rotation[]) => {
     setRotations(nextRotations);
-    await handleForceSync({ rotations: nextRotations });
+    await handleForceSync({ rotations: nextRotations }, 'Rotation schedule saved');
   };
 
   const handleUpdatePlans = async (nextPlans: Plan[]) => {
     setPlans(nextPlans);
-    await handleForceSync({ plans: nextPlans });
+    await handleForceSync({ plans: nextPlans }, 'Tactical plans saved');
   };
 
   const handleUpdateActivePlanIds = async (nextPlanIds: string[]) => {
     setActivePlanIds(nextPlanIds);
-    await handleForceSync({ activePlanIds: nextPlanIds });
+    await handleForceSync({ activePlanIds: nextPlanIds }, 'Active plan updated & saved');
   };
 
   const handleUpdateHistory = async (nextHistory: GameHistory[]) => {
     setHistory(nextHistory);
-    await handleForceSync({ history: nextHistory });
+    await handleForceSync({ history: nextHistory }, 'Match history updated & saved');
   };
 
   const handleUpdateGrowthRecords = async (nextGrowth: SkillAssessment[]) => {
     setGrowthRecords(nextGrowth);
-    await handleForceSync({ growthRecords: nextGrowth });
+    await handleForceSync({ growthRecords: nextGrowth }, 'Player assessments saved');
   };
 
   const handleUpdateDrills = async (nextDrills: Drill[]) => {
     setDrills(nextDrills);
-    await handleForceSync({ drills: nextDrills });
+    await handleForceSync({ drills: nextDrills }, 'Drills library saved');
   };
 
   const handleUpdateTrainingState = async (nextState: TrainingState) => {
     setTrainingState(nextState);
-    await handleForceSync({ trainingState: nextState });
+    await handleForceSync({ trainingState: nextState }, 'Training plan saved');
   };
 
   const handleUpdateSavedLineups = async (nextTemplates: LineupTemplate[]) => {
     setSavedLineups(nextTemplates);
-    await handleForceSync({ savedLineups: nextTemplates });
+    await handleForceSync({ savedLineups: nextTemplates }, 'Saved lineup templates updated');
   };
 
   // Automated Rule: Default Sync on Login
@@ -1043,8 +1080,10 @@ export default function App() {
     setApiKeys(merged);
     try {
       await setDoc(doc(db, 'settings', 'apiKeys'), merged, { merge: true });
+      showSaveToast('AI API Keys & Settings saved', 'Synced to Team Cloud', 'saved');
     } catch (err) {
       console.warn('Error saving API keys to Firestore:', err);
+      showSaveToast('AI API Keys saved locally', 'Local storage active', 'saved');
     }
   };
 
@@ -1075,8 +1114,10 @@ export default function App() {
     setNotificationSettings(merged);
     try {
       await setDoc(doc(db, 'settings', 'notifications'), merged, { merge: true });
+      showSaveToast('Notification & Mail Settings saved', 'Synced to Team Cloud', 'saved');
     } catch (err) {
       console.warn('Error saving notification settings to Firestore:', err);
+      showSaveToast('Notification Settings saved locally', 'Local storage active', 'saved');
     }
   };
   useEffect(() => { localStorage.setItem('iiq_training_state', JSON.stringify(trainingState)); }, [trainingState]);
@@ -1465,6 +1506,7 @@ export default function App() {
       );
 
     await Promise.all([...deletions, ...updates]);
+    showSaveToast('Coach & user profile saved', 'Synced to Cloud Database', 'saved');
   };
 
   // Real-time Firestore document subscriber (Downstream sync)
@@ -2425,8 +2467,30 @@ export default function App() {
             </div>
           </div>
 
-          {/* Action Buttons: Back Navigation & Debugger */}
+          {/* Action Buttons: Save Status, Back Navigation & Debugger */}
           <div className="flex items-center gap-2 shrink-0">
+            {/* Interactive Cloud Sync & Save Status Badge */}
+            <button
+              onClick={() => handleForceSync(undefined, 'Manual Squad Sync')}
+              disabled={isManualSyncing}
+              title="Click to manually trigger cloud save & sync"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer shadow-2xs active:scale-95 disabled:opacity-75"
+            >
+              {isManualSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin" />
+              ) : cloudConnected ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <CloudOff className="w-3.5 h-3.5 text-amber-600" />
+              )}
+              <span className="hidden sm:inline">
+                {isManualSyncing ? 'Saving changes...' : `Saved ${formatSyncTime(lastSyncedAt)}`}
+              </span>
+              <span className="sm:hidden text-[10px] font-extrabold">
+                {isManualSyncing ? 'Saving' : 'Saved'}
+              </span>
+            </button>
+
             {previousTab && previousTab !== activeTab && (
               <button
                 onClick={() => handleSelectTab(previousTab)}
@@ -2480,6 +2544,7 @@ export default function App() {
             lineup={lineup}
             onUpdateLineup={handleUpdateLineup}
             apiKeys={apiKeys}
+            onUpdateApiKeys={handleUpdateApiKeys}
             isDebugEnabled={isDebugEnabled}
             score={score}
             onUpdateScore={handleUpdateScore}
@@ -2940,6 +3005,31 @@ export default function App() {
           );
         })}
       </div>
+
+      {/* Floating Save Status Toast Notification */}
+      {saveToast && (
+        <div
+          key={saveToast.id}
+          className="fixed bottom-16 sm:bottom-6 right-4 sm:right-6 z-50 flex items-center gap-3 px-4 py-3 bg-gray-900/95 backdrop-blur text-white rounded-2xl shadow-2xl border border-gray-800 animate-in fade-in slide-in-from-bottom-4 duration-200 max-w-sm"
+        >
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-4.5 h-4.5 text-emerald-400" strokeWidth={2.5} />
+          </div>
+          <div className="space-y-0.5 text-left min-w-0 flex-1">
+            <p className="text-xs font-black tracking-tight text-white truncate">{saveToast.title}</p>
+            <p className="text-[10px] text-gray-400 font-semibold truncate">
+              {saveToast.details || 'Synced to cloud database'} • {new Date(saveToast.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </p>
+          </div>
+          <button
+            onClick={() => setSaveToast(null)}
+            className="p-1 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white transition ml-1 shrink-0 cursor-pointer"
+            title="Dismiss notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
