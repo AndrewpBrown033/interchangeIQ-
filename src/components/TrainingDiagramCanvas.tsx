@@ -13,6 +13,7 @@ interface TrainingDiagramCanvasProps {
   showDimensionLines: boolean;
   scalePlayers?: boolean;
   onUpdateDiagram?: (newSpec: DiagramSpec) => void;
+  onRemoveElement?: (type: 'player' | 'cone' | 'arrow', identifier: string | number) => void;
 }
 
 export default function TrainingDiagramCanvas({
@@ -27,6 +28,7 @@ export default function TrainingDiagramCanvas({
   showDimensionLines,
   scalePlayers = true,
   onUpdateDiagram,
+  onRemoveElement,
 }: TrainingDiagramCanvasProps) {
   const speed = animSpeed || 1;
   const baseDuration =
@@ -469,7 +471,9 @@ export default function TrainingDiagramCanvas({
         onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'player', p.label) : undefined}
         onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
         onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
+        onDoubleClick={onRemoveElement ? (e) => { e.stopPropagation(); onRemoveElement('player', p.label); } : undefined}
       >
+        {onRemoveElement && <title>{`Player ${p.label} (Double-click to remove)`}</title>}
         {/* Player shadow aura */}
         <ellipse cx={px} cy={py + 12} rx="14" ry="6" fill="rgba(0,0,0,0.3)" />
 
@@ -779,7 +783,10 @@ export default function TrainingDiagramCanvas({
             onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'cone', i) : undefined}
             onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
             onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
-          />
+            onDoubleClick={onRemoveElement ? (e) => { e.stopPropagation(); onRemoveElement('cone', i); } : undefined}
+          >
+            {onRemoveElement && <title>{`Cone ${i + 1} (Double-click to remove)`}</title>}
+          </path>
         );
       })}
 

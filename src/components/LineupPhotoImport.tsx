@@ -1,7 +1,7 @@
-import React, { useState, useRef } from 'react';
-import { Player, ApiKeySettings } from '../types';
+import React, { useState, useRef, useEffect } from 'react';
+import { Player, ApiKeySettings, AIProvider } from '../types';
 import { POSITIONS } from '../constants';
-import { Camera, X, CheckCircle2, AlertTriangle, Loader2, UserPlus, ImagePlus } from 'lucide-react';
+import { Camera, X, CheckCircle2, AlertTriangle, Loader2, UserPlus, ImagePlus, FileText, Sparkles, Key, RefreshCw, ChevronRight, Wand2, ShieldAlert } from 'lucide-react';
 
 interface DetectedEntry {
   name: string;
@@ -48,128 +48,223 @@ function findMatch(players: Player[], name: string, number: string): Player | nu
   if (!n) return null;
   const byNick = players.find((p) => p.nick.trim().toLowerCase() === n);
   if (byNick) return byNick;
+  const byFullName = players.find((p) => p.name.trim().toLowerCase() === n);
+  if (byFullName) return byFullName;
   const byFirstName = players.find((p) => p.name.trim().toLowerCase().split(/\s+/)[0] === n);
   if (byFirstName) return byFirstName;
-  const byContains = players.find((p) => p.name.trim().toLowerCase().includes(n));
+  const byContains = players.find((p) => p.name.trim().toLowerCase().includes(n) || n.includes(p.name.trim().toLowerCase()));
   return byContains || null;
 }
 
-export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLineup, apiKeys, isDebugEnabled, onClose }: LineupPhotoImportProps) {
+export default function LineupPhotoImport({
+  players,
+  onUpdatePlayers,
+  onUpdateLineup,
+  apiKeys,
+  isDebugEnabled,
+  onClose,
+}: LineupPhotoImportProps) {
+  const [activeTab, setActiveTab] = useState<'photo' | 'text'>('photo');
   const [step, setStep] = useState<'upload' | 'processing' | 'review'>('upload');
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [isAuthError, setIsAuthError] = useState(false);
   const [rows, setRows] = useState<MatchRow[]>([]);
   const [debugLogs, setDebugLogs] = useState<string[]>([]);
+  const [rawText, setRawText] = useState('');
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>(() => {
+    if (apiKeys?.geminiEnabled !== false && apiKeys?.geminiApiKey) return 'gemini';
+    if (apiKeys?.claudeEnabled !== false && apiKeys?.anthropicApiKey) return 'claude';
+    if (apiKeys?.openrouterEnabled !== false && apiKeys?.openrouterApiKey) return 'openrouter';
+    return 'gemini';
+  });
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lastImageBase64Ref = useRef<{ dataUrl: string; mimeType: string } | null>(null);
 
   const logTrace = (msg: string) => {
     const ts = new Date().toISOString().slice(11, 23);
     setDebugLogs((prev) => [...prev, `[${ts}] [CLIENT] ${msg}`]);
   };
 
-  const handleFileSelected = async (file: File) => {
+  const processLineupResponse = (data: any) => {
+    const result: LineupImportResult = data.lineup || { onField: [], interchange: [], unplaced: [] };
+    const onFieldList = Array.isArray(result.onField) ? result.onField : [];
+    const interchangeList = Array.isArray(result.interchange) ? result.interchange : [];
+    const unplacedList = Array.isArray(result.unplaced) ? result.unplaced : [];
+
+    logTrace(`Parsed result: ${onFieldList.length} on-field, ${interchangeList.length} interchange, ${unplacedList.length} unplaced.`);
+    const newRows: MatchRow[] = [];
+
+    onFieldList.forEach((entry, i) => {
+      const match = findMatch(players, entry.name, entry.number);
+      logTrace(`Match "${entry.name}" #${entry.number} (${entry.position}) -> ${match ? `${match.name} (roster id ${match.id})` : 'NO MATCH'}`);
+      newRows.push({
+        key: `onfield-${i}`,
+        section: 'onField',
+        position: entry.position,
+        detectedName: entry.name,
+        detectedNumber: entry.number,
+        matchedPlayerId: match?.id || null,
+      });
+    });
+
+    interchangeList.forEach((entry, i) => {
+      const match = findMatch(players, entry.name, entry.number);
+      logTrace(`Match "${entry.name}" #${entry.number} (interchange) -> ${match ? `${match.name} (roster id ${match.id})` : 'NO MATCH'}`);
+      newRows.push({
+        key: `interchange-${i}`,
+        section: 'interchange',
+        position: '',
+        detectedName: entry.name,
+        detectedNumber: entry.number,
+        matchedPlayerId: match?.id || null,
+      });
+    });
+
+    unplacedList.forEach((entry, i) => {
+      const match = findMatch(players, entry.name, entry.number);
+      logTrace(`Match "${entry.name}" #${entry.number} (unplaced) -> ${match ? `${match.name} (roster id ${match.id})` : 'NO MATCH'}`);
+      newRows.push({
+        key: `unplaced-${i}`,
+        section: 'unplaced',
+        position: '',
+        detectedName: entry.name,
+        detectedNumber: entry.number,
+        matchedPlayerId: match?.id || null,
+      });
+    });
+
+    setRows(newRows);
+    setStep('review');
+  };
+
+  const handleScanImage = async (dataUrl: string, mimeType: string, providerToUse = selectedProvider) => {
     setError(null);
-    setDebugLogs([]);
+    setErrorDetails(null);
+    setIsAuthError(false);
     setStep('processing');
+    logTrace(`Scanning image with provider: ${providerToUse.toUpperCase()}`);
+
+    try {
+      const requestStartedAt = Date.now();
+      const res = await fetch('/api/import-lineup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: dataUrl,
+          mimeType: mimeType || 'image/jpeg',
+          provider: providerToUse,
+          apiKeyOverride:
+            providerToUse === 'gemini'
+              ? apiKeys?.geminiApiKey
+              : providerToUse === 'claude'
+              ? apiKeys?.anthropicApiKey
+              : apiKeys?.openrouterApiKey,
+          geminiApiKey: apiKeys?.geminiApiKey,
+          anthropicApiKey: apiKeys?.anthropicApiKey,
+          openrouterApiKey: apiKeys?.openrouterApiKey,
+          openrouterModel: apiKeys?.openrouterModel,
+        }),
+      });
+
+      logTrace(`Response received in ${Date.now() - requestStartedAt}ms | HTTP status: ${res.status} ${res.statusText}`);
+
+      const rawTextResponse = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawTextResponse);
+      } catch (parseErr) {
+        logTrace(`ERROR: response body is not valid JSON. First 300 chars: ${rawTextResponse.slice(0, 300)}`);
+      }
+
+      if (Array.isArray(data.debugLogs)) {
+        setDebugLogs((prev) => [...prev, ...data.debugLogs.map((l: string) => `[SERVER] ${l}`)]);
+      }
+
+      if (!res.ok || !data.lineup) {
+        const errorMsg = data.error || 'Lineup scan failed';
+        const detailsMsg = data.details || 'Could not extract the lineup from the photo.';
+        logTrace(`Request failed: ${errorMsg} | ${detailsMsg}`);
+
+        const authErr =
+          res.status === 401 ||
+          res.status === 403 ||
+          detailsMsg.includes('401') ||
+          detailsMsg.includes('UNAUTHENTICATED') ||
+          detailsMsg.includes('Authentication') ||
+          detailsMsg.includes('API key is missing');
+
+        setIsAuthError(authErr);
+        setError(errorMsg);
+        setErrorDetails(detailsMsg);
+        setStep('upload');
+        return;
+      }
+
+      processLineupResponse(data);
+    } catch (err: any) {
+      logTrace(`FATAL CLIENT ERROR: ${err.message || String(err)}`);
+      setError('Connection error');
+      setErrorDetails(err.message || 'Something went wrong connecting to the server.');
+      setStep('upload');
+    }
+  };
+
+  const handleFileSelected = (file: File) => {
+    setDebugLogs([]);
     logTrace(`File selected: "${file.name}" | ${file.type || 'unknown type'} | ${(file.size / 1024).toFixed(1)} KB`);
 
     const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const dataUrl = String(reader.result || '');
-        logTrace(`Image read into memory as base64 (${dataUrl.length} chars total).`);
-        logTrace(`Sending to /api/import-lineup | provider: gemini | using ${apiKeys?.geminiApiKey ? 'admin-configured key override' : 'server GEMINI_API_KEY env var'}.`);
-
-        const requestStartedAt = Date.now();
-        const res = await fetch('/api/import-lineup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: dataUrl,
-            mimeType: file.type || 'image/jpeg',
-            provider: 'gemini',
-            apiKeyOverride: apiKeys?.geminiApiKey,
-          }),
-        });
-        logTrace(`Response received in ${Date.now() - requestStartedAt}ms | HTTP status: ${res.status} ${res.statusText}`);
-
-        const rawText = await res.text();
-        let data: any = {};
-        try {
-          data = JSON.parse(rawText);
-        } catch (parseErr) {
-          logTrace(`ERROR: response body is not valid JSON — this usually means the request never reached the API (e.g. a stale deploy, or /api/* routing isn't set up). First 300 chars of raw response: ${rawText.slice(0, 300)}`);
-        }
-
-        if (Array.isArray(data.debugLogs)) {
-          setDebugLogs((prev) => [...prev, ...data.debugLogs.map((l: string) => `[SERVER] ${l}`)]);
-        }
-
-        if (!res.ok || !data.lineup) {
-          logTrace(`Request did not return a usable lineup. error="${data.error || '(none)'}" details="${data.details || '(none)'}"`);
-          setError(data.error ? `${data.error}${data.details ? ` — ${data.details}` : ''}` : 'Could not read the team sheet from that photo.');
-          setStep('upload');
-          return;
-        }
-
-        const result: LineupImportResult = data.lineup || { onField: [], interchange: [], unplaced: [] };
-        const onFieldList = Array.isArray(result.onField) ? result.onField : [];
-        const interchangeList = Array.isArray(result.interchange) ? result.interchange : [];
-        const unplacedList = Array.isArray(result.unplaced) ? result.unplaced : [];
-
-        logTrace(`Parsed result: ${onFieldList.length} on-field, ${interchangeList.length} interchange, ${unplacedList.length} unplaced.`);
-        const newRows: MatchRow[] = [];
-
-        onFieldList.forEach((entry, i) => {
-          const match = findMatch(players, entry.name, entry.number);
-          logTrace(`Match "${entry.name}" #${entry.number} (${entry.position}) -> ${match ? `${match.name} (roster id ${match.id})` : 'NO MATCH'}`);
-          newRows.push({
-            key: `onfield-${i}`,
-            section: 'onField',
-            position: entry.position,
-            detectedName: entry.name,
-            detectedNumber: entry.number,
-            matchedPlayerId: match?.id || null,
-          });
-        });
-        interchangeList.forEach((entry, i) => {
-          const match = findMatch(players, entry.name, entry.number);
-          logTrace(`Match "${entry.name}" #${entry.number} (interchange) -> ${match ? `${match.name} (roster id ${match.id})` : 'NO MATCH'}`);
-          newRows.push({
-            key: `interchange-${i}`,
-            section: 'interchange',
-            position: '',
-            detectedName: entry.name,
-            detectedNumber: entry.number,
-            matchedPlayerId: match?.id || null,
-          });
-        });
-        unplacedList.forEach((entry, i) => {
-          const match = findMatch(players, entry.name, entry.number);
-          logTrace(`Match "${entry.name}" #${entry.number} (unplaced) -> ${match ? `${match.name} (roster id ${match.id})` : 'NO MATCH'}`);
-          newRows.push({
-            key: `unplaced-${i}`,
-            section: 'unplaced',
-            position: '',
-            detectedName: entry.name,
-            detectedNumber: entry.number,
-            matchedPlayerId: match?.id || null,
-          });
-        });
-
-        setRows(newRows);
-        setStep('review');
-      } catch (err: any) {
-        logTrace(`FATAL CLIENT ERROR: ${err.message || String(err)}`);
-        setError(err.message || 'Something went wrong reading that photo.');
-        setStep('upload');
-      }
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      lastImageBase64Ref.current = { dataUrl, mimeType: file.type || 'image/jpeg' };
+      handleScanImage(dataUrl, file.type || 'image/jpeg', selectedProvider);
     };
     reader.onerror = () => {
       logTrace('FileReader error — could not read the selected file.');
-      setError('Could not read that image file.');
+      setError('File error');
+      setErrorDetails('Could not read the selected image file from your device.');
       setStep('upload');
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleTextImport = async () => {
+    if (!rawText.trim()) return;
+    setError(null);
+    setErrorDetails(null);
+    setIsAuthError(false);
+    setStep('processing');
+    logTrace(`Parsing raw text (${rawText.length} chars)...`);
+
+    try {
+      const res = await fetch('/api/import-lineup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawText: rawText.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      if (Array.isArray(data.debugLogs)) {
+        setDebugLogs((prev) => [...prev, ...data.debugLogs.map((l: string) => `[SERVER] ${l}`)]);
+      }
+
+      if (!res.ok || !data.lineup) {
+        setError(data.error || 'Text parse error');
+        setErrorDetails(data.details || 'Could not parse the team sheet text.');
+        setStep('upload');
+        return;
+      }
+
+      processLineupResponse(data);
+    } catch (err: any) {
+      setError('Text parse failed');
+      setErrorDetails(err.message || 'Could not parse text.');
+      setStep('upload');
+    }
   };
 
   const handleAddAsNewPlayer = (rowKey: string) => {
@@ -177,18 +272,49 @@ export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLi
     if (!row) return;
     const newPlayer: Player = {
       id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      name: row.detectedName,
-      nick: row.detectedName,
+      name: row.detectedName || `Player #${row.detectedNumber}`,
+      nick: row.detectedName || `Player #${row.detectedNumber}`,
       number: row.detectedNumber,
       positions: row.position ? [row.position] : [],
       primaryZone: row.position || '',
       status: 'available',
       active: 0,
       bench: 0,
-      note: 'Added from team-sheet photo scan',
+      note: 'Added from team-sheet import',
     };
     onUpdatePlayers([...players, newPlayer]);
     setRows((prev) => prev.map((r) => (r.key === rowKey ? { ...r, matchedPlayerId: newPlayer.id } : r)));
+  };
+
+  const handleAddAllUnmatched = () => {
+    const unmatched = rows.filter((r) => !r.matchedPlayerId && (r.detectedName || r.detectedNumber));
+    if (unmatched.length === 0) return;
+
+    const newPlayers: Player[] = [];
+    const updatedRows = [...rows];
+
+    unmatched.forEach((row) => {
+      const newPlayer: Player = {
+        id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}-${Math.random().toString(36).substring(2, 5)}`,
+        name: row.detectedName || `Player #${row.detectedNumber}`,
+        nick: row.detectedName || `Player #${row.detectedNumber}`,
+        number: row.detectedNumber,
+        positions: row.position ? [row.position] : [],
+        primaryZone: row.position || '',
+        status: 'available',
+        active: 0,
+        bench: 0,
+        note: 'Added from team-sheet import',
+      };
+      newPlayers.push(newPlayer);
+      const idx = updatedRows.findIndex((r) => r.key === row.key);
+      if (idx !== -1) {
+        updatedRows[idx] = { ...updatedRows[idx], matchedPlayerId: newPlayer.id };
+      }
+    });
+
+    onUpdatePlayers([...players, ...newPlayers]);
+    setRows(updatedRows);
   };
 
   const handleChangeMatch = (rowKey: string, playerId: string) => {
@@ -216,7 +342,7 @@ export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLi
     onUpdateLineup(slots);
 
     if (skipped.length > 0) {
-      alert(`Lineup applied. ${skipped.length} player(s) couldn't be placed and were skipped: ${skipped.join(', ')}. You can assign them manually on the ground.`);
+      alert(`Lineup applied! ${skipped.length} player(s) couldn't be placed and were skipped: ${skipped.join(', ')}. You can assign them manually on the ground.`);
     }
     onClose();
   };
@@ -227,35 +353,233 @@ export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLi
   const unmatchedCount = rows.filter((r) => !r.matchedPlayerId).length;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-      <div className="w-full max-w-2xl max-h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
-          <div className="flex items-center gap-2">
-            <Camera className="w-5 h-5 text-[var(--blue)]" />
-            <h3 className="font-black text-sm text-[var(--navy)]">Scan Team Sheet</h3>
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+      <div className="w-full max-w-2xl max-h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0 bg-slate-50/50">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-[var(--blue)]">
+              <Camera className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-black text-sm text-[var(--navy)]">Import Starting Lineup</h3>
+              <p className="text-[11px] text-gray-500 font-medium">Scan a whiteboard or paste your matchday team sheet</p>
+            </div>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer transition">
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {step === 'upload' && (
             <div className="space-y-4">
-              <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-                Take or upload a photo of your interchange whiteboard / team sheet. We'll read the player names, numbers,
-                and positions, and match them against your current roster.
-              </p>
+              {/* Tab Selector: Photo Scan vs Text Paste */}
+              <div className="flex bg-slate-100 p-1 rounded-xl">
+                <button
+                  onClick={() => { setActiveTab('photo'); setError(null); }}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    activeTab === 'photo' ? 'bg-white text-[var(--navy)] shadow-xs' : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Photo / Whiteboard Scan</span>
+                </button>
+                <button
+                  onClick={() => { setActiveTab('text'); setError(null); }}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    activeTab === 'text' ? 'bg-white text-[var(--navy)] shadow-xs' : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Paste Team Sheet Text</span>
+                </button>
+              </div>
+
+              {/* AI Provider Selector (for photo scan) */}
+              {activeTab === 'photo' && (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-gray-700 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      Vision AI Provider:
+                    </span>
+                    <span className="text-[10px] text-gray-400 font-medium">
+                      Managed in Admin &gt; Jarvis Settings
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProvider('gemini')}
+                      className={`py-1.5 px-2 text-xs font-bold rounded-lg border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        selectedProvider === 'gemini'
+                          ? 'bg-blue-50 border-blue-300 text-blue-800 shadow-xs'
+                          : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span>Gemini 3.7</span>
+                      {apiKeys?.geminiApiKey && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="API Key Configured" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProvider('claude')}
+                      className={`py-1.5 px-2 text-xs font-bold rounded-lg border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        selectedProvider === 'claude'
+                          ? 'bg-purple-50 border-purple-300 text-purple-800 shadow-xs'
+                          : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span>Claude Sonnet</span>
+                      {apiKeys?.anthropicApiKey && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="API Key Configured" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProvider('openrouter')}
+                      className={`py-1.5 px-2 text-xs font-bold rounded-lg border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        selectedProvider === 'openrouter'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs'
+                          : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span>OpenRouter</span>
+                      {apiKeys?.openrouterApiKey && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="API Key Configured" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Error Notice & Recovery Card */}
               {error && (
-                <div className="rounded-xl p-3 bg-red-50 border border-red-200 text-red-600 text-xs font-semibold flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                <div className="rounded-xl p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2 animate-fade-in">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-red-800">{error}</p>
+                      {errorDetails && <p className="text-[11px] text-red-600 mt-0.5 leading-relaxed">{errorDetails}</p>}
+                    </div>
+                  </div>
+
+                  {/* Smart fallback actions */}
+                  {isAuthError && lastImageBase64Ref.current && (
+                    <div className="pt-2 border-t border-red-200 flex flex-wrap gap-2">
+                      <span className="text-[10px] font-bold text-red-800 uppercase block w-full">Quick Alternatives:</span>
+                      {selectedProvider !== 'claude' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedProvider('claude');
+                            if (lastImageBase64Ref.current) {
+                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'claude');
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-700 font-bold text-[11px] rounded-lg border border-purple-200 transition cursor-pointer flex items-center gap-1"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>Try with Claude</span>
+                        </button>
+                      )}
+                      {selectedProvider !== 'openrouter' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedProvider('openrouter');
+                            if (lastImageBase64Ref.current) {
+                              handleScanImage(lastImageBase64Ref.current.dataUrl, lastImageBase64Ref.current.mimeType, 'openrouter');
+                            }
+                          }}
+                          className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-lg border border-emerald-200 transition cursor-pointer flex items-center gap-1"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>Try with OpenRouter</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('text')}
+                        className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 font-bold text-[11px] rounded-lg border border-blue-200 transition cursor-pointer flex items-center gap-1"
+                      >
+                        <FileText className="w-3 h-3" />
+                        <span>Paste Text Instead (No API Key Needed)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
+
+              {/* Photo Upload Mode */}
+              {activeTab === 'photo' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-[var(--muted)] font-medium leading-relaxed">
+                    Snap a photo of your whiteboard magnet board or printed team sheet. InterchangeIQ will identify player names, numbers, and on-field zones.
+                  </p>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleFileSelected(file);
+                    }}
+                  />
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full py-9 border-2 border-dashed border-blue-200 rounded-2xl bg-blue-50/40 hover:bg-blue-50 transition flex flex-col items-center gap-2.5 cursor-pointer group"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-blue-100 group-hover:bg-blue-200/80 flex items-center justify-center transition">
+                      <ImagePlus className="w-6 h-6 text-[var(--blue)]" />
+                    </div>
+                    <span className="text-sm font-extrabold text-[var(--navy)]">Take or Choose Team Sheet Photo</span>
+                    <span className="text-[11px] text-gray-400 font-semibold">Supports JPEG, PNG, WEBP • Clear, well-lit shot works best</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Text Paste Mode */}
+              {activeTab === 'text' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-[var(--muted)] font-medium leading-relaxed">
+                    Paste raw team sheet notes from WhatsApp, SMS, PlayHQ, email, or a message. InterchangeIQ parses AFL positions (FB, HB, C, HF, FF, FOLL, INT) automatically without requiring an external AI API key.
+                  </p>
+
+                  <textarea
+                    value={rawText}
+                    onChange={(e) => setRawText(e.target.value)}
+                    rows={6}
+                    placeholder={`B: Smith #4, Brown #12, Green #9\nHB: Taylor #1, Wilson #18, Clark #22\nC: Martin #3, Davies #7, Evans #15\nHF: White #8, Harris #20, Jackson #25\nF: King #10, Adams #11, Nelson #14\nFOLL: Miller #2, Robinson #5, Wright #6\nINT: Cooper #16, Hall #17, Ward #19, Scott #21`}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setRawText(`FB: Smith #4, Brown #12, Green #9\nHB: Taylor #1, Wilson #18, Clark #22\nC: Martin #3, Davies #7, Evans #15\nHF: White #8, Harris #20, Jackson #25\nFF: King #10, Adams #11, Nelson #14\nFOLL: Miller #2, Robinson #5, Wright #6\nINT: Cooper #16, Hall #17, Ward #19, Scott #21`)}
+                      className="text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+                    >
+                      Insert Example AFL Sheet
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!rawText.trim()}
+                      onClick={handleTextImport}
+                      className="px-4 py-2 bg-[var(--blue)] hover:opacity-90 disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 transition"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>Parse &amp; Match Team</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Debug Trace Viewer */}
               {isDebugEnabled && debugLogs.length > 0 && (
-                <div className="space-y-1 pt-1">
+                <div className="space-y-1 pt-2 border-t border-gray-100">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Debug Trace:</span>
-                  <div className="p-3 bg-black/80 rounded-xl border border-slate-800 space-y-1 text-[11px] leading-relaxed overflow-x-auto max-h-56 overflow-y-auto">
+                  <div className="p-3 bg-black/90 rounded-xl border border-slate-800 space-y-1 text-[11px] font-mono leading-relaxed overflow-x-auto max-h-48 overflow-y-auto">
                     {debugLogs.map((log, lIdx) => (
                       <div key={lIdx} className="whitespace-pre-wrap break-all text-emerald-400">
                         {log}
@@ -264,36 +588,24 @@ export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLi
                   </div>
                 </div>
               )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleFileSelected(file);
-                }}
-              />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full py-8 border-2 border-dashed border-blue-200 rounded-2xl bg-blue-50/40 hover:bg-blue-50 transition flex flex-col items-center gap-2 cursor-pointer"
-              >
-                <ImagePlus className="w-8 h-8 text-[var(--blue)]" />
-                <span className="text-sm font-extrabold text-[var(--navy)]">Take or Choose Photo</span>
-                <span className="text-[11px] text-gray-400 font-semibold">Clear, well-lit shot works best</span>
-              </button>
             </div>
           )}
 
+          {/* Processing Spinner State */}
           {step === 'processing' && (
-            <div className="py-8 flex flex-col items-center gap-3">
-              <Loader2 className="w-8 h-8 text-[var(--blue)] animate-spin" />
-              <p className="text-xs font-bold text-gray-500">Reading the team sheet...</p>
+            <div className="py-12 flex flex-col items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center">
+                <Loader2 className="w-6 h-6 text-[var(--blue)] animate-spin" />
+              </div>
+              <div className="text-center space-y-1">
+                <p className="text-sm font-extrabold text-[var(--navy)]">Extracting Team Sheet...</p>
+                <p className="text-xs text-gray-500 font-medium">Matching player names and numbers with your current roster</p>
+              </div>
+
               {isDebugEnabled && debugLogs.length > 0 && (
-                <div className="w-full space-y-1 pt-2">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Debug Trace:</span>
-                  <div className="p-3 bg-black/80 rounded-xl border border-slate-800 space-y-1 text-[11px] leading-relaxed overflow-x-auto max-h-56 overflow-y-auto">
+                <div className="w-full space-y-1 pt-4">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Live Processing Trace:</span>
+                  <div className="p-3 bg-black/90 rounded-xl border border-slate-800 space-y-1 text-[11px] font-mono leading-relaxed overflow-x-auto max-h-48 overflow-y-auto">
                     {debugLogs.map((log, lIdx) => (
                       <div key={lIdx} className="whitespace-pre-wrap break-all text-emerald-400">
                         {log}
@@ -305,27 +617,65 @@ export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLi
             </div>
           )}
 
+          {/* Review & Match State */}
           {step === 'review' && (
             <div className="space-y-5">
-              <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-                Check the matches below before applying — tap a name to fix a mismatch, or add a player who isn't on your roster yet.
+              <div className="flex items-center justify-between bg-blue-50/50 p-3 rounded-xl border border-blue-100">
+                <div className="text-xs text-[var(--navy)] font-medium">
+                  Review extracted players below.
+                  {unmatchedCount > 0 ? (
+                    <span className="text-amber-700 font-bold ml-1"> {unmatchedCount} unmatched player(s) found.</span>
+                  ) : (
+                    <span className="text-emerald-700 font-bold ml-1"> All players matched to your roster!</span>
+                  )}
+                </div>
                 {unmatchedCount > 0 && (
-                  <span className="text-amber-600 font-bold"> {unmatchedCount} player(s) need a match.</span>
+                  <button
+                    onClick={handleAddAllUnmatched}
+                    className="px-2.5 py-1 text-[11px] font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer transition flex items-center gap-1 shadow-xs"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Create {unmatchedCount} Missing</span>
+                  </button>
                 )}
-              </p>
+              </div>
 
-              <RowSection title="On Field" rows={onFieldRows} players={players} onChangeMatch={handleChangeMatch} onChangePosition={handleChangePosition} onAddNew={handleAddAsNewPlayer} showPosition />
+              <RowSection
+                title="On Field Starting 18"
+                rows={onFieldRows}
+                players={players}
+                onChangeMatch={handleChangeMatch}
+                onChangePosition={handleChangePosition}
+                onAddNew={handleAddAsNewPlayer}
+                showPosition
+              />
+
               {interchangeRows.length > 0 && (
-                <RowSection title="Interchange" rows={interchangeRows} players={players} onChangeMatch={handleChangeMatch} onChangePosition={handleChangePosition} onAddNew={handleAddAsNewPlayer} />
+                <RowSection
+                  title="Interchange Bench"
+                  rows={interchangeRows}
+                  players={players}
+                  onChangeMatch={handleChangeMatch}
+                  onChangePosition={handleChangePosition}
+                  onAddNew={handleAddAsNewPlayer}
+                />
               )}
+
               {unplacedRows.length > 0 && (
-                <RowSection title="Unplaced / Emergencies" rows={unplacedRows} players={players} onChangeMatch={handleChangeMatch} onChangePosition={handleChangePosition} onAddNew={handleAddAsNewPlayer} />
+                <RowSection
+                  title="Unplaced / Emergencies"
+                  rows={unplacedRows}
+                  players={players}
+                  onChangeMatch={handleChangeMatch}
+                  onChangePosition={handleChangePosition}
+                  onAddNew={handleAddAsNewPlayer}
+                />
               )}
 
               {isDebugEnabled && debugLogs.length > 0 && (
-                <div className="space-y-1 pt-1">
+                <div className="space-y-1 pt-2 border-t border-gray-100">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Debug Trace:</span>
-                  <div className="p-3 bg-black/80 rounded-xl border border-slate-800 space-y-1 text-[11px] leading-relaxed overflow-x-auto max-h-56 overflow-y-auto">
+                  <div className="p-3 bg-black/90 rounded-xl border border-slate-800 space-y-1 text-[11px] font-mono leading-relaxed overflow-x-auto max-h-48 overflow-y-auto">
                     {debugLogs.map((log, lIdx) => (
                       <div key={lIdx} className="whitespace-pre-wrap break-all text-emerald-400">
                         {log}
@@ -338,20 +688,39 @@ export default function LineupPhotoImport({ players, onUpdatePlayers, onUpdateLi
           )}
         </div>
 
-        {step === 'review' && (
-          <div className="px-5 py-4 border-t border-gray-100 shrink-0 flex justify-end gap-2">
+        {/* Modal Footer */}
+        {step === 'review' ? (
+          <div className="px-5 py-4 border-t border-gray-100 shrink-0 bg-slate-50/50 flex justify-between items-center">
+            <button
+              onClick={() => setStep('upload')}
+              className="px-3.5 py-2 text-xs font-bold text-gray-600 hover:text-gray-800 hover:bg-gray-200/60 rounded-xl cursor-pointer transition flex items-center gap-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Rescan</span>
+            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl cursor-pointer transition"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleApply}
+                className="px-5 py-2 text-xs font-black text-white bg-[var(--blue)] hover:opacity-90 rounded-xl cursor-pointer flex items-center gap-1.5 transition shadow-xs"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Apply Starting Lineup</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="px-5 py-3 border-t border-gray-100 shrink-0 bg-slate-50/50 flex justify-end">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl cursor-pointer"
+              className="px-4 py-2 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl cursor-pointer transition"
             >
-              Cancel
-            </button>
-            <button
-              onClick={handleApply}
-              className="px-4 py-2 text-xs font-black text-white bg-[var(--blue)] hover:opacity-90 rounded-xl cursor-pointer flex items-center gap-1.5"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Apply Lineup</span>
+              Close
             </button>
           </div>
         )}
@@ -379,45 +748,53 @@ function RowSection({
 }) {
   return (
     <div className="space-y-2">
-      <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-wider">{title} ({rows.length})</h4>
+      <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-wider">
+        {title} ({rows.length})
+      </h4>
       <div className="space-y-1.5">
         {rows.map((row) => (
           <div
             key={row.key}
-            className={`flex items-center gap-2 p-2.5 rounded-xl border ${
-              row.matchedPlayerId ? 'border-gray-150 bg-gray-50/50' : 'border-amber-200 bg-amber-50/50'
+            className={`flex items-center gap-2 p-2.5 rounded-xl border transition ${
+              row.matchedPlayerId ? 'border-gray-200 bg-gray-50/60' : 'border-amber-200 bg-amber-50/60'
             }`}
           >
             {showPosition && (
               <select
                 value={row.position}
                 onChange={(e) => onChangePosition(row.key, e.target.value)}
-                className="text-[11px] font-black bg-white border border-gray-200 rounded-lg px-1.5 py-1 w-16 shrink-0 cursor-pointer"
+                className="text-[11px] font-black bg-white border border-gray-200 rounded-lg px-1.5 py-1 w-16 shrink-0 cursor-pointer shadow-2xs"
               >
                 {ON_FIELD_POSITION_CODES.map((code) => (
-                  <option key={code} value={code}>{code}</option>
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
                 ))}
               </select>
             )}
             <div className="flex-1 min-w-0">
-              <span className="text-xs font-bold text-gray-800">{row.detectedName}</span>
-              {row.detectedNumber && <span className="text-[10px] text-gray-400 font-semibold ml-1">#{row.detectedNumber}</span>}
+              <span className="text-xs font-bold text-gray-800">{row.detectedName || '(Unnamed)'}</span>
+              {row.detectedNumber && (
+                <span className="text-[10px] text-gray-400 font-semibold ml-1.5">#{row.detectedNumber}</span>
+              )}
             </div>
             <select
               value={row.matchedPlayerId || ''}
               onChange={(e) => onChangeMatch(row.key, e.target.value)}
-              className="text-[11px] font-bold bg-white border border-gray-200 rounded-lg px-2 py-1 flex-1 min-w-0 max-w-[160px] cursor-pointer"
+              className="text-[11px] font-bold bg-white border border-gray-200 rounded-lg px-2 py-1 flex-1 min-w-0 max-w-[170px] cursor-pointer shadow-2xs"
             >
-              <option value="">— No match —</option>
+              <option value="">— Select Roster Player —</option>
               {players.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} {p.number ? `#${p.number}` : ''}</option>
+                <option key={p.id} value={p.id}>
+                  {p.name} {p.number ? `#${p.number}` : ''}
+                </option>
               ))}
             </select>
             {!row.matchedPlayerId && (
               <button
                 onClick={() => onAddNew(row.key)}
                 title="Add as a new roster player"
-                className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer shrink-0"
+                className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer shrink-0 transition"
               >
                 <UserPlus className="w-3.5 h-3.5" />
               </button>

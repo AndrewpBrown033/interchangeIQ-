@@ -50,6 +50,41 @@ function getOpenRouterClient(apiKeyOverride?: string): OpenAI | null {
   });
 }
 
+// Helper wrapper to handle cold-start socket glitches and automatic first-connection ping retries
+async function executeWithPingRetry<T>(
+  providerName: string,
+  logTrace: (msg: string) => void,
+  fn: () => Promise<T>,
+  maxAttempts: number = 2
+): Promise<T> {
+  let lastError: any = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (attempt > 1) {
+        logTrace(`[PING RETRY] First connection attempt to ${providerName.toUpperCase()} encountered a network/socket delay. Automatically retrying (Attempt ${attempt}/${maxAttempts})...`);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      return await fn();
+    } catch (err: any) {
+      lastError = err;
+      const errMsg = typeof err?.message === "string" ? err.message : String(err || "");
+      logTrace(`[CONNECTION NOTICE] Connection attempt ${attempt}/${maxAttempts} to ${providerName.toUpperCase()} failed: ${errMsg.slice(0, 160)}`);
+      
+      // Stop retrying if error is permanent 401 unauthenticated or invalid API key
+      if (
+        errMsg.includes("401") ||
+        errMsg.includes("UNAUTHENTICATED") ||
+        errMsg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") ||
+        errMsg.includes("invalid x-api-key") ||
+        errMsg.includes("Incorrect API key")
+      ) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 // SMTP transport for outbound invite emails (Gmail/Office365, your own mail
 // server, or an SMTP relay from SendGrid/Mailgun/Postmark/etc all work here).
 // Built lazily and cached so a bad config surfaces as a clear send error
@@ -174,6 +209,90 @@ function extractDrillHeuristically(raw: string) {
 // Health check endpoint
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "InterchangeIQ API" });
+});
+
+// AI Connection Ping & Warmup Test endpoint
+app.post("/api/ping-ai", async (req, res) => {
+  const logs: string[] = [];
+  const logTrace = (msg: string) => {
+    const ts = new Date().toISOString().slice(11, 23);
+    const line = `[${ts}] ${msg}`;
+    logs.push(line);
+    console.log(`[PING-AI TRACE] ${line}`);
+  };
+
+  const { provider, apiKeyOverride, openrouterModel } = req.body;
+  const requestedProvider: "claude" | "gemini" | "openrouter" =
+    provider === "claude" ? "claude" : provider === "openrouter" ? "openrouter" : "gemini";
+
+  logTrace(`Initiating AI connection ping test for ${requestedProvider.toUpperCase()}...`);
+  const startMs = Date.now();
+
+  try {
+    if (requestedProvider === "gemini") {
+      const key = (apiKeyOverride || process.env.GEMINI_API_KEY || "").trim();
+      if (!key) throw new Error("GEMINI_API_KEY is not configured.");
+      const client = getGeminiClient(key);
+      if (!client) throw new Error("Failed to initialize Google GenAI client.");
+
+      await executeWithPingRetry("gemini", logTrace, async () => {
+        await client.models.generateContent({
+          model: "gemini-3.7-flash",
+          contents: [{ role: "user", parts: [{ text: "ping connection test" }] }],
+          config: { maxOutputTokens: 2 },
+        });
+      });
+    } else if (requestedProvider === "claude") {
+      const key = (apiKeyOverride || process.env.ANTHROPIC_API_KEY || "").trim();
+      if (!key) throw new Error("ANTHROPIC_API_KEY is not configured.");
+      const client = getAnthropicClient(key);
+      if (!client) throw new Error("Failed to initialize Anthropic client.");
+
+      await executeWithPingRetry("claude", logTrace, async () => {
+        await client.messages.create({
+          model: "claude-sonnet-5",
+          max_tokens: 2,
+          messages: [{ role: "user", content: "ping connection test" }],
+        });
+      });
+    } else {
+      const key = (apiKeyOverride || process.env.OPENROUTER_API_KEY || "").trim();
+      if (!key) throw new Error("OPENROUTER_API_KEY is not configured.");
+      const client = getOpenRouterClient(key);
+      if (!client) throw new Error("Failed to initialize OpenRouter client.");
+
+      const model = (openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001").trim();
+
+      await executeWithPingRetry("openrouter", logTrace, async () => {
+        await client.chat.completions.create({
+          model,
+          messages: [{ role: "user", content: "ping connection test" }],
+          max_tokens: 2,
+        });
+      });
+    }
+
+    const elapsed = Date.now() - startMs;
+    logTrace(`[PING SUCCESS] Connection established to ${requestedProvider.toUpperCase()} in ${elapsed}ms.`);
+    return res.json({
+      success: true,
+      provider: requestedProvider,
+      latencyMs: elapsed,
+      reply: `${requestedProvider.toUpperCase()} connection test successful! Ping latency: ${elapsed}ms. Socket warm and ready.`,
+      debugLogs: logs,
+    });
+  } catch (err: any) {
+    const elapsed = Date.now() - startMs;
+    const errMsg = sanitizeAiErrorMessage(err, requestedProvider);
+    logTrace(`[PING ERROR] Connection test failed after ${elapsed}ms: ${errMsg}`);
+    return res.status(400).json({
+      success: false,
+      provider: requestedProvider,
+      latencyMs: elapsed,
+      error: errMsg,
+      debugLogs: logs,
+    });
+  }
 });
 
 // Jarvis AI Assistant endpoint
@@ -537,14 +656,16 @@ ${drillsSummary}`;
 
         const geminiStart = Date.now();
         try {
-          const geminiResponse = await geminiClient.models.generateContent({
-            model: "gemini-3.7-flash",
-            contents: geminiContents,
-            config: {
-              systemInstruction,
-              temperature: 0.7,
-            }
-          });
+          const geminiResponse = await executeWithPingRetry("gemini", logTrace, () =>
+            geminiClient.models.generateContent({
+              model: "gemini-3.7-flash",
+              contents: geminiContents,
+              config: {
+                systemInstruction,
+                temperature: 0.7,
+              }
+            })
+          );
 
           const elapsedMs = Date.now() - geminiStart;
           replyText = geminiResponse.text || "I was unable to generate a response. Please try again.";
@@ -601,13 +722,15 @@ ${drillsSummary}`;
 
         const claudeStart = Date.now();
         try {
-          const claudeResponse = await claudeClient.messages.create({
-            model: "claude-sonnet-5",
-            max_tokens: 2048,
-            system: systemInstruction,
-            temperature: 0.7,
-            messages: claudeContents,
-          });
+          const claudeResponse = await executeWithPingRetry("claude", logTrace, () =>
+            claudeClient.messages.create({
+              model: "claude-sonnet-5",
+              max_tokens: 2048,
+              system: systemInstruction,
+              temperature: 0.7,
+              messages: claudeContents,
+            })
+          );
 
           const elapsedMs = Date.now() - claudeStart;
           replyText = claudeResponse.content
@@ -1189,7 +1312,149 @@ app.post("/api/test-smtp", async (req, res) => {
   }
 });
 
-// AI-powered drill import: converts raw pasted drill notes into a structured Drill object
+// AFL Lineup Heuristic Extractor from raw text
+function parseLineupFromText(text: string) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const onField: { position: string; name: string; number: string }[] = [];
+  const interchange: { name: string; number: string }[] = [];
+  const unplaced: { name: string; number: string }[] = [];
+
+  const linePositionsMap: Record<string, string[]> = {
+    'fb': ['LBP', 'FB', 'RBP'],
+    'full back': ['LBP', 'FB', 'RBP'],
+    'full backs': ['LBP', 'FB', 'RBP'],
+    'back': ['LBP', 'FB', 'RBP'],
+    'backs': ['LBP', 'FB', 'RBP'],
+    'b': ['LBP', 'FB', 'RBP'],
+    'hb': ['LBF', 'CHB', 'RBF'],
+    'half back': ['LBF', 'CHB', 'RBF'],
+    'half backs': ['LBF', 'CHB', 'RBF'],
+    'c': ['LW', 'C', 'RW'],
+    'centre': ['LW', 'C', 'RW'],
+    'center': ['LW', 'C', 'RW'],
+    'midfield': ['LW', 'C', 'RW'],
+    'mids': ['LW', 'C', 'RW'],
+    'hf': ['LHF', 'CHF', 'RHF'],
+    'half forward': ['LHF', 'CHF', 'RHF'],
+    'half forwards': ['LHF', 'CHF', 'RHF'],
+    'ff': ['LFP', 'FF', 'RFP'],
+    'full forward': ['LFP', 'FF', 'RFP'],
+    'forwards': ['LFP', 'FF', 'RFP'],
+    'forward': ['LFP', 'FF', 'RFP'],
+    'f': ['LFP', 'FF', 'RFP'],
+    'fol': ['R', 'RR', 'ROV'],
+    'foll': ['R', 'RR', 'ROV'],
+    'followers': ['R', 'RR', 'ROV'],
+    'ruck': ['R', 'RR', 'ROV'],
+    'stoppage': ['R', 'RR', 'ROV'],
+  };
+
+  const VALID_POSITIONS = new Set([
+    'LBP', 'FB', 'RBP',
+    'LBF', 'CHB', 'RBF',
+    'LW', 'C', 'RW',
+    'R', 'RR', 'ROV',
+    'LHF', 'CHF', 'RHF',
+    'LFP', 'FF', 'RFP'
+  ]);
+
+  for (const rawLine of lines) {
+    const colonIdx = rawLine.indexOf(':');
+    const hyphenIdx = rawLine.indexOf(' - ');
+    
+    // Check for zone header format like "FB: Smith (4), Brown (12), Green (9)"
+    if (colonIdx > 0) {
+      const header = rawLine.slice(0, colonIdx).trim().toLowerCase();
+      const content = rawLine.slice(colonIdx + 1).trim();
+      const isInterchange = header.includes('int') || header.includes('bench') || header.includes('reserve') || header.includes('i/c');
+      const isEmergency = header.includes('emg') || header.includes('emerg');
+      const posSlots = linePositionsMap[header] || [];
+
+      const playerTokens = content.split(/[,;\t|]+/).map((t) => t.trim()).filter(Boolean);
+      playerTokens.forEach((token, idx) => {
+        const numMatch = token.match(/(?:#|\b)(\d+)\b/);
+        const number = numMatch ? numMatch[1] : '';
+        const name = token.replace(/#?\d+|\(|\)/g, '').trim();
+        if (!name && !number) return;
+
+        if (isEmergency) {
+          unplaced.push({ name: name || `Player #${number}`, number });
+        } else if (isInterchange || posSlots.length === 0) {
+          interchange.push({ name: name || `Player #${number}`, number });
+        } else {
+          const pos = posSlots[idx] || (idx === 0 ? posSlots[0] : 'INT');
+          if (VALID_POSITIONS.has(pos)) {
+            onField.push({ position: pos, name: name || `Player #${number}`, number });
+          } else {
+            interchange.push({ name: name || `Player #${number}`, number });
+          }
+        }
+      });
+      continue;
+    }
+
+    // Check for individual line item like "FB - John Smith #4" or "4. John Smith (FF)" or "John Smith 4"
+    const posCodeMatch = rawLine.match(/\b(LBP|FB|RBP|LBF|CHB|RBF|LW|C|RW|R|RR|ROV|LHF|CHF|RHF|LFP|FF|RFP|INT|EMG)\b/i);
+    const numMatch = rawLine.match(/(?:#|\b)(\d+)\b/);
+    const number = numMatch ? numMatch[1] : '';
+    let cleanName = rawLine
+      .replace(/\b(LBP|FB|RBP|LBF|CHB|RBF|LW|C|RW|R|RR|ROV|LHF|CHF|RHF|LFP|FF|RFP|INT|EMG)\b/gi, '')
+      .replace(/[-–:#\(\)]/g, ' ')
+      .replace(/\b\d+\b/g, '')
+      .trim();
+
+    if (posCodeMatch) {
+      const pos = posCodeMatch[1].toUpperCase();
+      if (pos === 'INT' || pos === 'BENCH') {
+        interchange.push({ name: cleanName || `Player #${number}`, number });
+      } else if (pos === 'EMG') {
+        unplaced.push({ name: cleanName || `Player #${number}`, number });
+      } else if (VALID_POSITIONS.has(pos)) {
+        onField.push({ position: pos, name: cleanName || `Player #${number}`, number });
+      } else {
+        unplaced.push({ name: cleanName || `Player #${number}`, number });
+      }
+    } else if (cleanName || number) {
+      unplaced.push({ name: cleanName || `Player #${number}`, number });
+    }
+  }
+
+  return { onField, interchange, unplaced };
+}
+
+// Helper to sanitize and humanize raw AI API errors into clear instructions
+function sanitizeAiErrorMessage(err: any, provider: string): string {
+  const rawMsg = typeof err?.message === "string" ? err.message : String(err || "");
+
+  try {
+    const parsed = JSON.parse(rawMsg);
+    if (parsed?.error?.message) {
+      if (parsed.error.code === 401 || parsed.error.status === "UNAUTHENTICATED" || parsed.error.message.includes("authentication") || parsed.error.message.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
+        return `Google Gemini API key was rejected (401 Unauthenticated). Please check your Gemini API key in Admin > Jarvis Settings > API Keys, or switch to Claude or OpenRouter.`;
+      }
+      if (parsed.error.code === 429 || parsed.error.status === "RESOURCE_EXHAUSTED") {
+        return `Google Gemini rate limit/quota reached (429). Please wait a moment or switch to Claude / OpenRouter.`;
+      }
+      return `Google Gemini: ${parsed.error.message}`;
+    }
+  } catch {}
+
+  if (rawMsg.includes("401") || rawMsg.includes("UNAUTHENTICATED") || rawMsg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") || rawMsg.includes("invalid x-api-key") || rawMsg.includes("Incorrect API key")) {
+    return `${provider.toUpperCase()} API authentication failed (401). The API key is missing or invalid. Please configure a valid key in Admin > Jarvis Settings > API Keys.`;
+  }
+  if (rawMsg.includes("credit balance is too low") || rawMsg.includes("402")) {
+    return `Anthropic API credit balance is too low. Please top up your Anthropic account or switch to Gemini / OpenRouter in Jarvis Settings.`;
+  }
+  if (rawMsg.includes("429") || rawMsg.includes("RESOURCE_EXHAUSTED") || rawMsg.includes("Quota") || rawMsg.includes("rate_limit")) {
+    return `Rate limit or quota exceeded for ${provider.toUpperCase()}. Please try again in a few moments or switch to another provider.`;
+  }
+  if (rawMsg.includes("timed out") || rawMsg.includes("ETIMEDOUT") || rawMsg.includes("ECONNRESET")) {
+    return `Network connection timed out while processing image with ${provider.toUpperCase()}. Please try again.`;
+  }
+  return rawMsg.length > 250 ? `${rawMsg.slice(0, 250)}...` : rawMsg;
+}
+
+// AI & Heuristic Lineup Import: supports photo vision (Gemini, Claude, OpenRouter) and text paste
 app.post("/api/import-lineup", async (req, res) => {
   const debugLogs: string[] = [];
   const logTrace = (msg: string) => {
@@ -1199,58 +1464,69 @@ app.post("/api/import-lineup", async (req, res) => {
     console.log(`[IMPORT-LINEUP TRACE] ${line}`);
   };
 
-  try {
-    const { imageBase64, mimeType, apiKeyOverride } = req.body;
-    const provider: "claude" | "gemini" = req.body.provider === "claude" ? "claude" : "gemini";
+  const {
+    imageBase64,
+    mimeType,
+    rawText,
+    apiKeyOverride,
+    geminiApiKey,
+    anthropicApiKey,
+    openrouterApiKey,
+    openrouterModel
+  } = req.body;
 
-    logTrace(`Request received | Provider: ${provider.toUpperCase()} | mimeType: ${mimeType || "(none given)"}`);
+  const requestedProvider: "claude" | "gemini" | "openrouter" =
+    req.body.provider === "claude" ? "claude" : req.body.provider === "openrouter" ? "openrouter" : "gemini";
 
-    if (!imageBase64 || !String(imageBase64).trim()) {
-      logTrace("ERROR: no imageBase64 present in request body.");
-      return res.status(400).json({ error: "imageBase64 is required.", debugLogs });
-    }
-    const cleanBase64 = String(imageBase64).replace(/^data:[^;]+;base64,/, "");
-    const effectiveMime = mimeType || "image/jpeg";
-    logTrace(`Image payload size: ~${Math.round((cleanBase64.length * 3) / 4 / 1024)} KB (base64 length ${cleanBase64.length})`);
+  logTrace(`Request received | Provider: ${requestedProvider.toUpperCase()} | hasImage: ${Boolean(imageBase64)} | hasText: ${Boolean(rawText)}`);
 
-    const rawKey = provider === "gemini"
-      ? (apiKeyOverride || process.env.GEMINI_API_KEY)
-      : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
-    const effectiveKey = typeof rawKey === "string" ? rawKey.trim() : "";
+  // Fast path: if raw text was supplied directly, parse via heuristic AFL extractor
+  if (rawText && String(rawText).trim() && (!imageBase64 || !String(imageBase64).trim())) {
+    logTrace("Processing raw team-sheet text via AFL heuristic extractor...");
+    const parsed = parseLineupFromText(String(rawText));
+    logTrace(`Extracted ${parsed.onField.length} on-field, ${parsed.interchange.length} interchange, ${parsed.unplaced.length} unplaced player(s) from text.`);
+    return res.json({
+      lineup: parsed,
+      provider: "text-heuristic",
+      debugLogs,
+    });
+  }
 
-    const keySource = apiKeyOverride
-      ? "Admin Override (Admin > Jarvis Settings)"
-      : (provider === "gemini" ? "process.env.GEMINI_API_KEY" : "process.env.ANTHROPIC_API_KEY");
-    const maskedKey = effectiveKey
-      ? (effectiveKey.length > 10 ? `${effectiveKey.slice(0, 6)}...${effectiveKey.slice(-4)}` : "PRESENT")
-      : "MISSING";
-    logTrace(`API Key Source: ${keySource} | Status: ${maskedKey}`);
+  if (!imageBase64 || !String(imageBase64).trim()) {
+    logTrace("ERROR: no imageBase64 or rawText present in request body.");
+    return res.status(400).json({ error: "An image or text team sheet is required.", debugLogs });
+  }
 
-    if (!effectiveKey) {
-      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
-      logTrace(`WARNING: No API key found for ${provider.toUpperCase()}.`);
-      return res.status(503).json({
-        error: "AI import not configured",
-        details: `${missingKeyName} is not set on the server. Add a key in Admin > Jarvis Settings > API Keys, or build the lineup manually.`,
-        debugLogs,
-      });
-    }
+  const cleanBase64 = String(imageBase64).replace(/^data:[^;]+;base64,/, "");
+  const effectiveMime = mimeType || "image/jpeg";
+  logTrace(`Image payload size: ~${Math.round((cleanBase64.length * 3) / 4 / 1024)} KB (base64 length ${cleanBase64.length})`);
 
-    const systemInstruction = `You read a photo of a physical AFL (Australian Rules Football) team-sheet / interchange whiteboard and extract the starting lineup as structured JSON.
+  const systemInstruction = `You read a photo of a physical AFL (Australian Rules Football) magnetic team-sheet whiteboard and extract the starting lineup as structured JSON.
 
-The board has player name+number tags arranged into standard AFL position zones. Use ANY visible reference marks (half-lines, "50" arcs, zone labels like "CHB", the centre square, the interchange/bench box, a "ruck rotation" grid) to work out which end is attacking/forward and which is defensive — do not assume forward is always at the top of the photo, the board may be rotated.
+MAGNETIC BOARD LAYOUT GUIDE:
+- The board displays an oval AFL pitch diagram with 50m arcs, centre square, goal squares, and printed position labels (such as "CHB", "FB", "ON BALL ROTATIONS", "INTERCHANGE:").
+- Player tags are white magnetic rectangular strips placed across position zones, containing printed FIRST NAMES (and sometimes last initial) plus jersey NUMBERS (e.g., "ADA 4", "EVIE P 39", "CAITLIN 87", "KARLI 35").
+- GOAL SQUARE / DEFENSIVE END:
+  - Top or bottom goal square tag (e.g. "EVIE P 39" or "EMMA 12") is Full Back (FB) or Full Forward (FF).
+  - Look for "CHB" marked near the 50m arc.
+- CENTRE SQUARE & MIDFIELD:
+  - Inside the centre square box, there are often 3 to 4 stacked tags (e.g. "SADIE 21", "KARLI 35", "BILLIE 13", "HANNAH 3"). Map these to C (Centre), R (Ruck), RR (Ruck-Rover), ROV (Rover).
+  - Tags on the left & right sides of the centre square are LW (Left Wing) and RW (Right Wing) (e.g. "DEMPSEE 8", "BROOKLYN 7").
+- HALF-BACK & HALF-FORWARD LINES:
+  - Tags along the red 50m arcs are Half Backs (LBF, CHB, RBF) or Half Forwards (LHF, CHF, RHF).
+- INTERCHANGE / BENCH STRIPS & ON BALL ROTATIONS:
+  - Tags lined up vertically along the right or left plastic frame margin of the board (e.g., "DAKOTA 65", "ABBY 33", "ARIA 44", "SUMMER 9", "AMELIE 88", "AMELIA 60", "LUCY 11") belong in "interchange".
+  - Tags placed in an "ON BALL ROTATIONS" or "INTERCHANGE:" box (e.g. "AALIYAH 22", "MAIYA 10", "ANNA 54", "LILY 6") also belong in "interchange".
 
-Map each on-field player to exactly one of these position codes (do not invent others):
+Map each on-field player to exactly one of these 18 standard AFL position codes (do not invent others):
 LFP, FF, RFP  (Full Forward line: Left Forward Pocket, Full Forward, Right Forward Pocket)
-LHF, CHF, RHF (Half Forward line)
-LW, C, RW      (Wings + Centre)
-R, RR, ROV     (Ruck, Ruck-Rover, Rover — the 3 players inside/around the centre square)
-LBF, CHB, RBF  (Half Back line)
+LHF, CHF, RHF (Half Forward line: Left Half Forward, Centre Half Forward, Right Half Forward)
+LW, C, RW      (Wings & Centre: Left Wing, Centre, Right Wing)
+R, RR, ROV     (On-Ball Followers: Ruck, Ruck-Rover, Rover)
+LBF, CHB, RBF  (Half Back line: Left Half Back, Centre Half Back, Right Half Back)
 LBP, FB, RBP   (Full Back line: Left Back Pocket, Full Back, Right Back Pocket)
 
-Separately list any players in an "INTERCHANGE" / bench box, and any name+number tags that are visible but NOT clearly placed into an on-field position or the interchange box (e.g. a row of extra/emergency tags along an edge) as "unplaced".
-
-Return ONLY valid JSON, no markdown fences, no commentary, matching exactly this shape:
+Return ONLY valid JSON matching this exact shape:
 {
   "onField": [{ "position": string, "name": string, "number": string }],
   "interchange": [{ "name": string, "number": string }],
@@ -1258,33 +1534,40 @@ Return ONLY valid JSON, no markdown fences, no commentary, matching exactly this
 }
 
 Rules:
-- "name" is exactly what's printed on the tag (usually a first name). "number" is digits only, as a string.
-- Every on-field entry must use one of the 17 position codes above, each used at most once.
-- If a tag's text is unclear, make your best reading rather than omitting it — but never invent a player that isn't visibly on the board.
+- "name" is the player's name as printed on the magnet tag (e.g. "Ada", "Evie P", "Caitlin").
+- "number" is digits only as a string (e.g. "4", "39", "87"). If no number is on the tag, use empty string "".
+- Every on-field entry must use one of the valid AFL position codes above.
+- Ensure all magnetic tags on the board are read accurately.
 - Return ONLY the JSON object.`;
 
-    logTrace(`System prompt built (${systemInstruction.length} chars). Calling ${provider.toUpperCase()} vision API...`);
+  // Helper to safely extract JSON payload from model output
+  const extractJsonPayload = (raw: string) => {
+    const cleaned = raw.replace(/```json|```/g, "").trim();
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+      const jsonStr = cleaned.slice(firstBrace, lastBrace + 1);
+      return JSON.parse(jsonStr);
+    }
+    return JSON.parse(cleaned);
+  };
 
-    let raw = "";
-    const callStartedAt = Date.now();
+  // Function to call Gemini Vision
+  const tryGemini = async (keyOverride?: string) => {
+    const key = (keyOverride || geminiApiKey || (requestedProvider === "gemini" ? apiKeyOverride : undefined) || process.env.GEMINI_API_KEY || "").trim();
+    if (!key) throw new Error("GEMINI_API_KEY is not configured.");
+    const client = getGeminiClient(key);
+    if (!client) throw new Error("Failed to initialize Google GenAI client.");
 
-    if (provider === "gemini") {
-      const geminiClient = getGeminiClient(effectiveKey);
-      if (!geminiClient) {
-        return res.status(503).json({
-          error: "AI import not configured",
-          details: "GEMINI_API_KEY is not configured. Add a key in Admin > Jarvis Settings > API Keys, or set GEMINI_API_KEY in Secrets.",
-          debugLogs,
-        });
-      }
-
-      const geminiResponse = await geminiClient.models.generateContent({
+    logTrace(`Calling Gemini 3.7 Flash Vision API (key masked: ${key.slice(0, 4)}...${key.slice(-4)})...`);
+    const resp = await executeWithPingRetry("gemini", logTrace, () =>
+      client.models.generateContent({
         model: "gemini-3.7-flash",
         contents: [{
           role: "user",
           parts: [
             { inlineData: { mimeType: effectiveMime, data: cleanBase64 } },
-            { text: "Extract the lineup from this team-sheet photo." },
+            { text: "Extract the lineup from this AFL magnetic whiteboard photo." },
           ],
         }],
         config: {
@@ -1292,20 +1575,22 @@ Rules:
           temperature: 0.2,
           responseMimeType: "application/json",
         },
-      });
-      raw = geminiResponse.text || "";
-      logTrace(`Gemini responded in ${Date.now() - callStartedAt}ms | Response length: ${raw.length} chars`);
-    } else {
-      const claudeClient = getAnthropicClient(effectiveKey);
-      if (!claudeClient) {
-        return res.status(503).json({
-          error: "AI import not configured",
-          details: "ANTHROPIC_API_KEY is not configured. Add a key in Admin > Jarvis Settings > API Keys.",
-          debugLogs,
-        });
-      }
+      })
+    );
+    return extractJsonPayload(resp.text || "");
+  };
 
-      const claudeResponse = await claudeClient.messages.create({
+  // Function to call Claude Vision
+  const tryClaude = async (keyOverride?: string) => {
+    const key = (keyOverride || anthropicApiKey || (requestedProvider === "claude" ? apiKeyOverride : undefined) || process.env.ANTHROPIC_API_KEY || "").trim();
+    if (!key) throw new Error("ANTHROPIC_API_KEY is not configured.");
+    const client = getAnthropicClient(key);
+    if (!client) throw new Error("Failed to initialize Anthropic client.");
+
+    logTrace(`Calling Claude Sonnet Vision API (key masked: ${key.slice(0, 4)}...${key.slice(-4)})...`);
+    const mediaType = (effectiveMime === "image/png" ? "image/png" : effectiveMime === "image/webp" ? "image/webp" : effectiveMime === "image/gif" ? "image/gif" : "image/jpeg") as any;
+    const resp = await executeWithPingRetry("claude", logTrace, () =>
+      client.messages.create({
         model: "claude-sonnet-5",
         max_tokens: 2048,
         system: systemInstruction,
@@ -1313,72 +1598,131 @@ Rules:
         messages: [{
           role: "user",
           content: [
-            { type: "image", source: { type: "base64", media_type: effectiveMime, data: cleanBase64 } },
-            { type: "text", text: "Extract the lineup from this team-sheet photo." },
+            { type: "image", source: { type: "base64", media_type: mediaType, data: cleanBase64 } },
+            { type: "text", text: "Extract the lineup from this AFL magnetic whiteboard photo." },
           ],
         }],
-      });
-      raw = claudeResponse.content
-        .map((block: any) => (block.type === 'text' ? block.text : ''))
-        .join('\n');
-      logTrace(`Claude responded in ${Date.now() - callStartedAt}ms | Response length: ${raw.length} chars`);
+      })
+    );
+    const text = resp.content.map((block: any) => (block.type === "text" ? block.text : "")).join("\n");
+    return extractJsonPayload(text);
+  };
+
+  // Function to call OpenRouter Vision
+  const tryOpenRouter = async (keyOverride?: string, modelOverride?: string) => {
+    const key = (keyOverride || openrouterApiKey || (requestedProvider === "openrouter" ? apiKeyOverride : undefined) || process.env.OPENROUTER_API_KEY || "").trim();
+    if (!key) throw new Error("OPENROUTER_API_KEY is not configured.");
+    const client = getOpenRouterClient(key);
+    if (!client) throw new Error("Failed to initialize OpenRouter client.");
+
+    const requestedModel = (modelOverride || openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001").trim();
+    const candidateModels = (requestedModel === "openrouter/free" || !requestedModel)
+      ? ["google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct", "openai/gpt-4o-mini"]
+      : [requestedModel, "google/gemini-2.0-flash-001", "meta-llama/llama-3.2-11b-vision-instruct"];
+
+    let lastOpenRouterErr: any = null;
+    for (const visionModel of candidateModels) {
+      try {
+        logTrace(`Calling OpenRouter Vision API (model: ${visionModel}, key: ${key.slice(0, 4)}...)...`);
+        const resp = await executeWithPingRetry("openrouter", logTrace, () =>
+          client.chat.completions.create({
+            model: visionModel,
+            messages: [
+              { role: "system", content: systemInstruction },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: "Extract the starting lineup from this physical AFL magnetic whiteboard photo. Return ONLY valid JSON." },
+                  {
+                    type: "image_url",
+                    image_url: {
+                      url: `data:${effectiveMime};base64,${cleanBase64}`,
+                    },
+                  },
+                ],
+              },
+            ],
+          })
+        );
+        const text = resp.choices[0]?.message?.content || "";
+        return extractJsonPayload(text);
+      } catch (err: any) {
+        lastOpenRouterErr = err;
+        logTrace(`OpenRouter model ${visionModel} failed: ${err?.message || err}`);
+      }
     }
+    throw lastOpenRouterErr || new Error("OpenRouter vision request failed.");
+  };
 
-    if (!raw.trim()) {
-      logTrace("WARNING: AI returned an empty response body.");
+  let parsedLineup: any = null;
+  let usedProvider = requestedProvider;
+  let fallbackNote = "";
+  const providerErrors: string[] = [];
+
+  // 1. Try Requested Provider
+  try {
+    if (requestedProvider === "gemini") {
+      parsedLineup = await tryGemini();
+    } else if (requestedProvider === "claude") {
+      parsedLineup = await tryClaude();
+    } else {
+      parsedLineup = await tryOpenRouter();
     }
+  } catch (primaryErr: any) {
+    const errMsg = sanitizeAiErrorMessage(primaryErr, requestedProvider);
+    logTrace(`Primary provider (${requestedProvider}) failed: ${errMsg}`);
+    providerErrors.push(`${requestedProvider.toUpperCase()}: ${errMsg}`);
 
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    logTrace(`Raw response (first 300 chars): ${cleaned.slice(0, 300)}${cleaned.length > 300 ? '...' : ''}`);
+    // 2. Attempt Fallback Chain if configured
+    const fallbackProviders: ("gemini" | "claude" | "openrouter")[] =
+      requestedProvider === "gemini" ? ["claude", "openrouter"] :
+      requestedProvider === "claude" ? ["gemini", "openrouter"] :
+      ["gemini", "claude"];
 
-    let parsed: any;
-    try {
-      parsed = JSON.parse(cleaned);
-      logTrace("JSON parsed successfully.");
-    } catch (parseErr: any) {
-      logTrace(`ERROR: JSON.parse failed — ${parseErr.message || parseErr}`);
-      console.error("Import lineup JSON parse error:", parseErr, cleaned);
-      return res.status(502).json({
-        error: "Could not parse AI response",
-        details: "The AI did not return valid JSON. Try again with a clearer, well-lit photo.",
-        debugLogs,
-      });
+    for (const fb of fallbackProviders) {
+      try {
+        logTrace(`Attempting automatic fallback to ${fb.toUpperCase()}...`);
+        if (fb === "gemini") {
+          parsedLineup = await tryGemini();
+        } else if (fb === "claude") {
+          parsedLineup = await tryClaude();
+        } else {
+          parsedLineup = await tryOpenRouter();
+        }
+        usedProvider = fb;
+        fallbackNote = `Primary provider (${requestedProvider}) failed; successfully extracted lineup using ${fb.toUpperCase()}.`;
+        logTrace(`Fallback to ${fb.toUpperCase()} succeeded!`);
+        break;
+      } catch (fbErr: any) {
+        const fbErrMsg = sanitizeAiErrorMessage(fbErr, fb);
+        logTrace(`Fallback to ${fb.toUpperCase()} failed: ${fbErrMsg}`);
+        providerErrors.push(`${fb.toUpperCase()}: ${fbErrMsg}`);
+      }
     }
+  }
 
-    if (!Array.isArray(parsed.onField)) {
-      logTrace(`ERROR: parsed response missing 'onField' array. Keys received: ${Object.keys(parsed || {}).join(', ') || '(none)'}`);
-      return res.status(502).json({
-        error: "Incomplete lineup extracted",
-        details: "The AI response was missing on-field player data. Try again with a clearer photo.",
-        debugLogs,
-      });
-    }
-    parsed.interchange = Array.isArray(parsed.interchange) ? parsed.interchange : [];
-    parsed.unplaced = Array.isArray(parsed.unplaced) ? parsed.unplaced : [];
-    logTrace(`Extracted ${parsed.onField.length} on-field, ${parsed.interchange.length} interchange, ${parsed.unplaced.length} unplaced player(s).`);
+  // If a valid lineup was extracted
+  if (parsedLineup && Array.isArray(parsedLineup.onField)) {
+    parsedLineup.interchange = Array.isArray(parsedLineup.interchange) ? parsedLineup.interchange : [];
+    parsedLineup.unplaced = Array.isArray(parsedLineup.unplaced) ? parsedLineup.unplaced : [];
+    logTrace(`SUCCESS: Extracted ${parsedLineup.onField.length} on-field, ${parsedLineup.interchange.length} interchange, ${parsedLineup.unplaced.length} unplaced player(s) using ${usedProvider}.`);
 
-    return res.json({ lineup: parsed, provider, debugLogs });
-  } catch (err: any) {
-    logTrace(`FATAL ERROR: ${err.message || String(err)}`);
-    if (err.stack) logTrace(`Stack: ${String(err.stack).slice(0, 500)}`);
-    console.error("Import lineup error:", err);
-
-    let friendlyDetails = err.message || "An error occurred while extracting the lineup from the photo.";
-    const errStr = String(err.message || err);
-    if (errStr.includes("401") || errStr.includes("UNAUTHENTICATED") || errStr.includes("invalid authentication") || errStr.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
-      friendlyDetails = "API Key Authentication Error: The AI API key is missing or invalid. Please configure a valid API key in Admin > Jarvis Settings > API Keys or in the platform Secrets panel.";
-    } else if (errStr.includes("credit balance is too low") || errStr.includes("400") || errStr.includes("402")) {
-      friendlyDetails = "Claude Account Balance Notice: Anthropic API credit balance is too low. Please switch to Gemini in the header or top bar.";
-    } else if (errStr.includes("429") || errStr.includes("RESOURCE_EXHAUSTED") || errStr.includes("Quota")) {
-      friendlyDetails = "Rate limit or quota exceeded. Please try again shortly or switch AI provider in Jarvis settings.";
-    }
-
-    return res.status(500).json({
-      error: "Import lineup processing error",
-      details: friendlyDetails,
+    return res.json({
+      lineup: parsedLineup,
+      provider: usedProvider,
+      notice: fallbackNote || undefined,
       debugLogs,
     });
   }
+
+  // If all AI vision attempts failed
+  logTrace(`All vision attempts failed. Summary: ${providerErrors.join(" | ")}`);
+  return res.status(401).json({
+    error: "Lineup scan failed",
+    details: providerErrors[0] || "Could not authenticate with the AI vision provider. Please check your API key in Admin > Jarvis Settings or try text paste import.",
+    providerErrors,
+    debugLogs,
+  });
 });
 
 app.post("/api/import-drill", async (req, res) => {

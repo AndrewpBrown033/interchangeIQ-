@@ -89,6 +89,7 @@ export default function TrainingScreen({
   const [arrowFrom, setArrowFrom] = useState('');
   const [arrowTo, setArrowTo] = useState('');
   const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'rotation' | 'pressure'>('pass');
+  const [selectedElementToRemove, setSelectedElementToRemove] = useState<string>('');
 
   // AI provider selection
   const isClaudeEnabled = apiKeys?.claudeEnabled !== false;
@@ -226,6 +227,73 @@ export default function TrainingScreen({
       ...currentDiagram,
       arrows
     });
+  };
+
+  const handleRemovePlayer = (label: string) => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const players = (currentDiagram.players || []).filter(p => p.label !== label);
+    handleUpdateDiagram({
+      ...currentDiagram,
+      players
+    });
+  };
+
+  const handleRemoveCone = (index: number) => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const cones = (currentDiagram.cones || []).filter((_, i) => i !== index);
+    handleUpdateDiagram({
+      ...currentDiagram,
+      cones
+    });
+  };
+
+  const handleRemoveArrow = (index: number) => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const arrows = (currentDiagram.arrows || []).filter((_, i) => i !== index);
+    handleUpdateDiagram({
+      ...currentDiagram,
+      arrows
+    });
+  };
+
+  const handleRemoveLastAdded = () => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    
+    if (currentDiagram.arrows && currentDiagram.arrows.length > 0) {
+      handleUpdateDiagram({
+        ...currentDiagram,
+        arrows: currentDiagram.arrows.slice(0, -1)
+      });
+      return;
+    }
+    if (currentDiagram.cones && currentDiagram.cones.length > 0) {
+      handleUpdateDiagram({
+        ...currentDiagram,
+        cones: currentDiagram.cones.slice(0, -1)
+      });
+      return;
+    }
+    if (currentDiagram.players && currentDiagram.players.length > 0) {
+      handleUpdateDiagram({
+        ...currentDiagram,
+        players: currentDiagram.players.slice(0, -1)
+      });
+      return;
+    }
+  };
+
+  const handleRemoveElementCanvas = (type: 'player' | 'cone' | 'arrow', identifier: string | number) => {
+    if (type === 'player') {
+      handleRemovePlayer(String(identifier));
+    } else if (type === 'cone') {
+      handleRemoveCone(Number(identifier));
+    } else if (type === 'arrow') {
+      handleRemoveArrow(Number(identifier));
+    }
   };
 
   const handleClearDiagram = () => {
@@ -1123,6 +1191,7 @@ export default function TrainingScreen({
                     showDimensionLines={showDimensionLines}
                     scalePlayers={scalePlayers}
                     onUpdateDiagram={handleUpdateDiagram}
+                    onRemoveElement={handleRemoveElementCanvas}
                   />
                 </div>
 
@@ -1135,7 +1204,7 @@ export default function TrainingScreen({
                         <span>Tactical Diagram Studio</span>
                       </h4>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        Drag elements on the field, manually place elements, or let InterChangeIQ AI generate a tailored sequence layout.
+                        Drag elements on field, double-click elements to delete, place items, or generate AI step layouts.
                       </p>
                     </div>
 
@@ -1163,6 +1232,15 @@ export default function TrainingScreen({
                       </button>
 
                       <button
+                        onClick={handleRemoveLastAdded}
+                        className="px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer transition flex items-center gap-1"
+                        title="Remove last added player, cone, or link"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Undo Last</span>
+                      </button>
+
+                      <button
                         onClick={handleClearDiagram}
                         className="px-2.5 py-1.5 text-xs font-black text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl cursor-pointer transition"
                         title="Reset Diagram"
@@ -1179,7 +1257,7 @@ export default function TrainingScreen({
                   )}
 
                   {/* Manual Tactical Controls Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                     {/* Panel 1: Add Player */}
                     <div className="bg-white p-3 rounded-xl border border-slate-150 space-y-2">
                       <div className="font-bold text-slate-600 flex items-center gap-1">
@@ -1310,7 +1388,130 @@ export default function TrainingScreen({
                         🔸 Add Cone / Marker
                       </button>
                     </div>
+
+                    {/* Panel 4: Remove / Delete Elements */}
+                    <div className="bg-white p-3 rounded-xl border border-slate-150 flex flex-col justify-between space-y-2">
+                      <div>
+                        <div className="font-bold text-slate-600 flex items-center gap-1 mb-1">
+                          <Trash className="w-3.5 h-3.5 text-rose-500" />
+                          <span>Remove Element</span>
+                        </div>
+                        <select
+                          value={selectedElementToRemove}
+                          onChange={(e) => setSelectedElementToRemove(e.target.value)}
+                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0) && !(activeDrill?.diagram?.arrows?.length || 0)}
+                          className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer truncate"
+                        >
+                          <option value="">-- Select element --</option>
+                          {activeDrill?.diagram?.players?.map((p) => (
+                            <option key={`rm-p-${p.label}`} value={`player:${p.label}`}>
+                              👤 Player {p.label} ({p.kind === 'opp' ? 'Opponent' : p.kind === 'coach' ? 'Coach' : 'Own'})
+                            </option>
+                          ))}
+                          {activeDrill?.diagram?.cones?.map((_, idx) => (
+                            <option key={`rm-c-${idx}`} value={`cone:${idx}`}>
+                              🔸 Cone {idx + 1}
+                            </option>
+                          ))}
+                          {activeDrill?.diagram?.arrows?.map((_, idx) => (
+                            <option key={`rm-a-${idx}`} value={`arrow:${idx}`}>
+                              ➜ Link {idx + 1}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!selectedElementToRemove) return;
+                          const [type, val] = selectedElementToRemove.split(':');
+                          if (type === 'player') handleRemovePlayer(val);
+                          else if (type === 'cone') handleRemoveCone(parseInt(val, 10));
+                          else if (type === 'arrow') handleRemoveArrow(parseInt(val, 10));
+                          setSelectedElementToRemove('');
+                        }}
+                        disabled={!selectedElementToRemove}
+                        className="w-full py-1 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 rounded-lg font-black cursor-pointer transition text-xs flex items-center justify-center gap-1"
+                      >
+                        <Trash className="w-3.5 h-3.5 text-rose-600" />
+                        <span>Delete Selected</span>
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Active Field Elements Interactive List */}
+                  {((activeDrill?.diagram?.players?.length || 0) > 0 || (activeDrill?.diagram?.cones?.length || 0) > 0 || (activeDrill?.diagram?.arrows?.length || 0) > 0) && (
+                    <div className="pt-3 border-t border-slate-200/80 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                          <span>Active Field Elements</span>
+                          <span className="text-[10px] text-slate-400 font-normal lowercase">(click × to remove)</span>
+                        </span>
+                        <button
+                          onClick={handleRemoveLastAdded}
+                          className="text-[10px] font-black text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-md border border-rose-200/80 cursor-pointer transition flex items-center gap-1"
+                          title="Undo / Remove Last Added Element"
+                        >
+                          <RotateCcw className="w-3 h-3 text-rose-500" />
+                          <span>Remove Last</span>
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                        {/* Players */}
+                        {activeDrill?.diagram?.players?.map((p) => (
+                          <span
+                            key={`p-${p.label}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black bg-white text-slate-800 border border-slate-200 shadow-2xs group hover:border-rose-300 transition"
+                          >
+                            <span>{p.kind === 'opp' ? '🔴' : p.kind === 'coach' ? '🔘' : '🔵'}</span>
+                            <span>Player {p.label}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePlayer(p.label)}
+                              className="ml-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded p-0.5 cursor-pointer transition"
+                              title={`Remove Player ${p.label}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {/* Cones */}
+                        {activeDrill?.diagram?.cones?.map((_, idx) => (
+                          <span
+                            key={`c-${idx}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-50 text-amber-900 border border-amber-200/80 shadow-2xs group hover:border-rose-300 transition"
+                          >
+                            <span>🔸 Cone {idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCone(idx)}
+                              className="ml-0.5 text-amber-600 hover:text-rose-600 hover:bg-rose-50 rounded p-0.5 cursor-pointer transition"
+                              title={`Remove Cone ${idx + 1}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {/* Arrows */}
+                        {activeDrill?.diagram?.arrows?.map((_, idx) => (
+                          <span
+                            key={`a-${idx}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black bg-sky-50 text-sky-900 border border-sky-200/80 shadow-2xs group hover:border-rose-300 transition"
+                          >
+                            <span>➜ Link {idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveArrow(idx)}
+                              className="ml-0.5 text-sky-500 hover:text-rose-600 hover:bg-rose-50 rounded p-0.5 cursor-pointer transition"
+                              title={`Remove Tactical Link ${idx + 1}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Step Sequence Scrubber with Dynamic Measurement Cues */}

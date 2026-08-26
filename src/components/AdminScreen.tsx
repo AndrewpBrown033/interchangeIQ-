@@ -260,6 +260,58 @@ export default function AdminScreen({
     error?: string;
   } | null>(null);
 
+  const [pingResult, setPingResult] = useState<{
+    success: boolean;
+    provider: string;
+    latencyMs?: number;
+    reply?: string;
+    error?: string;
+    debugLogs?: string[];
+  } | null>(null);
+  const [isPingingProvider, setIsPingingProvider] = useState<string | null>(null);
+
+  const handlePingAiProvider = async (provider: 'claude' | 'gemini' | 'openrouter') => {
+    setIsPingingProvider(provider);
+    setPingResult(null);
+
+    const apiKey = provider === 'gemini'
+      ? (geminiInput.trim() || apiKeys?.geminiApiKey)
+      : (provider === 'claude'
+        ? (anthropicInput.trim() || apiKeys?.anthropicApiKey)
+        : (openrouterApiKeyInput.trim() || apiKeys?.openrouterApiKey));
+
+    try {
+      const res = await fetch('/api/ping-ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          apiKeyOverride: apiKey,
+          openrouterModel: openrouterModelInput.trim() || apiKeys?.openrouterModel,
+        }),
+      });
+
+      const data = await res.json();
+      setPingResult({
+        success: data.success,
+        provider,
+        latencyMs: data.latencyMs,
+        reply: data.reply || data.message,
+        error: data.error,
+        debugLogs: data.debugLogs || [],
+      });
+    } catch (err: any) {
+      setPingResult({
+        success: false,
+        provider,
+        error: err.message || 'Failed to execute connection ping test.',
+        debugLogs: [String(err)],
+      });
+    } finally {
+      setIsPingingProvider(null);
+    }
+  };
+
   const handleTestJarvisAI = async (provider: 'claude' | 'gemini' | 'openrouter') => {
     setTestingJarvisProvider(provider);
     setJarvisTestResult(null);
@@ -2893,24 +2945,45 @@ export default function AdminScreen({
                     <p className="text-[10px] text-gray-400 font-semibold">
                       Create key at <span className="font-mono">console.anthropic.com</span>
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => handleTestJarvisAI('claude')}
-                      disabled={testingJarvisProvider !== null}
-                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {testingJarvisProvider === 'claude' ? (
-                        <>
-                          <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
-                          <span>Testing Claude...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-3 h-3 fill-current text-indigo-600" />
-                          <span>Test Claude & Debug</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePingAiProvider('claude')}
+                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
+                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Run connection ping test to establish TLS connection and measure latency"
+                      >
+                        {isPingingProvider === 'claude' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
+                            <span>Pinging Claude...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-emerald-600 fill-current" />
+                            <span>Ping Connection</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTestJarvisAI('claude')}
+                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
+                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {testingJarvisProvider === 'claude' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
+                            <span>Testing Claude...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current text-indigo-600" />
+                            <span>Test Claude & Debug</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2992,24 +3065,45 @@ export default function AdminScreen({
                     <p className="text-[10px] text-gray-400 font-semibold">
                       Create key at <span className="font-mono">aistudio.google.com/app/apikey</span>
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => handleTestJarvisAI('gemini')}
-                      disabled={testingJarvisProvider !== null}
-                      className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {testingJarvisProvider === 'gemini' ? (
-                        <>
-                          <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
-                          <span>Testing Gemini...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-3 h-3 fill-current text-blue-600" />
-                          <span>Test Gemini & Debug</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePingAiProvider('gemini')}
+                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
+                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Run connection ping test to establish TLS connection and measure latency"
+                      >
+                        {isPingingProvider === 'gemini' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
+                            <span>Pinging Gemini...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-emerald-600 fill-current" />
+                            <span>Ping Connection</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTestJarvisAI('gemini')}
+                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
+                        className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {testingJarvisProvider === 'gemini' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+                            <span>Testing Gemini...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current text-blue-600" />
+                            <span>Test Gemini & Debug</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -3225,25 +3319,100 @@ export default function AdminScreen({
                     <p className="text-[10px] text-gray-400 font-semibold">
                       Browse models at <span className="font-mono">openrouter.ai/models</span>
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => handleTestJarvisAI('openrouter')}
-                      disabled={testingJarvisProvider !== null}
-                      className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {testingJarvisProvider === 'openrouter' ? (
-                        <>
-                          <Loader2 className="w-3 h-3 animate-spin text-sky-600" />
-                          <span>Testing OpenRouter...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-3 h-3 fill-current text-sky-600" />
-                          <span>Test OpenRouter & Debug</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePingAiProvider('openrouter')}
+                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
+                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Run connection ping test to establish TLS connection and measure latency"
+                      >
+                        {isPingingProvider === 'openrouter' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
+                            <span>Pinging OpenRouter...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-emerald-600 fill-current" />
+                            <span>Ping Connection</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTestJarvisAI('openrouter')}
+                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
+                        className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {testingJarvisProvider === 'openrouter' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-sky-600" />
+                            <span>Testing OpenRouter...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current text-sky-600" />
+                            <span>Test OpenRouter & Debug</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
+                </div>
+              )}
+
+              {/* Ping Diagnostic Output Box */}
+              {pingResult && (
+                <div className={`p-4 rounded-2xl border ${
+                  pingResult.success ? 'bg-slate-950 border-emerald-500/40 text-[var(--green)]' : 'bg-slate-950 border-red-500/40 text-red-400'
+                } space-y-2.5 font-mono text-xs shadow-lg animate-fadeIn`}>
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-sans">
+                    <div className="flex items-center gap-2 font-black text-xs">
+                      <Zap className="w-4 h-4 text-emerald-400 fill-current" />
+                      <span>AI CONNECTION PING TEST: {pingResult.provider.toUpperCase()}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {pingResult.latencyMs !== undefined && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-emerald-400 border border-slate-700">
+                          {pingResult.latencyMs}ms
+                        </span>
+                      )}
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        pingResult.success ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-red-500/20 text-red-300 border border-red-500/30'
+                      }`}>
+                        {pingResult.success ? 'CONNECTED' : 'FAILED'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {pingResult.reply && (
+                    <div className="p-3 bg-slate-900 rounded-xl text-slate-200 text-xs font-sans leading-relaxed border border-slate-800 flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Connection Status:</strong> {pingResult.reply}
+                      </div>
+                    </div>
+                  )}
+
+                  {pingResult.error && (
+                    <div className="p-3 bg-red-950/60 border border-red-800/80 rounded-xl text-red-300 font-sans text-xs">
+                      <strong>Error Details:</strong> {pingResult.error}
+                    </div>
+                  )}
+
+                  {pingResult.debugLogs && pingResult.debugLogs.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Ping Trace Log:</span>
+                      <div className="p-3 bg-black/80 rounded-xl border border-slate-800 space-y-1 text-[11px] leading-relaxed overflow-x-auto max-h-40">
+                        {pingResult.debugLogs.map((log, lIdx) => (
+                          <div key={lIdx} className="whitespace-pre-wrap break-all text-[var(--green)]">
+                            {log}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
