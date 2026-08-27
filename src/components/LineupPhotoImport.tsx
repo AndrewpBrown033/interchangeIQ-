@@ -95,6 +95,120 @@ function findMatch(players: Player[], name: string, number: string): Player | nu
   return byContains || null;
 }
 
+/**
+ * Resizes and compresses raw photos (e.g. 12MP-48MP iPhone camera shots, HEIC format, large JPEGs)
+ * down to max 1600px dimension and converts to lightweight JPEG base64 string.
+ * This prevents HTTP 413 Payload Too Large errors, iOS Safari memory crashes, and network timeouts.
+ */
+async function compressAndResizeImage(
+  file: File,
+  maxDimension: number = 1600,
+  quality: number = 0.85
+): Promise<{ dataUrl: string; mimeType: string; originalSizeKb: number; compressedSizeKb: number }> {
+  const originalSizeKb = Math.round(file.size / 1024);
+
+  return new Promise((resolve) => {
+    let objectUrl = '';
+    try {
+      objectUrl = URL.createObjectURL(file);
+    } catch (e) {
+      fallbackReadFile(file, resolve);
+      return;
+    }
+
+    const img = new Image();
+
+    const cleanup = () => {
+      if (objectUrl) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch (e) {
+          // ignore
+        }
+      }
+    };
+
+    img.onload = () => {
+      try {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          throw new Error('Canvas 2D context unavailable');
+        }
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const mimeType = 'image/jpeg';
+        const dataUrl = canvas.toDataURL(mimeType, quality);
+        cleanup();
+
+        const compressedSizeKb = Math.round((dataUrl.length * 3) / 4 / 1024);
+        resolve({
+          dataUrl,
+          mimeType,
+          originalSizeKb,
+          compressedSizeKb,
+        });
+      } catch (err) {
+        cleanup();
+        fallbackReadFile(file, resolve);
+      }
+    };
+
+    img.onerror = () => {
+      cleanup();
+      fallbackReadFile(file, resolve);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+function fallbackReadFile(
+  file: File,
+  resolve: (res: { dataUrl: string; mimeType: string; originalSizeKb: number; compressedSizeKb: number }) => void
+) {
+  const originalSizeKb = Math.round(file.size / 1024);
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '');
+    const compressedSizeKb = Math.round((dataUrl.length * 3) / 4 / 1024);
+    resolve({
+      dataUrl,
+      mimeType: file.type || 'image/jpeg',
+      originalSizeKb,
+      compressedSizeKb,
+    });
+  };
+  reader.onerror = () => {
+    resolve({
+      dataUrl: '',
+      mimeType: 'image/jpeg',
+      originalSizeKb,
+      compressedSizeKb: 0,
+    });
+  };
+  reader.readAsDataURL(file);
+}
+
 export default function LineupPhotoImport({
   players,
   onUpdatePlayers,
@@ -116,7 +230,8 @@ export default function LineupPhotoImport({
   const [rawText, setRawText] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>('openrouter');
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const libraryInputRef = useRef<HTMLInputElement>(null);
   const lastImageBase64Ref = useRef<{ dataUrl: string; mimeType: string } | null>(null);
 
   const logTrace = (msg: string) => {
@@ -247,23 +362,30 @@ export default function LineupPhotoImport({
     }
   };
 
-  const handleFileSelected = (file: File) => {
+  const handleFileSelected = async (file: File) => {
     setDebugLogs([]);
-    logTrace(`File selected: "${file.name}" | ${file.type || 'unknown type'} | ${(file.size / 1024).toFixed(1)} KB`);
+    setError(null);
+    setErrorDetails(null);
+    setStep('processing');
+    logTrace(`File selected: "${file.name}" | ${file.type || 'unknown format'} | ${(file.size / 1024).toFixed(1)} KB`);
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      lastImageBase64Ref.current = { dataUrl, mimeType: file.type || 'image/jpeg' };
-      handleScanImage(dataUrl, file.type || 'image/jpeg', selectedProvider);
-    };
-    reader.onerror = () => {
-      logTrace('FileReader error — could not read the selected file.');
-      setError('File error');
-      setErrorDetails('Could not read the selected image file from your device.');
+    try {
+      logTrace('Optimizing and scaling image for mobile phone scan...');
+      const { dataUrl, mimeType, originalSizeKb, compressedSizeKb } = await compressAndResizeImage(file);
+      logTrace(`Photo optimized: ${originalSizeKb} KB -> ${compressedSizeKb} KB (${mimeType})`);
+
+      if (!dataUrl) {
+        throw new Error('Image compression returned empty output');
+      }
+
+      lastImageBase64Ref.current = { dataUrl, mimeType };
+      await handleScanImage(dataUrl, mimeType, selectedProvider);
+    } catch (err: any) {
+      logTrace(`Image compression failed: ${err.message || String(err)}`);
+      setError('Image Processing Error');
+      setErrorDetails('Could not process the selected photo on your device. Please try taking another photo or choosing a different image.');
       setStep('upload');
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleTextImport = async () => {
@@ -617,11 +739,11 @@ export default function LineupPhotoImport({
               {activeTab === 'photo' && (
                 <div className="space-y-3">
                   <p className="text-xs text-[var(--muted)] font-medium leading-relaxed">
-                    Snap a photo of your whiteboard magnet board or printed team sheet. InterchangeIQ will identify player names, numbers, and on-field zones.
+                    Snap a photo of your whiteboard magnet board or printed team sheet. Photos taken on iPhone are automatically optimized for maximum accuracy and instant upload.
                   </p>
 
                   <input
-                    ref={fileInputRef}
+                    ref={cameraInputRef}
                     type="file"
                     accept="image/*"
                     capture="environment"
@@ -629,18 +751,50 @@ export default function LineupPhotoImport({
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) handleFileSelected(file);
+                      e.target.value = '';
                     }}
                   />
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full py-9 border-2 border-dashed border-blue-200 rounded-2xl bg-blue-50/40 hover:bg-blue-50 transition flex flex-col items-center gap-2.5 cursor-pointer group"
-                  >
-                    <div className="w-12 h-12 rounded-full bg-blue-100 group-hover:bg-blue-200/80 flex items-center justify-center transition">
-                      <ImagePlus className="w-6 h-6 text-[var(--blue)]" />
-                    </div>
-                    <span className="text-sm font-extrabold text-[var(--navy)]">Take or Choose Team Sheet Photo</span>
-                    <span className="text-[11px] text-gray-400 font-semibold">Supports JPEG, PNG, WEBP • Clear, well-lit shot works best</span>
-                  </button>
+                  <input
+                    ref={libraryInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleFileSelected(file);
+                      e.target.value = '';
+                    }}
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="py-6 px-4 border-2 border-dashed border-blue-300 rounded-2xl bg-blue-50/60 hover:bg-blue-100/70 transition flex flex-col items-center justify-center gap-2 cursor-pointer group text-center shadow-2xs"
+                    >
+                      <div className="w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center transition group-hover:scale-105 shadow-xs">
+                        <Camera className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-[var(--navy)] block">Take Live Photo</span>
+                        <span className="text-[10px] text-gray-500 font-semibold block mt-0.5">Launches iPhone Camera directly</span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => libraryInputRef.current?.click()}
+                      className="py-6 px-4 border-2 border-dashed border-slate-300 rounded-2xl bg-slate-50 hover:bg-slate-100 transition flex flex-col items-center justify-center gap-2 cursor-pointer group text-center shadow-2xs"
+                    >
+                      <div className="w-11 h-11 rounded-full bg-slate-700 text-white flex items-center justify-center transition group-hover:scale-105 shadow-xs">
+                        <ImagePlus className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-[var(--navy)] block">Choose from Library</span>
+                        <span className="text-[10px] text-gray-500 font-semibold block mt-0.5">Select from iPhone Photos</span>
+                      </div>
+                    </button>
+                  </div>
                 </div>
               )}
 
