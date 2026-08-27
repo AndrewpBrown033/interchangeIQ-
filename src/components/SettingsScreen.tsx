@@ -4,6 +4,7 @@ import { Palette, Download, Upload, ClipboardList, RefreshCw, User, Volume2, Vol
 import CsvImportGuide from './CsvImportGuide';
 import ConfirmModal from './ConfirmModal';
 import TeamEditModal from './TeamEditModal';
+import { triggerHaptic } from '../utils/nativeBridge';
 
 interface SettingsScreenProps {
   currentTheme: string;
@@ -388,6 +389,15 @@ export default function SettingsScreen({
   const playSatisfactionVibration = (triggerType: 'timer-end' | 'rotation-due' | 'test') => {
     if (!hapticEnabled) return;
     try {
+      // Trigger native iOS Taptic Engine impact/notification
+      if (triggerType === 'timer-end' || hapticPattern === 'intense') {
+        triggerHaptic('heavy');
+      } else if (triggerType === 'rotation-due') {
+        triggerHaptic('warning');
+      } else {
+        triggerHaptic('medium');
+      }
+
       if (!navigator.vibrate) return;
       let pattern: number[] = [];
 

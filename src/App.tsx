@@ -2300,39 +2300,40 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen bg-[var(--bg)] transition-all ${sidebarCollapsed ? 'ps-16 lg:ps-20' : 'ps-0 lg:ps-60'}`}>
+    <div className={`min-h-screen bg-[var(--bg)] transition-all ps-0 overflow-x-hidden ${sidebarCollapsed ? 'lg:ps-20' : 'lg:ps-60'}`}>
       
       {/* Mobile / Tablet top navigation header */}
-      <header className="flex lg:hidden items-center justify-between px-4 py-3 bg-white border-b border-[var(--line)] sticky top-0 z-50 ios-header">
+      <header className="flex lg:hidden items-center justify-between px-4 py-3 bg-white border-b border-[var(--line)] sticky top-0 z-40 ios-header shadow-2xs">
         <button
           onClick={() => setActiveTab('summary')}
-          className="flex items-center gap-2 cursor-pointer focus:outline-none text-left min-w-0"
+          className="flex items-center gap-2.5 cursor-pointer focus:outline-none text-left min-w-0"
         >
-          <div className="w-8 h-8 rounded-lg bg-white border border-gray-150 flex items-center justify-center text-blue-600 shadow-sm shrink-0 overflow-hidden p-0.5">
+          <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-blue-600 shadow-2xs shrink-0 overflow-hidden p-0.5">
             {activeTeamProfile?.logoUrl || activeTeamProfile?.iconUrl ? (
               <img src={activeTeamProfile.logoUrl || activeTeamProfile.iconUrl} alt={activeTeamProfile.name} className="w-full h-full object-contain" />
             ) : (
               <TrendingUp className="w-5 h-5" strokeWidth={2.5} />
             )}
           </div>
-          <span className="font-black text-sm tracking-tight text-[var(--navy)] truncate max-w-[110px]">
+          <span className="font-black text-sm tracking-tight text-[var(--navy)] truncate max-w-[140px] sm:max-w-[200px]">
             {activeTeamProfile?.name || 'InterchangeIQ'}
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => handleLogout('Logged out manually via mobile header.')}
             title="Log Out"
-            className="p-1.5 text-gray-400 hover:text-red-600 transition shrink-0 cursor-pointer"
+            className="p-2 text-gray-400 hover:text-red-600 transition shrink-0 cursor-pointer rounded-lg hover:bg-gray-100"
           >
-            <LogOut className="w-5 h-5" />
+            <LogOut className="w-4.5 h-4.5" />
           </button>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-1.5 text-gray-500 hover:text-gray-700 cursor-pointer"
+            className="p-2 text-gray-600 hover:text-gray-900 cursor-pointer rounded-lg hover:bg-gray-100"
+            title="Open Menu"
           >
-            <Menu className="w-6 h-6" />
+            <Menu className="w-5.5 h-5.5" />
           </button>
         </div>
       </header>
@@ -2448,23 +2449,23 @@ export default function App() {
       <main className="p-4 lg:p-6 max-w-7xl mx-auto space-y-6 ios-main pb-24 lg:pb-6">
         
         {/* Global Squad & Real-Time Sync Status Bar with Integrated Breadcrumbs */}
-        <div className="bg-white border border-[var(--line)] rounded-2xl p-3 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[var(--line)] rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Squad Switcher & Breadcrumb Trail */}
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-[var(--blue)] flex items-center justify-center font-black text-xs shrink-0 shadow-2xs overflow-hidden p-0.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-[var(--blue)] flex items-center justify-center font-black text-xs shrink-0 shadow-2xs overflow-hidden p-0.5">
               {activeTeamProfile?.logoUrl || activeTeamProfile?.iconUrl ? (
                 <img src={activeTeamProfile.logoUrl || activeTeamProfile.iconUrl} alt={activeTeamProfile.name || 'Team Logo'} className="w-full h-full object-contain" />
               ) : (
-                <ShieldCheck className="w-4.5 h-4.5" />
+                <ShieldCheck className="w-5 h-5 text-blue-600" />
               )}
             </div>
 
             <div className="min-w-0 flex-1 space-y-0.5">
               {/* Breadcrumb Trail */}
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted)] overflow-x-auto scrollbar-none">
+              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted)]">
                 <button
                   onClick={() => handleSelectTab('team')}
-                  className="hover:text-blue-600 transition cursor-pointer shrink-0"
+                  className="hover:text-blue-600 transition cursor-pointer shrink-0 truncate max-w-[90px] sm:max-w-none"
                   title="View Active Squad Roster"
                 >
                   Active Squad
@@ -2472,7 +2473,7 @@ export default function App() {
                 <span className="text-slate-300 font-normal">/</span>
                 <span className="font-black text-blue-600 shrink-0 flex items-center gap-1 text-[11px] normal-case">
                   <span>{TAB_BREADCRUMBS[activeTab]?.icon}</span>
-                  <span>{TAB_BREADCRUMBS[activeTab]?.label || activeTab}</span>
+                  <span className="truncate max-w-[100px] sm:max-w-none">{TAB_BREADCRUMBS[activeTab]?.label || activeTab}</span>
                 </span>
               </div>
 
@@ -2489,7 +2490,7 @@ export default function App() {
           </div>
 
           {/* Action Buttons: Save Status, Back Navigation & Debugger */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
             {/* Interactive Cloud Sync & Save Status Badge */}
             <button
               onClick={() => handleForceSync(undefined, 'Manual Squad Sync')}
@@ -2504,36 +2505,35 @@ export default function App() {
               ) : (
                 <CloudOff className="w-3.5 h-3.5 text-amber-600" />
               )}
-              <span className="hidden sm:inline">
-                {isManualSyncing ? 'Saving changes...' : `Saved ${formatSyncTime(lastSyncedAt)}`}
-              </span>
-              <span className="sm:hidden text-[10px] font-extrabold">
-                {isManualSyncing ? 'Saving' : 'Saved'}
+              <span>
+                {isManualSyncing ? 'Saving...' : `Saved ${formatSyncTime(lastSyncedAt)}`}
               </span>
             </button>
 
-            {previousTab && previousTab !== activeTab && (
-              <button
-                onClick={() => handleSelectTab(previousTab)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl text-xs font-black transition cursor-pointer border border-slate-200 shadow-2xs active:scale-95"
-                title={`Return to ${TAB_BREADCRUMBS[previousTab]?.label || previousTab}`}
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Back to</span>
-                <span>{TAB_BREADCRUMBS[previousTab]?.label.split(' ')[0] || 'Previous'}</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {previousTab && previousTab !== activeTab && (
+                <button
+                  onClick={() => handleSelectTab(previousTab)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl text-xs font-black transition cursor-pointer border border-slate-200 shadow-2xs active:scale-95"
+                  title={`Return to ${TAB_BREADCRUMBS[previousTab]?.label || previousTab}`}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Back to</span>
+                  <span>{TAB_BREADCRUMBS[previousTab]?.label.split(' ')[0] || 'Previous'}</span>
+                </button>
+              )}
 
-            {isDebugEnabled && (
-              <button
-                onClick={() => setIsDebugModalOpen(true)}
-                title="Open Firebase & System Diagnostics Debugger"
-                className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold text-xs flex items-center gap-1.5 transition cursor-pointer border border-blue-200 shadow-2xs active:scale-95"
-              >
-                <Terminal className="w-3.5 h-3.5 text-blue-600" />
-                <span className="hidden sm:inline">Debug</span>
-              </button>
-            )}
+              {isDebugEnabled && (
+                <button
+                  onClick={() => setIsDebugModalOpen(true)}
+                  title="Open Firebase & System Diagnostics Debugger"
+                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold text-xs flex items-center gap-1.5 transition cursor-pointer border border-blue-200 shadow-2xs active:scale-95"
+                >
+                  <Terminal className="w-3.5 h-3.5 text-blue-600" />
+                  <span className="hidden sm:inline">Debug</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
