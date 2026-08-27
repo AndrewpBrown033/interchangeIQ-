@@ -43,9 +43,18 @@ function humanizeLineupError(errorMsg: any, detailsMsg: any, provider: AIProvide
   const combined = `${typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg || '')} ${typeof detailsMsg === 'string' ? detailsMsg : JSON.stringify(detailsMsg || '')}`;
   const lower = combined.toLowerCase();
 
+  let pLabel = 'OpenRouter';
+  if (provider === 'gemini' || lower.includes('generativelanguage.googleapis.com')) {
+    pLabel = 'Google Gemini';
+  } else if (provider === 'claude' || lower.includes('api.anthropic.com')) {
+    pLabel = 'Anthropic Claude';
+  } else {
+    pLabel = 'OpenRouter';
+  }
+
   if (
-    lower.includes('api key not valid') ||
-    lower.includes('api_key_invalid') ||
+    lower.includes('api key') ||
+    lower.includes('api_key') ||
     lower.includes('generativelanguage.googleapis.com') ||
     lower.includes('invalid_argument') ||
     lower.includes('unauthenticated') ||
@@ -54,7 +63,6 @@ function humanizeLineupError(errorMsg: any, detailsMsg: any, provider: AIProvide
     (lower.includes('400') && lower.includes('key')) ||
     (lower.includes('401') && lower.includes('key'))
   ) {
-    const pLabel = lower.includes('generativelanguage') || lower.includes('google') || provider === 'gemini' ? 'Google Gemini' : (provider === 'claude' ? 'Anthropic Claude' : 'OpenRouter');
     return {
       title: `${pLabel} API Key Invalid or Missing`,
       details: `Your ${pLabel} API key is missing or was not recognized. You can enter a valid key below, switch vision engines, or paste team sheet text directly with zero keys required.`,
@@ -635,6 +643,26 @@ export default function LineupPhotoImport({
                             className="text-[10px] text-blue-600 hover:underline font-bold"
                           >
                             Get Free Google Key →
+                          </a>
+                        )}
+                        {selectedProvider === 'openrouter' && (
+                          <a
+                            href="https://openrouter.ai/keys"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] text-emerald-600 hover:underline font-bold"
+                          >
+                            Get OpenRouter Key →
+                          </a>
+                        )}
+                        {selectedProvider === 'claude' && (
+                          <a
+                            href="https://console.anthropic.com/settings/keys"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] text-amber-600 hover:underline font-bold"
+                          >
+                            Get Claude Key →
                           </a>
                         )}
                       </div>

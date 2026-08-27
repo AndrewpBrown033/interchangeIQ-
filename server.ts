@@ -1804,12 +1804,18 @@ Rules:
   for (const prov of providersToAttempt) {
     try {
       if (prov === "openrouter") {
-        parsedLineup = await tryOpenRouter();
+        parsedLineup = await tryOpenRouter(
+          openrouterImageApiKey || openrouterApiKey || apiKeyOverride,
+          openrouterImageModel || openrouterModel
+        );
         usedProvider = "openrouter";
         break;
       } else if (prov === "gemini") {
-        const hasGeminiKey = Boolean(geminiApiKey || (apiKeyOverride && apiKeyOverride.startsWith("AIza")) || process.env.GEMINI_API_KEY);
+        const hasCustomGeminiKey = Boolean((geminiApiKey && !geminiApiKey.startsWith("AIzaDummy")) || (apiKeyOverride && apiKeyOverride.startsWith("AIza")));
+        const hasGeminiKey = Boolean(hasCustomGeminiKey || process.env.GEMINI_API_KEY);
         if (!hasGeminiKey && prov !== requestedProvider) continue;
+        // Don't fallback to Gemini unless a custom user key exists or it was explicitly requested
+        if (prov !== requestedProvider && !hasCustomGeminiKey) continue;
         parsedLineup = await tryGemini();
         usedProvider = "gemini";
         if (prov !== requestedProvider) {
@@ -1817,8 +1823,10 @@ Rules:
         }
         break;
       } else if (prov === "claude") {
-        const hasClaudeKey = Boolean(anthropicApiKey || (apiKeyOverride && apiKeyOverride.startsWith("sk-ant-")) || process.env.ANTHROPIC_API_KEY);
+        const hasCustomClaudeKey = Boolean((anthropicApiKey && !anthropicApiKey.startsWith("sk-ant-dummy")) || (apiKeyOverride && apiKeyOverride.startsWith("sk-ant-")));
+        const hasClaudeKey = Boolean(hasCustomClaudeKey || process.env.ANTHROPIC_API_KEY);
         if (!hasClaudeKey && prov !== requestedProvider) continue;
+        if (prov !== requestedProvider && !hasCustomClaudeKey) continue;
         parsedLineup = await tryClaude();
         usedProvider = "claude";
         if (prov !== requestedProvider) {
@@ -1847,11 +1855,17 @@ Rules:
     });
   }
 
-  // If all AI vision attempts failed
+  // If all AI vision attempts failed, prioritize returning the error for the explicitly requested provider
   logTrace(`All vision attempts failed. Summary: ${providerErrors.join(" | ")}`);
+  const requestedPrefix = `${requestedProvider.toUpperCase()}:`;
+  const primaryErrorItem = providerErrors.find(e => e.startsWith(requestedPrefix)) || providerErrors[0];
+  const primaryDetails = primaryErrorItem
+    ? primaryErrorItem.replace(/^(OPENROUTER|GEMINI|CLAUDE):\s*/, '')
+    : "Could not authenticate with the AI vision provider. Please check your API key in Admin > Jarvis Settings or try text paste import.";
+
   return res.status(401).json({
-    error: "Lineup scan failed",
-    details: providerErrors[0] || "Could not authenticate with the AI vision provider. Please check your API key in Admin > Jarvis Settings or try text paste import.",
+    error: `${requestedProvider === 'openrouter' ? 'OpenRouter' : requestedProvider === 'gemini' ? 'Google Gemini' : 'Anthropic Claude'} Vision Scan Failed`,
+    details: primaryDetails,
     providerErrors,
     debugLogs,
   });

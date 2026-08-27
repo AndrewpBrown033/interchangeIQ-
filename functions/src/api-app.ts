@@ -836,8 +836,17 @@ app.post("/api/test-smtp", async (req, res) => {
 // AI-powered drill import: converts raw pasted drill notes into a structured Drill object
 app.post("/api/import-lineup", async (req, res) => {
   try {
-    const { imageBase64, mimeType, apiKeyOverride } = req.body;
-    const provider: "claude" | "gemini" = req.body.provider === "claude" ? "claude" : "gemini";
+    const {
+      imageBase64,
+      mimeType,
+      apiKeyOverride,
+      openrouterApiKey,
+      openrouterImageApiKey,
+      openrouterModel,
+      openrouterImageModel
+    } = req.body;
+    const provider: "claude" | "gemini" | "openrouter" =
+      req.body.provider === "claude" ? "claude" : req.body.provider === "gemini" ? "gemini" : "openrouter";
 
     if (!imageBase64 || !String(imageBase64).trim()) {
       return res.status(400).json({ error: "imageBase64 is required." });
@@ -847,13 +856,15 @@ app.post("/api/import-lineup", async (req, res) => {
 
     const effectiveKey = provider === "gemini"
       ? (apiKeyOverride || process.env.GEMINI_API_KEY)
-      : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
+      : provider === "claude"
+      ? (apiKeyOverride || process.env.ANTHROPIC_API_KEY)
+      : (openrouterImageApiKey || openrouterApiKey || apiKeyOverride || process.env.OPENROUTER_IMAGE_API_KEY || process.env.OPENROUTER_API_KEY);
 
     if (!effectiveKey) {
-      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
+      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : provider === "claude" ? "ANTHROPIC_API_KEY" : "OPENROUTER_API_KEY";
       return res.status(503).json({
-        error: "AI import not configured",
-        details: `${missingKeyName} is not set on the server. Add a key in Admin > Jarvis Settings > API Keys, or build the lineup manually.`,
+        error: `${provider === 'openrouter' ? 'OpenRouter' : provider === 'gemini' ? 'Google Gemini' : 'Anthropic Claude'} API Key Missing`,
+        details: `${missingKeyName} is not set. Add an API key in Admin > Jarvis Settings > API Keys, or paste team sheet text directly.`,
       });
     }
 
@@ -886,7 +897,31 @@ Rules:
 
     let raw = "";
 
-    if (provider === "gemini") {
+    if (provider === "openrouter") {
+      const openRouterClient = getOpenRouterClient(effectiveKey);
+      if (!openRouterClient) throw new Error("Could not initialize OpenRouter client.");
+
+      const requestedModel = (openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
+      const openRouterResp = await openRouterClient.chat.completions.create({
+        model: requestedModel,
+        messages: [
+          { role: "system", content: systemInstruction },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "Extract the starting lineup from this physical AFL magnetic whiteboard photo. Return ONLY valid JSON." },
+              {
+                type: "image_url",
+                image_url: {
+                  url: `data:${effectiveMime};base64,${cleanBase64}`,
+                },
+              },
+            ],
+          },
+        ],
+      });
+      raw = openRouterResp.choices[0]?.message?.content || "";
+    } else if (provider === "gemini") {
       const geminiClient = apiKeyOverride
         ? new GoogleGenAI({ apiKey: apiKeyOverride, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })
         : ai;
