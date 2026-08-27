@@ -15,6 +15,7 @@
 import express from "express";
 import { GoogleGenAI } from "@google/genai";
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
 
@@ -24,6 +25,20 @@ const app = express();
 
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+
+// Initialize OpenRouter client lazily and safely
+function getOpenRouterClient(apiKeyOverride?: string): OpenAI | null {
+  const key = (apiKeyOverride || process.env.OPENROUTER_IMAGE_API_KEY || process.env.OPENROUTER_API_KEY || "").trim();
+  if (!key) return null;
+  return new OpenAI({
+    baseURL: "https://openrouter.ai/api/v1",
+    apiKey: key,
+    defaultHeaders: {
+      "HTTP-Referer": "https://interchangeiq.web.app",
+      "X-Title": "InterchangeIQ AFL Coaching Agent",
+    },
+  });
+}
 
 // Initialize Gemini API client on the server side (still used by /api/import-drill)
 const ai = new GoogleGenAI({
@@ -899,28 +914,56 @@ Rules:
 
     if (provider === "openrouter") {
       const openRouterClient = getOpenRouterClient(effectiveKey);
-      if (!openRouterClient) throw new Error("Could not initialize OpenRouter client.");
+      if (!openRouterClient) throw new Error("Could not initialize OpenRouter client with the provided key.");
 
       const requestedModel = (openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
-      const openRouterResp = await openRouterClient.chat.completions.create({
-        model: requestedModel,
-        messages: [
-          { role: "system", content: systemInstruction },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "Extract the starting lineup from this physical AFL magnetic whiteboard photo. Return ONLY valid JSON." },
+      const candidateModels = (requestedModel === "openrouter/free" || !requestedModel)
+        ? [
+            "google/gemini-2.0-flash-exp:free",
+            "meta-llama/llama-3.2-11b-vision-instruct:free",
+            "qwen/qwen-2-vl-7b-instruct:free",
+            "google/gemini-2.5-flash",
+            "openrouter/free"
+          ]
+        : [
+            requestedModel,
+            "google/gemini-2.0-flash-exp:free",
+            "meta-llama/llama-3.2-11b-vision-instruct:free",
+            "qwen/qwen-2-vl-7b-instruct:free",
+            "google/gemini-2.5-flash",
+            "openrouter/free"
+          ];
+
+      let lastOpenRouterErr: any = null;
+      for (const visionModel of candidateModels) {
+        try {
+          const openRouterResp = await openRouterClient.chat.completions.create({
+            model: visionModel,
+            messages: [
+              { role: "system", content: systemInstruction },
               {
-                type: "image_url",
-                image_url: {
-                  url: `data:${effectiveMime};base64,${cleanBase64}`,
-                },
+                role: "user",
+                content: [
+                  { type: "text", text: "Extract the starting lineup from this physical AFL magnetic whiteboard photo. Return ONLY valid JSON." },
+                  {
+                    type: "image_url",
+                    image_url: {
+                      url: `data:${effectiveMime};base64,${cleanBase64}`,
+                    },
+                  },
+                ],
               },
             ],
-          },
-        ],
-      });
-      raw = openRouterResp.choices[0]?.message?.content || "";
+          });
+          raw = openRouterResp.choices[0]?.message?.content || "";
+          if (raw.trim()) break;
+        } catch (err: any) {
+          lastOpenRouterErr = err;
+        }
+      }
+      if (!raw.trim() && lastOpenRouterErr) {
+        throw lastOpenRouterErr;
+      }
     } else if (provider === "gemini") {
       const geminiClient = apiKeyOverride
         ? new GoogleGenAI({ apiKey: apiKeyOverride, httpOptions: { headers: { "User-Agent": "aistudio-build" } } })

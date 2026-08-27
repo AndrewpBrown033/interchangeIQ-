@@ -44,9 +44,15 @@ function humanizeLineupError(errorMsg: any, detailsMsg: any, provider: AIProvide
   const lower = combined.toLowerCase();
 
   let pLabel = 'OpenRouter';
-  if (provider === 'gemini' || lower.includes('generativelanguage.googleapis.com')) {
+  if (provider === 'gemini') {
     pLabel = 'Google Gemini';
-  } else if (provider === 'claude' || lower.includes('api.anthropic.com')) {
+  } else if (provider === 'claude') {
+    pLabel = 'Anthropic Claude';
+  } else if (provider === 'openrouter') {
+    pLabel = 'OpenRouter';
+  } else if (lower.includes('generativelanguage.googleapis.com')) {
+    pLabel = 'Google Gemini';
+  } else if (lower.includes('api.anthropic.com')) {
     pLabel = 'Anthropic Claude';
   } else {
     pLabel = 'OpenRouter';
@@ -60,6 +66,7 @@ function humanizeLineupError(errorMsg: any, detailsMsg: any, provider: AIProvide
     lower.includes('unauthenticated') ||
     lower.includes('invalid x-api-key') ||
     lower.includes('incorrect api key') ||
+    lower.includes('user not found') ||
     (lower.includes('400') && lower.includes('key')) ||
     (lower.includes('401') && lower.includes('key'))
   ) {
@@ -72,8 +79,8 @@ function humanizeLineupError(errorMsg: any, detailsMsg: any, provider: AIProvide
 
   if (lower.includes('credit') || lower.includes('402') || lower.includes('balance is too low')) {
     return {
-      title: 'AI Account Credit Balance Required (402)',
-      details: 'Your AI provider balance is empty. You can top up your account, switch to Gemini, or use the free text paste tab.',
+      title: `${pLabel} Account Credit Balance Required (402)`,
+      details: `Your ${pLabel} account balance is empty. You can top up your account, enter a valid key below, or use the free text paste tab.`,
       isKeyIssue: true,
     };
   }
