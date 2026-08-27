@@ -1,4 +1,4 @@
-import { Player, Rotation, Drill, SkillAssessment, TeamProfile, GameHistory, LineupTemplate } from './types';
+import { Player, Rotation, Plan, Drill, SkillAssessment, TeamProfile, GameHistory, LineupTemplate } from './types';
 
 export const APP_VERSION = 'v1.7';
 
@@ -2216,3 +2216,64 @@ export const POSITION_HEIGHT_FACTOR: Record<string, 'Small' | 'Medium' | 'Tall'>
   LBF: 'Medium', CHB: 'Tall', RBF: 'Medium',
   LBP: 'Medium', FB: 'Tall', RBP: 'Medium',
 };
+
+/**
+ * Strict data isolation helper:
+ * Guarantees plans and rotations belong strictly to the target team,
+ * and purges any rotations/moves that reference players from other squads or orphan IDs.
+ */
+export function sanitizeTeamPlansAndRotations(
+  plans: Plan[] | undefined | null,
+  rotations: Rotation[] | undefined | null,
+  players: Player[] | undefined | null,
+  teamId: string
+): { plans: Plan[]; rotations: Rotation[]; activePlanIds: string[] } {
+  const safePlayers = Array.isArray(players) ? players : [];
+  const validPlayerIds = new Set(safePlayers.map((p) => p.id));
+
+  // Scoped plans: keep plans matching this teamId or untagged plans, and tag with teamId
+  let scopedPlans = (Array.isArray(plans) ? plans : [])
+    .filter((p) => !p.teamId || p.teamId === teamId)
+    .map((p) => ({ ...p, teamId: teamId }));
+
+  if (scopedPlans.length === 0) {
+    const defaultPlanId = `plan-${teamId}-q1`;
+    scopedPlans = [{ id: defaultPlanId, name: 'Q1 Rotation', teamId }];
+  }
+
+  const validPlanIds = new Set(scopedPlans.map((p) => p.id));
+
+  // Scoped & sanitized rotations: ONLY keep rotations where:
+  // 1. planId is in validPlanIds (belongs to this team's plans)
+  // 2. outId and inId both exist in current team's player roster
+  // 3. Any 3-way rotation group members exist in current team's player roster
+  const sanitizedRotations = (Array.isArray(rotations) ? rotations : []).filter((r) => {
+    if (!r || !r.planId || !validPlanIds.has(r.planId)) return false;
+    if (r.teamId && r.teamId !== teamId) return false;
+    if (!r.outId || !r.inId) return false;
+    if (!validPlayerIds.has(r.outId) || !validPlayerIds.has(r.inId)) return false;
+    if (r.groupP1Id && !validPlayerIds.has(r.groupP1Id)) return false;
+    if (r.groupP2Id && !validPlayerIds.has(r.groupP2Id)) return false;
+    if (r.groupP3Id && !validPlayerIds.has(r.groupP3Id)) return false;
+    return true;
+  }).map((r) => {
+    // Dynamically keep out/inn player names accurate to current team squad numbers & names
+    const outP = safePlayers.find((p) => p.id === r.outId);
+    const inP = safePlayers.find((p) => p.id === r.inId);
+    return {
+      ...r,
+      teamId: teamId,
+      out: outP ? `#${outP.number} ${outP.name}` : r.out,
+      inn: inP ? `#${inP.number} ${inP.name}` : r.inn,
+    };
+  });
+
+  const activePlanIds = scopedPlans.map((p) => p.id);
+
+  return {
+    plans: scopedPlans,
+    rotations: sanitizedRotations,
+    activePlanIds,
+  };
+}
+

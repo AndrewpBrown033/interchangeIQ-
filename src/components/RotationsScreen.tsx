@@ -110,13 +110,22 @@ export default function RotationsScreen({
 }: RotationsScreenProps) {
   const activeTeamObj = teams?.find((t) => t.id === activeTeamId) || null;
   const activeTeamName = activeTeamObj?.name || 'Active Squad';
-  const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id || '');
+
+  // Scoped plans strictly for this team
+  const scopedPlans = useMemo(() => {
+    const filtered = plans.filter((p) => !p.teamId || !activeTeamId || p.teamId === activeTeamId);
+    if (filtered.length > 0) return filtered;
+    return [{ id: `plan-${activeTeamId || 'default'}-q1`, name: 'Q1 Rotation', teamId: activeTeamId || undefined }];
+  }, [plans, activeTeamId]);
+
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(scopedPlans[0]?.id || '');
 
   React.useEffect(() => {
-    if (!plans.some((p) => p.id === selectedPlanId)) {
-      setSelectedPlanId(plans[0]?.id || '');
+    if (!scopedPlans.some((p) => p.id === selectedPlanId)) {
+      setSelectedPlanId(scopedPlans[0]?.id || '');
     }
-  }, [plans, selectedPlanId]);
+  }, [scopedPlans, selectedPlanId]);
+
   const [showRotationModal, setShowRotationModal] = useState(false);
   const [showThreeWayModal, setShowThreeWayModal] = useState(false);
   const [editingThreeWayData, setEditingThreeWayData] = useState<ThreeWayGroupEditData | null>(null);
@@ -136,7 +145,9 @@ export default function RotationsScreen({
   const [isSavingRot, setIsSavingRot] = useState<boolean>(false);
   const [isRotSaved, setIsRotSaved] = useState<boolean>(false);
 
-  const currentPlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
+  const currentPlan = scopedPlans.find((p) => p.id === selectedPlanId) || scopedPlans[0] || null;
+
+  const validPlayerIds = useMemo(() => new Set(players.map((p) => p.id)), [players]);
 
   // Helper to resolve player's position from Game Day starting lineup template
   const getPlayerPosLabel = (playerId: string) => {
@@ -160,10 +171,18 @@ export default function RotationsScreen({
     };
   };
 
-  // Group current plan's rotations by Quarter
-  const planRotations = rotations
-    .filter((r) => r.planId === (currentPlan?.id || ''))
-    .sort((a, b) => a.quarter - b.quarter || a.minute - b.minute);
+  // Group current plan's rotations by Quarter, strictly scoped to this team and its players
+  const planRotations = useMemo(() => {
+    return rotations
+      .filter((r) => {
+        if (!r) return false;
+        const matchPlan = r.planId === (currentPlan?.id || '');
+        const matchTeam = !r.teamId || !activeTeamId || r.teamId === activeTeamId;
+        const matchPlayers = validPlayerIds.has(r.outId) && validPlayerIds.has(r.inId);
+        return matchPlan && matchTeam && matchPlayers;
+      })
+      .sort((a, b) => a.quarter - b.quarter || a.minute - b.minute);
+  }, [rotations, currentPlan, activeTeamId, validPlayerIds]);
 
   const rotationGaps = useMemo(() => {
     let allGaps: RotationGap[] = [];
@@ -186,12 +205,13 @@ export default function RotationsScreen({
         const p = players.find((pl) => pl.id === gap.playerId);
         if (p && currentPlan) {
           const prefPos = p.positions && p.positions.length > 0 ? p.positions[0] : null;
-          const onFieldPlayerId = Object.values(lineup).find((id) => Boolean(id));
+          const onFieldPlayerId = Object.values(lineup).find((id) => Boolean(id) && validPlayerIds.has(id));
           if (onFieldPlayerId) {
             const outP = players.find((pl) => pl.id === onFieldPlayerId);
             const newRot: Rotation = {
               id: `rot-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
               planId: currentPlan.id,
+              teamId: activeTeamId || undefined,
               quarter: 1,
               minute: 5,
               outId: onFieldPlayerId,
@@ -260,10 +280,10 @@ export default function RotationsScreen({
   };
 
   const handleCreatePlan = () => {
-    const name = prompt('Enter plan name:', `Q${plans.length + 1} Rotation`);
+    const name = prompt('Enter plan name:', `Q${scopedPlans.length + 1} Rotation`);
     if (!name || !name.trim()) return;
     const newPlanId = `plan-${Date.now()}`;
-    const newPlan: Plan = { id: newPlanId, name: name.trim() };
+    const newPlan: Plan = { id: newPlanId, name: name.trim(), teamId: activeTeamId || undefined };
     onUpdatePlans([...plans, newPlan]);
     setSelectedPlanId(newPlanId);
   };
@@ -273,14 +293,15 @@ export default function RotationsScreen({
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return;
     const dupeId = `plan-${Date.now()}`;
-    const dupePlan: Plan = { id: dupeId, name: `${plan.name} Copy` };
+    const dupePlan: Plan = { id: dupeId, name: `${plan.name} Copy`, teamId: activeTeamId || undefined };
 
     // Duplicate all associated rotations
-    const planRotations = rotations.filter((r) => r.planId === planId);
-    const duplicatedRotations = planRotations.map((r) => ({
+    const planRots = rotations.filter((r) => r.planId === planId);
+    const duplicatedRotations = planRots.map((r) => ({
       ...r,
       id: `rot-${Date.now()}-${Math.random()}`,
       planId: dupeId,
+      teamId: activeTeamId || undefined,
       applied: false,
       status: 'scheduled' as const,
     }));
@@ -306,7 +327,7 @@ export default function RotationsScreen({
     onUpdateRotations(rotations.filter((r) => r.planId !== planId));
 
     if (selectedPlanId === planId) {
-      const remaining = plans.filter((p) => p.id !== planId);
+      const remaining = scopedPlans.filter((p) => p.id !== planId);
       setSelectedPlanId(remaining[0]?.id || '');
     }
   };
@@ -314,7 +335,7 @@ export default function RotationsScreen({
   // Auto Build standard Q1 swaps for benched players
   const handleAutoBuild = () => {
     if (!currentPlan) return;
-    const onFieldIds = new Set(Object.values(lineup));
+    const onFieldIds = new Set(Object.values(lineup).filter((pid) => validPlayerIds.has(pid)));
     const onField = players.filter((p) => p.status === 'available' && onFieldIds.has(p.id));
     const onBench = players.filter((p) => p.status === 'available' && !onFieldIds.has(p.id));
 
@@ -330,6 +351,7 @@ export default function RotationsScreen({
       return {
         id: `rot-${Date.now()}-${Math.random()}`,
         planId: currentPlan.id,
+        teamId: activeTeamId || undefined,
         quarter: 1,
         minute: min,
         type: 'bench',
@@ -445,6 +467,7 @@ export default function RotationsScreen({
       const additionalRots: Rotation[] = otherQuarters.map((q) => ({
         id: `rot-${Date.now()}-${Math.random()}`,
         planId: currentPlan.id,
+        teamId: activeTeamId || undefined,
         quarter: q,
         minute: formMinute,
         type: formType,
@@ -466,6 +489,7 @@ export default function RotationsScreen({
       const newRots: Rotation[] = selectedQuarters.map((q) => ({
         id: `rot-${Date.now()}-${Math.random()}`,
         planId: currentPlan.id,
+        teamId: activeTeamId || undefined,
         quarter: q,
         minute: formMinute,
         type: formType,
@@ -650,11 +674,12 @@ export default function RotationsScreen({
           onUpdateLineup={onUpdateLineup}
           rotations={rotations}
           onUpdateRotations={onUpdateRotations}
-          plans={plans}
+          plans={scopedPlans}
           onUpdatePlans={onUpdatePlans}
           activePlanIds={activePlanIds}
           onTogglePlanRunning={onTogglePlanRunning}
           teamName={activeTeamName}
+          activeTeamId={activeTeamId}
         />
       ) : (
         <>
@@ -733,7 +758,7 @@ export default function RotationsScreen({
           </p>
 
           <div className="space-y-3">
-            {plans.map((p) => {
+            {scopedPlans.map((p) => {
               const isActive = selectedPlanId === p.id;
               const isRunning = activePlanIds.includes(p.id);
 
@@ -1444,13 +1469,14 @@ export default function RotationsScreen({
         onClose={() => setShowThreeWayModal(false)}
         players={players}
         lineup={lineup}
-        plans={plans}
+        plans={scopedPlans}
         currentPlanId={selectedPlanId}
         onUpdatePlans={onUpdatePlans}
         rotations={rotations}
         onUpdateRotations={onUpdateRotations}
         editingGroupData={editingThreeWayData}
         teamName={activeTeamName}
+        activeTeamId={activeTeamId}
       />
         </>
       )}

@@ -30,7 +30,7 @@ import { FirebaseDebugModal } from './components/FirebaseDebug';
 // Lucide Icons
 import {
   LayoutDashboard, Play, RefreshCw, Users, History, BarChart3,
-  BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
+  BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
   Sparkles, CheckCircle2, Cloud, CloudOff, Loader2
 } from 'lucide-react';
 
@@ -411,20 +411,25 @@ export default function App() {
   const currentTeamSyncedIdRef = useRef<string | null>(null);
   const lastPublishedSerializedRef = useRef<string>('');
 
-  // Save Toast Feedback State
+  // Save Toast Feedback State with Auto-Minimise
   const [saveToast, setSaveToast] = useState<{
     id: number;
     title: string;
     details?: string;
     timestamp: number;
     type: 'saved' | 'saving' | 'error';
+    isMinimised?: boolean;
   } | null>(null);
 
   const saveToastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const saveToastMinimiseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const showSaveToast = (title: string, details?: string, type: 'saved' | 'saving' | 'error' = 'saved') => {
     if (saveToastTimeoutRef.current) {
       clearTimeout(saveToastTimeoutRef.current);
+    }
+    if (saveToastMinimiseTimeoutRef.current) {
+      clearTimeout(saveToastMinimiseTimeoutRef.current);
     }
     const now = Date.now();
     setSaveToast({
@@ -432,11 +437,19 @@ export default function App() {
       title,
       details,
       timestamp: now,
-      type
+      type,
+      isMinimised: false,
     });
+
+    // Auto-minimise into a sleek, compact status pill after 1.8 seconds
+    saveToastMinimiseTimeoutRef.current = setTimeout(() => {
+      setSaveToast((prev) => (prev && prev.id === now ? { ...prev, isMinimised: true } : prev));
+    }, 1800);
+
+    // Auto-dismiss completely after 6 seconds
     saveToastTimeoutRef.current = setTimeout(() => {
       setSaveToast(null);
-    }, 4500);
+    }, 6000);
   };
 
   const formatSyncTime = (timestamp: number | null) => {
@@ -1933,6 +1946,9 @@ export default function App() {
     settings: { label: 'Settings & Preferences', icon: '⚙️' },
   };
 
+  // Tactical screens where the sidebar automatically collapses to provide maximum field workspace
+  const AUTO_MINIMIZE_TABS = new Set(['rotations', 'lineup', 'gameday', 'game-day', 'plan', 'training', 'summary', 'scoring']);
+
   // Click & Focus Tab Reset logic (Training button opens library view!)
   const handleSelectTab = (tabId: string) => {
     const resolvedTab = TAB_ALIASES[tabId] || tabId;
@@ -1941,6 +1957,11 @@ export default function App() {
       setActiveTab(resolvedTab);
     }
     setMobileMenuOpen(false);
+
+    // Auto-minimise left menu for high-density tactical screens (rotations, gameday, training, scoring)
+    if (AUTO_MINIMIZE_TABS.has(resolvedTab)) {
+      setSidebarCollapsed(true);
+    }
 
     if (resolvedTab === 'training') {
       setTrainingState((prev) => ({
@@ -3006,28 +3027,85 @@ export default function App() {
         })}
       </div>
 
-      {/* Floating Save Status Toast Notification */}
+      {/* Floating Save Status Toast Notification with Auto-Minimise */}
       {saveToast && (
         <div
           key={saveToast.id}
-          className="fixed bottom-16 sm:bottom-6 right-4 sm:right-6 z-50 flex items-center gap-3 px-4 py-3 bg-gray-900/95 backdrop-blur text-white rounded-2xl shadow-2xl border border-gray-800 animate-in fade-in slide-in-from-bottom-4 duration-200 max-w-sm"
+          className={`fixed bottom-16 sm:bottom-6 right-4 sm:right-6 z-50 transition-all duration-300 ease-out ${
+            saveToast.isMinimised
+              ? 'scale-95 opacity-90 hover:opacity-100'
+              : 'scale-100 opacity-100 max-w-sm'
+          }`}
         >
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-4.5 h-4.5 text-emerald-400" strokeWidth={2.5} />
-          </div>
-          <div className="space-y-0.5 text-left min-w-0 flex-1">
-            <p className="text-xs font-black tracking-tight text-white truncate">{saveToast.title}</p>
-            <p className="text-[10px] text-gray-400 font-semibold truncate">
-              {saveToast.details || 'Synced to cloud database'} • {new Date(saveToast.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-            </p>
-          </div>
-          <button
-            onClick={() => setSaveToast(null)}
-            className="p-1 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white transition ml-1 shrink-0 cursor-pointer"
-            title="Dismiss notification"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {saveToast.isMinimised ? (
+            <div
+              onClick={() => setSaveToast((prev) => (prev ? { ...prev, isMinimised: false } : null))}
+              className="group flex items-center gap-2.5 px-3 py-1.5 bg-gray-900/90 hover:bg-gray-900 backdrop-blur text-white rounded-full shadow-xl border border-gray-700/80 cursor-pointer transition active:scale-95 animate-in fade-in zoom-in-95 duration-200"
+              title="Click to expand save details"
+            >
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+              </span>
+              <span className="text-xs font-bold text-gray-200 group-hover:text-white truncate max-w-[170px] sm:max-w-[220px]">
+                {saveToast.title || 'Saved & Synced'}
+              </span>
+              <div className="flex items-center gap-1 pl-1 text-gray-400 border-l border-gray-700/80">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSaveToast((prev) => (prev ? { ...prev, isMinimised: false } : null));
+                  }}
+                  className="p-0.5 hover:text-white rounded transition cursor-pointer"
+                  title="Expand"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSaveToast(null);
+                  }}
+                  className="p-0.5 hover:text-white rounded transition cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 px-4 py-3 bg-gray-900/95 backdrop-blur text-white rounded-2xl shadow-2xl border border-gray-800 animate-in fade-in slide-in-from-bottom-4 duration-200">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4.5 h-4.5 text-emerald-400" strokeWidth={2.5} />
+              </div>
+              <div className="space-y-0.5 text-left min-w-0 flex-1">
+                <p className="text-xs font-black tracking-tight text-white truncate">{saveToast.title}</p>
+                <p className="text-[10px] text-gray-400 font-semibold truncate">
+                  {saveToast.details || 'Synced to cloud database'} • {new Date(saveToast.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0 ml-1">
+                <button
+                  type="button"
+                  onClick={() => setSaveToast((prev) => (prev ? { ...prev, isMinimised: true } : null))}
+                  className="p-1 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white transition cursor-pointer"
+                  title="Minimise alert"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSaveToast(null)}
+                  className="p-1 hover:bg-gray-800 rounded-lg text-gray-400 hover:text-white transition cursor-pointer"
+                  title="Dismiss notification"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

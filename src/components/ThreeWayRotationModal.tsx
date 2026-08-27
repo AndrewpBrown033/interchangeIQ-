@@ -26,6 +26,7 @@ interface ThreeWayRotationModalProps {
   onUpdateRotations: (rotations: Rotation[]) => void;
   editingGroupData?: ThreeWayGroupEditData | null;
   teamName?: string;
+  activeTeamId?: string | null;
 }
 
 export default function ThreeWayRotationModal({
@@ -40,8 +41,14 @@ export default function ThreeWayRotationModal({
   onUpdateRotations,
   editingGroupData,
   teamName = 'Active Squad',
+  activeTeamId,
 }: ThreeWayRotationModalProps) {
-  // Filter available players
+  // Scoped plans for the active team
+  const scopedPlans = useMemo(() => {
+    return plans.filter((p) => !p.teamId || !activeTeamId || p.teamId === activeTeamId);
+  }, [plans, activeTeamId]);
+
+  // Filter available players strictly from the active team squad
   const availablePlayers = players.filter((p) => p.status === 'available');
   const onFieldIds = new Set(Object.values(lineup));
   const fieldPlayers = availablePlayers.filter((p) => onFieldIds.has(p.id));
@@ -91,10 +98,10 @@ export default function ThreeWayRotationModal({
     editingGroupData?.selectedQuarters || [1, 2, 3, 4]
   );
   const [targetPlanOption, setTargetPlanOption] = React.useState<'new' | 'current'>(
-    plans.length > 0 ? 'current' : 'new'
+    scopedPlans.length > 0 ? 'current' : 'new'
   );
   const [selectedExistingPlanId, setSelectedExistingPlanId] = React.useState<string>(
-    editingGroupData?.planId || currentPlanId || plans[0]?.id || ''
+    editingGroupData?.planId || currentPlanId || scopedPlans[0]?.id || ''
   );
   const [newPlanName, setNewPlanName] = React.useState<string>('5-Min 3-Way Rotation Plan');
   const [replaceExisting, setReplaceExisting] = React.useState<boolean>(
@@ -103,6 +110,22 @@ export default function ThreeWayRotationModal({
   const [validationError, setValidationError] = React.useState<string>('');
   const [isSavingPlan, setIsSavingPlan] = React.useState<boolean>(false);
   const [isPlanSaved, setIsPlanSaved] = React.useState<boolean>(false);
+
+  // Synchronize player selection with valid team roster
+  React.useEffect(() => {
+    if (isOpen && availablePlayers.length > 0) {
+      const validIds = new Set(availablePlayers.map((p) => p.id));
+      if (!p1Id || !validIds.has(p1Id)) {
+        setP1Id(fieldPlayers[0]?.id || availablePlayers[0]?.id || '');
+      }
+      if (!p2Id || !validIds.has(p2Id)) {
+        setP2Id(fieldPlayers[1]?.id || availablePlayers[1]?.id || '');
+      }
+      if (!p3Id || !validIds.has(p3Id)) {
+        setP3Id(benchPlayers[0]?.id || availablePlayers[2]?.id || '');
+      }
+    }
+  }, [isOpen, players]);
 
   React.useEffect(() => {
     if (editingGroupData) {
@@ -277,11 +300,11 @@ export default function ThreeWayRotationModal({
 
     let planIdToUse = selectedExistingPlanId;
 
-    if (targetPlanOption === 'new' || !plans.some((p) => p.id === planIdToUse)) {
+    if (targetPlanOption === 'new' || !scopedPlans.some((p) => p.id === planIdToUse)) {
       const generatedPlanId = `plan-${Date.now()}`;
       const name = newPlanName.trim() || '3-Way Rotation Plan';
-      const newPlan: Plan = { id: generatedPlanId, name };
-      onUpdatePlans([...plans, newPlan]);
+      const newPlan: Plan = { id: generatedPlanId, name, teamId: activeTeamId || undefined };
+      onUpdatePlans([...scopedPlans, newPlan]);
       planIdToUse = generatedPlanId;
     }
 
@@ -291,13 +314,14 @@ export default function ThreeWayRotationModal({
     const newRotations: Rotation[] = previewSchedule.map((item) => ({
       id: `rot-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       planId: planIdToUse,
+      teamId: activeTeamId || undefined,
       quarter: item.quarter,
       minute: item.minute,
       type: item.type,
       outId: item.outP.id,
       inId: item.inP.id,
-      out: item.out,
-      inn: item.inn,
+      out: `#${item.outP.number} ${item.outP.name}`,
+      inn: `#${item.inP.number} ${item.inP.name}`,
       note: item.note,
       applied: false,
       status: 'scheduled',
@@ -711,7 +735,7 @@ export default function ThreeWayRotationModal({
                   onChange={(e) => setSelectedExistingPlanId(e.target.value)}
                   className="w-full p-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-gray-900 focus:outline-none cursor-pointer"
                 >
-                  {plans.map((p) => (
+                  {scopedPlans.map((p) => (
                     <option key={`target-p-${p.id}`} value={p.id}>
                       {p.name}
                     </option>

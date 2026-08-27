@@ -1728,28 +1728,29 @@ Rules:
     }
 
     if (!rawKey || rawKey.startsWith("sk-or-dummy") || rawKey.length < 10) {
-      throw new Error("OpenRouter API key is missing or invalid. Please check your key in Admin > Jarvis Settings > API Keys.");
+      throw new Error("OpenRouter Vision API key is missing or invalid. Please check your OpenRouter Vision API key under Admin > Jarvis Settings > Vision AI Engine (or enter your OpenRouter key).");
     }
     const client = getOpenRouterClient(rawKey);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-    const requestedModel = (modelOverride || openrouterImageModel || openrouterModel || process.env.OPENROUTER_IMAGE_MODEL || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
-    const candidateModels = (requestedModel === "openrouter/free" || !requestedModel)
-      ? [
-          "google/gemini-2.0-flash-exp:free",
-          "meta-llama/llama-3.2-11b-vision-instruct:free",
-          "qwen/qwen-2-vl-7b-instruct:free",
-          "google/gemini-2.5-flash",
-          "openrouter/free"
-        ]
-      : [
-          requestedModel,
-          "google/gemini-2.0-flash-exp:free",
-          "meta-llama/llama-3.2-11b-vision-instruct:free",
-          "qwen/qwen-2-vl-7b-instruct:free",
-          "google/gemini-2.5-flash",
-          "openrouter/free"
-        ];
+    const requestedModel = (
+      modelOverride ||
+      openrouterImageModel ||
+      process.env.OPENROUTER_IMAGE_MODEL ||
+      openrouterModel ||
+      process.env.OPENROUTER_MODEL ||
+      "google/gemini-2.5-flash"
+    ).trim();
+
+    const candidateModels = [
+      requestedModel,
+      "google/gemini-2.5-flash",
+      "google/gemini-2.0-flash-001",
+      "meta-llama/llama-3.2-11b-vision-instruct",
+      "qwen/qwen-2-vl-7b-instruct",
+      "google/gemini-2.0-flash-exp:free",
+      "meta-llama/llama-3.2-11b-vision-instruct:free",
+    ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
     let lastOpenRouterErr: any = null;
     for (const visionModel of candidateModels) {
@@ -1790,15 +1791,19 @@ Rules:
   let fallbackNote = "";
   const providerErrors: string[] = [];
 
-  // Determine provider execution order based on user request or key presence
+  // Determine provider execution order strictly matching user's selected engine
   const providersToAttempt: ("openrouter" | "gemini" | "claude")[] = [];
   if (requestedProvider === "gemini") {
-    providersToAttempt.push("gemini", "openrouter", "claude");
+    providersToAttempt.push("gemini");
   } else if (requestedProvider === "claude") {
-    providersToAttempt.push("claude", "openrouter", "gemini");
+    providersToAttempt.push("claude");
   } else {
-    // Default openrouter first, with automatic smart fallback
-    providersToAttempt.push("openrouter", "gemini", "claude");
+    // OpenRouter requested
+    providersToAttempt.push("openrouter");
+    const hasCustomGeminiKey = Boolean((geminiApiKey && !geminiApiKey.startsWith("AIzaDummy")) || (apiKeyOverride && apiKeyOverride.startsWith("AIza")));
+    if (hasCustomGeminiKey) {
+      providersToAttempt.push("gemini");
+    }
   }
 
   for (const prov of providersToAttempt) {

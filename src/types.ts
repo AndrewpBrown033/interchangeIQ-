@@ -5,6 +5,7 @@ export interface Player {
   number: string;
   positions: string[];
   primaryZone: string;
+  teamId?: string;
   gender?: 'Male' | 'Female';
   ageGroup?: 'U10' | 'U12' | 'U14' | 'U16' | 'U18' | 'Seniors';
   status: 'available' | 'away' | 'injured' | 'other_team';
@@ -55,6 +56,7 @@ export interface Score {
 export interface Rotation {
   id: string;
   planId: string;
+  teamId?: string;
   quarter: number;
   minute: number;
   type: 'bench' | 'onfield';
@@ -95,6 +97,7 @@ export interface Rotation {
 export interface Plan {
   id: string;
   name: string;
+  teamId?: string;
 }
 
 export interface LineupTemplate {
