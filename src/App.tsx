@@ -1947,7 +1947,7 @@ export default function App() {
   };
 
   // Tactical screens where the sidebar automatically collapses to provide maximum field workspace
-  const AUTO_MINIMIZE_TABS = new Set(['rotations', 'lineup', 'gameday', 'game-day', 'plan', 'training', 'summary', 'scoring']);
+  const AUTO_MINIMIZE_TABS = new Set(['rotations', 'lineup', 'plan', 'training', 'scoring']);
 
   // Click & Focus Tab Reset logic (Training button opens library view!)
   const handleSelectTab = (tabId: string) => {

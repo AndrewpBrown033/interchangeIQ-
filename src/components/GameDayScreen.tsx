@@ -217,9 +217,8 @@ export default function GameDayScreen({
   const [fieldViewMode, setFieldViewMode] = useState<'field' | 'list'>('field');
   const [assigningSlot, setAssigningSlot] = useState<string | null>(null);
 
-  // Right-hand Side Collapsible Bench Sidebar & Auto-minimize State
+  // Right-hand Side Bench Sidebar State
   const [benchCollapsed, setBenchCollapsed] = useState<boolean>(false);
-  const [autoMinimizeBench, setAutoMinimizeBench] = useState<boolean>(true);
 
   const touchStartX = useRef<number>(0);
   const touchStartY = useRef<number>(0);
@@ -1024,9 +1023,6 @@ export default function GameDayScreen({
     playSatisfactionChime('rotation-due');
     playSatisfactionVibration('test');
     setPendingDragChange(null);
-    if (autoMinimizeBench) {
-      setBenchCollapsed(true);
-    }
   };
 
   // Scheduled Change Execution from Drag Prompt
@@ -1095,9 +1091,6 @@ export default function GameDayScreen({
     playSatisfactionChime('rotation-due');
     playSatisfactionVibration('rotation-due');
     setPendingDragChange(null);
-    if (autoMinimizeBench) {
-      setBenchCollapsed(true);
-    }
   };
 
   // HTML5 Drag events
@@ -2258,92 +2251,75 @@ export default function GameDayScreen({
         )}
       </div>
 
-      {/* Oval Field and Rosters Layout */}
-      <div className="flex flex-col lg:flex-row items-start gap-4 lg:gap-6 relative">
-        {/* Oval Field / Tactical List Container - Expands when bench is collapsed */}
-        <div className={`transition-all duration-300 w-full min-w-0 ${
-          benchCollapsed ? 'lg:flex-1' : 'lg:flex-1 xl:max-w-[calc(100%-380px)]'
-        } space-y-3`}>
-          {/* Layout Mode Selector & Bench Focus Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-2xl border border-gray-150 shadow-xs">
-            <div className="flex items-center gap-2 pl-1">
-              <Smartphone className="w-4 h-4 text-indigo-600 animate-pulse shrink-0" />
-              <div>
-                <span className="text-xs font-black text-[var(--navy)] block leading-tight">Position Layout</span>
-                <span className="text-[9px] text-gray-500 font-bold block mt-0.5">
-                  {benchCollapsed ? 'Field focused • Bench minimized on right' : 'Field & active bench'}
-                </span>
-              </div>
-            </div>
+      {/* Position Layout Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-2xl border border-gray-150 shadow-xs">
+        <div className="flex items-center gap-2 pl-1">
+          <Smartphone className="w-4 h-4 text-indigo-600 animate-pulse shrink-0" />
+          <div>
+            <span className="text-xs font-black text-[var(--navy)] block leading-tight">Position Layout</span>
+            <span className="text-[9px] text-gray-500 font-bold block mt-0.5">
+              Visual Footy Field & Bench Roster • Drag & Drop to rotate
+            </span>
+          </div>
+        </div>
 
-            <div className="flex items-center gap-2 ml-auto flex-wrap">
-              {/* View switch */}
-              <div className="flex bg-gray-100 p-0.5 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setFieldViewMode('field')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-                    fieldViewMode === 'field'
-                      ? 'bg-white text-blue-600 shadow-xs'
-                      : 'text-gray-500 hover:text-gray-800'
-                  }`}
-                >
-                  <span>🏟️</span>
-                  <span>Visual Field</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFieldViewMode('list')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-                    fieldViewMode === 'list'
-                      ? 'bg-white text-blue-600 shadow-xs'
-                      : 'text-gray-500 hover:text-gray-800'
-                  }`}
-                >
-                  <span>📋</span>
-                  <span>Tactical List</span>
-                </button>
-              </div>
-
-              {/* Auto-minimise toggle chip */}
-              <button
-                type="button"
-                onClick={() => setAutoMinimizeBench(!autoMinimizeBench)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border cursor-pointer ${
-                  autoMinimizeBench
-                    ? 'bg-amber-50 text-amber-900 border-amber-200'
-                    : 'bg-gray-50 text-gray-500 border-gray-200 hover:text-gray-700'
-                }`}
-                title={autoMinimizeBench ? 'Auto-minimise is ON (Bench auto-collapses on substitution)' : 'Auto-minimise is OFF'}
-              >
-                <Zap className={`w-3.5 h-3.5 ${autoMinimizeBench ? 'text-amber-600 fill-amber-500' : 'text-gray-400'}`} />
-                <span className="hidden sm:inline text-[11px] font-black">
-                  {autoMinimizeBench ? 'Auto-hide ON' : 'Auto-hide OFF'}
-                </span>
-              </button>
-
-              {/* Bench toggle button */}
-              <button
-                type="button"
-                onClick={() => setBenchCollapsed(!benchCollapsed)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs border ${
-                  benchCollapsed
-                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                }`}
-                title={benchCollapsed ? 'Open Bench sidebar' : 'Minimize Bench sidebar'}
-              >
-                <Users className="w-3.5 h-3.5 text-current shrink-0" />
-                <span>Bench ({benchPlayers.length})</span>
-                {benchCollapsed ? (
-                  <ChevronLeft className="w-3.5 h-3.5 shrink-0 hidden lg:inline" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0 hidden lg:inline" />
-                )}
-              </button>
-            </div>
+        <div className="flex items-center gap-2 ml-auto flex-wrap">
+          {/* View switch */}
+          <div className="flex bg-gray-100 p-0.5 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setFieldViewMode('field')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                fieldViewMode === 'field'
+                  ? 'bg-white text-blue-600 shadow-xs'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <span>🏟️</span>
+              <span>Visual Field</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFieldViewMode('list')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                fieldViewMode === 'list'
+                  ? 'bg-white text-blue-600 shadow-xs'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <span>📋</span>
+              <span>Tactical List</span>
+            </button>
           </div>
 
+          {/* Bench toggle button */}
+          <button
+            type="button"
+            onClick={() => setBenchCollapsed(!benchCollapsed)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs border ${
+              benchCollapsed
+                ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+            }`}
+            title={benchCollapsed ? 'Open Bench sidebar' : 'Minimize Bench sidebar'}
+          >
+            <Users className="w-3.5 h-3.5 text-current shrink-0" />
+            <span>Bench ({benchPlayers.length})</span>
+            {benchCollapsed ? (
+              <ChevronLeft className="w-3.5 h-3.5 shrink-0 hidden lg:inline" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 hidden lg:inline" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Oval Field and Bench Side-by-Side Section */}
+      <div className="flex flex-col lg:flex-row items-stretch gap-4 lg:gap-6 relative">
+        {/* Oval Field / Tactical List Container - Inline with Bench */}
+        <div className={`transition-all duration-300 w-full min-w-0 ${
+          benchCollapsed ? 'lg:flex-1' : 'lg:flex-1'
+        }`}>
           {fieldViewMode === 'list' ? (
             <div className="space-y-3">
               {Object.entries(POSITION_GROUPS).map(([groupName, slots]) => {
@@ -2762,38 +2738,30 @@ export default function GameDayScreen({
             </div>
           </>
         ) : (
-          /* Full Expanded Bench Sidebar on the Right */
-          <div className="w-full lg:w-80 xl:w-96 shrink-0 space-y-4 animate-in fade-in slide-in-from-right-3 duration-200">
+          /* Full Expanded Bench Sidebar on the Right - Aligned Inline with Field */
+          <div className="w-full lg:w-80 xl:w-96 shrink-0 flex flex-col gap-4 animate-in fade-in slide-in-from-right-3 duration-200">
             {/* Bench Roster Card */}
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDropOnBench}
-              className="bg-white rounded-2xl border border-[var(--line)] shadow-sm p-4"
+              className="bg-white rounded-3xl border border-gray-150 shadow-sm p-4 flex flex-col flex-1"
             >
               <div className="border-b border-gray-100 pb-3 mb-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <h3 className="font-black text-sm text-[var(--navy)]">Available Bench ({benchPlayers.length})</h3>
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                    <Users className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-sm text-[var(--navy)] leading-tight">Available Bench ({benchPlayers.length})</h3>
+                    <span className="text-[10px] text-gray-500 font-bold">Drag onto field or tap to position</span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setAutoMinimizeBench(!autoMinimizeBench)}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 border ${
-                      autoMinimizeBench
-                        ? 'bg-amber-50 text-amber-900 border-amber-200'
-                        : 'bg-gray-50 text-gray-500 border-gray-200 hover:text-gray-700'
-                    }`}
-                    title={autoMinimizeBench ? 'Auto-minimise is ON: bench collapses automatically after player placement' : 'Auto-minimise is OFF: bench stays open'}
-                  >
-                    <Zap className={`w-3 h-3 ${autoMinimizeBench ? 'text-amber-600 fill-amber-500' : 'text-gray-400'}`} />
-                    <span className="hidden sm:inline">Auto-hide</span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => setBenchCollapsed(true)}
-                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-black transition flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer"
                     title="Minimize Bench Roster"
                   >
                     <PanelRightClose className="w-3.5 h-3.5" />
@@ -2802,14 +2770,19 @@ export default function GameDayScreen({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
                 {benchPlayers.map((p) => {
                   const isSelected = pendingActionPlayerId === p.id;
                   const isSwiping = swipingPlayerId === p.id;
                   const currentOffset = isSwiping ? swipeOffset : 0;
+                  const zone = p.primaryZone || p.positions?.[0] || 'MID';
+                  const zoneBg =
+                    zone === 'FWD' ? 'bg-[#ea580c]' :
+                    zone === 'MID' ? 'bg-[#1d4ed8]' :
+                    zone === 'DEF' ? 'bg-[#15803d]' : 'bg-[#7e22ce]';
 
                   return (
-                    <div key={p.id} className="relative overflow-hidden rounded-xl border border-gray-100 bg-gray-50 h-[52px] select-none">
+                    <div key={p.id} className="relative overflow-hidden rounded-2xl border border-gray-150 bg-gray-50 h-[56px] select-none shadow-2xs">
                       {/* Background swipe tracks */}
                       {isSwiping && currentOffset > 10 && (
                         <div className="absolute inset-y-0 left-0 right-0 bg-emerald-500 text-white flex items-center pl-3 gap-1">
@@ -2836,16 +2809,19 @@ export default function GameDayScreen({
                           transform: `translateX(${currentOffset}px)`,
                           transition: isSwiping ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
                         }}
-                        className={`absolute inset-0 flex items-center gap-2 p-2 bg-white rounded-xl cursor-pointer hover:bg-gray-100/80 transition-colors ${
+                        className={`absolute inset-0 flex items-center gap-2 p-2 bg-white rounded-2xl cursor-pointer hover:bg-indigo-50/40 transition-colors ${
                           isSelected ? 'ring-2 ring-[var(--amber)] z-10' : ''
                         }`}
                       >
-                        <div className="w-6 h-6 rounded-md bg-[var(--blue)] text-white font-extrabold flex items-center justify-center text-[10px] shrink-0">
+                        <div className={`w-7 h-7 rounded-xl ${zoneBg} text-white font-black flex items-center justify-center text-xs shrink-0 shadow-2xs`}>
                           {p.number}
                         </div>
                         <div className="truncate flex-1">
-                          <b className="text-xs text-[var(--ink)] block truncate">{p.nick || p.name}</b>
-                          <span className="text-[10px] font-bold text-gray-500">{fmt(p.bench)} Bench</span>
+                          <b className="text-xs text-[var(--navy)] block truncate font-black">{p.nick || p.name}</b>
+                          <div className="flex items-center gap-1 mt-0.5">
+                            <span className="text-[9px] font-bold text-gray-500">{fmt(p.bench)}</span>
+                            <span className="text-[8px] font-black px-1 rounded bg-slate-100 text-slate-600 uppercase">{zone}</span>
+                          </div>
                         </div>
                       </div>
                     </div>
