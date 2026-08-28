@@ -369,11 +369,15 @@ export default function AdminScreen({
           debugLogs: data.debugLogs || [],
         });
       } else {
+        let errDesc = data.details || data.error || 'Test call failed.';
+        if (typeof errDesc === 'string' && (errDesc.includes('authentication_error') || errDesc.includes('API key is invalid') || errDesc.includes('401'))) {
+          errDesc = `Authentication error (HTTP 401): The ${provider.toUpperCase()} API key is invalid or unauthorized. Please verify your key in Admin > Jarvis Settings or test OpenRouter.`;
+        }
         setJarvisTestResult({
           success: false,
           provider,
           reply: data.reply || undefined,
-          error: isConnectionIssue ? 'Provider connection or authentication failed.' : (data.details || data.error || 'Test call failed.'),
+          error: isConnectionIssue ? 'Provider connection or authentication failed.' : errDesc,
           debugLogs: data.debugLogs || [],
         });
       }

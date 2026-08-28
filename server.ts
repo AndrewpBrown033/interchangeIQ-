@@ -222,8 +222,22 @@ app.post("/api/ping-ai", async (req, res) => {
   };
 
   const { provider, apiKeyOverride, openrouterModel } = req.body;
-  const requestedProvider: "claude" | "gemini" | "openrouter" | "openrouterImage" =
+  let requestedProvider: "claude" | "gemini" | "openrouter" | "openrouterImage" =
     provider === "claude" ? "claude" : (provider === "gemini" ? "gemini" : (provider === "openrouterImage" ? "openrouterImage" : "openrouter"));
+
+  if (apiKeyOverride && typeof apiKeyOverride === "string") {
+    const trimmedKey = apiKeyOverride.trim();
+    if (trimmedKey.startsWith("sk-or-") && requestedProvider !== "openrouter" && requestedProvider !== "openrouterImage") {
+      logTrace(`Auto-detecting OpenRouter key signature (sk-or-...). Routing ping test to OPENROUTER.`);
+      requestedProvider = "openrouter";
+    } else if (trimmedKey.startsWith("sk-ant-") && requestedProvider !== "claude") {
+      logTrace(`Auto-detecting Anthropic key signature (sk-ant-...). Routing ping test to CLAUDE.`);
+      requestedProvider = "claude";
+    } else if (trimmedKey.startsWith("AIza") && requestedProvider !== "gemini") {
+      logTrace(`Auto-detecting Gemini key signature (AIza...). Routing ping test to GEMINI.`);
+      requestedProvider = "gemini";
+    }
+  }
 
   logTrace(`Initiating AI connection ping test for ${requestedProvider.toUpperCase()}...`);
   const startMs = Date.now();
@@ -762,13 +776,47 @@ ${drillsSummary}`;
           const errMsg = claudeErr.message || String(claudeErr);
           logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
 
+          // Check if OpenRouter is available for auto-fallback
+          const openRouterKey = (process.env.OPENROUTER_API_KEY || (apiKeyOverride && apiKeyOverride.startsWith("sk-or-") ? apiKeyOverride : "")).trim();
+          if (openRouterKey) {
+            logTrace(`[Claude Fallback] Attempting automatic fallback to OpenRouter AI Engine...`);
+            try {
+              const client = getOpenRouterClient(openRouterKey);
+              if (client) {
+                const openRouterMessages: any[] = [
+                  { role: "system", content: systemInstruction },
+                  ...claudeContents.map((c) => ({
+                    role: c.role === 'assistant' ? 'assistant' : 'user',
+                    content: c.content,
+                  })),
+                ];
+                const fallbackModel = (openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
+                const fallbackResp = await client.chat.completions.create({
+                  model: fallbackModel,
+                  messages: openRouterMessages,
+                });
+                const fallbackText = fallbackResp.choices?.[0]?.message?.content?.trim();
+                if (fallbackText) {
+                  logTrace(`[Claude Fallback SUCCESS] OpenRouter fulfilled request in fallback mode (${fallbackText.length} chars generated).`);
+                  return res.json({
+                    reply: fallbackText,
+                    provider: "openrouter",
+                    debugLogs,
+                  });
+                }
+              }
+            } catch (fallbackErr: any) {
+              logTrace(`[Claude Fallback Error] OpenRouter fallback attempt failed: ${fallbackErr.message || String(fallbackErr)}`);
+            }
+          }
+
           let userAdvice = `G'day Coach! I encountered an issue connecting to the Claude API.\n\n`;
           if (errMsg.includes("credit balance is too low") || errMsg.includes("400") || errMsg.includes("402")) {
             userAdvice += `**Claude Billing Notice**: The Anthropic API credit balance is too low to fulfill the request.\n\n👉 **Instant Fix**: Toggle to the **Gemini** or **OpenRouter** provider using the buttons in the header top right! Gemini is configured and ready. Alternatively, add Anthropic API credits or set a custom key in **Admin > Jarvis Settings > API Keys**.`;
-          } else if (errMsg.includes("401") || errMsg.includes("invalid x-api-key")) {
-            userAdvice += `**API Key Error**: The Anthropic API key is invalid. Toggle to **Gemini** or **OpenRouter** using the header selector or enter a valid Anthropic key in **Admin > Jarvis Settings**.`;
+          } else if (errMsg.includes("401") || errMsg.includes("authentication_error") || errMsg.includes("invalid x-api-key") || errMsg.includes("API key is invalid")) {
+            userAdvice += `**API Key Error**: The Anthropic API key is invalid or unauthorized.\n\n👉 **How to fix**: You can switch to **OpenRouter** or **Gemini** using the provider toggle in the top bar. OpenRouter supports multiple models and is set as the default engine.`;
           } else {
-            userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **Gemini** / **OpenRouter** in the top bar.`;
+            userAdvice += `Details: *${errMsg.slice(0, 150)}*\n\nPlease check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **OpenRouter** or **Gemini** in the top bar.`;
           }
 
           userAdvice += `\n\nI have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). Here are top recommended drills from your library:\n\n` +
