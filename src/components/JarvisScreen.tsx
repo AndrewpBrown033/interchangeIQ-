@@ -228,7 +228,7 @@ export default function JarvisScreen({
   const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
-      if (saved === 'gemini' || saved === 'claude' || saved === 'openrouter') return saved;
+      if (saved === 'gemini' || saved === 'openrouter') return saved;
     } catch (_e) {}
     return 'openrouter';
   });
@@ -720,14 +720,55 @@ export default function JarvisScreen({
               </button>
             </div>
 
-            <div className="flex bg-white/10 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-white/15 items-center gap-2" title={`OpenRouter (openrouter.ai) - Model: ${apiKeys?.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free'}`}>
-              <Globe className="w-4 h-4 text-sky-300" />
-              <div className="flex flex-col">
-                <span className="text-xs font-black text-white">OpenRouter AI</span>
-                <span className="text-[9px] text-sky-200 font-mono truncate max-w-[140px]">
-                  {apiKeys?.openrouterModel ? apiKeys.openrouterModel.split('/').pop() : 'openrouter/free'}
-                </span>
-              </div>
+            <div className="flex bg-white/10 backdrop-blur-md p-1 rounded-2xl border border-white/15 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleSetAiProvider('openrouter')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                  aiProvider === 'openrouter'
+                    ? 'bg-sky-500 text-white shadow-md ring-2 ring-sky-300/40'
+                    : 'text-indigo-200 hover:text-white hover:bg-white/10'
+                }`}
+                title="OpenRouter Multi-Model Engine (Default)"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>OpenRouter</span>
+                {aiProvider === 'openrouter' && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></span>
+                )}
+              </button>
+
+              {isGeminiEnabled && (
+                <button
+                  type="button"
+                  onClick={() => handleSetAiProvider('gemini')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                    aiProvider === 'gemini'
+                      ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-300/40'
+                      : 'text-indigo-200 hover:text-white hover:bg-white/10'
+                  }`}
+                  title="Google Gemini AI Engine"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>Gemini</span>
+                </button>
+              )}
+
+              {isClaudeEnabled && (
+                <button
+                  type="button"
+                  onClick={() => handleSetAiProvider('claude')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+                    aiProvider === 'claude'
+                      ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-300/40'
+                      : 'text-indigo-200 hover:text-white hover:bg-white/10'
+                  }`}
+                  title="Anthropic Claude AI Engine"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Claude</span>
+                </button>
+              )}
             </div>
 
             <button

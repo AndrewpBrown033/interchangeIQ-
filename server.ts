@@ -223,7 +223,7 @@ app.post("/api/ping-ai", async (req, res) => {
 
   const { provider, apiKeyOverride, openrouterModel } = req.body;
   const requestedProvider: "claude" | "gemini" | "openrouter" | "openrouterImage" =
-    provider === "claude" ? "claude" : (provider === "openrouter" ? "openrouter" : (provider === "openrouterImage" ? "openrouterImage" : "gemini"));
+    provider === "claude" ? "claude" : (provider === "gemini" ? "gemini" : (provider === "openrouterImage" ? "openrouterImage" : "openrouter"));
 
   logTrace(`Initiating AI connection ping test for ${requestedProvider.toUpperCase()}...`);
   const startMs = Date.now();
@@ -739,7 +739,7 @@ ${drillsSummary}`;
         try {
           const claudeResponse = await executeWithPingRetry("claude", logTrace, () =>
             claudeClient.messages.create({
-              model: "claude-sonnet-5",
+              model: "claude-3-5-sonnet-20241022",
               max_tokens: 2048,
               system: systemInstruction,
               temperature: 0.7,

@@ -98,7 +98,13 @@ export default function TrainingScreen({
   const isGeminiEnabled = apiKeys?.geminiEnabled !== false;
   const isOpenrouterEnabled = apiKeys?.openrouterEnabled !== false;
 
-  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>('openrouter');
+  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
+    try {
+      const saved = localStorage.getItem('iiq_ai_provider');
+      if (saved === 'gemini' || saved === 'openrouter') return saved;
+    } catch (_e) {}
+    return 'openrouter';
+  });
 
   const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
