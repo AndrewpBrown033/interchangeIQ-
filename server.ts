@@ -1460,12 +1460,23 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
   }
 
   if (jsonObj?.error) {
+    const errorType = jsonObj.error.type || jsonObj.type || "";
     const code = jsonObj.error.code;
     const status = jsonObj.error.status;
     const msg = String(jsonObj.error.message || "");
     const reason = jsonObj.error.details?.[0]?.reason || jsonObj.error.reason;
     const domain = jsonObj.error.details?.[0]?.domain || "";
     const service = jsonObj.error.details?.[0]?.metadata?.service || "";
+
+    if (errorType === "authentication_error" || msg.includes("API key is invalid") || msg.includes("invalid x-api-key")) {
+      if (provider.toLowerCase() === "claude" || provider.toLowerCase() === "anthropic" || rawMsg.includes("anthropic")) {
+        return `Anthropic (Claude) API key is invalid or revoked. Please verify or replace your key at console.anthropic.com, update it in Admin > Jarvis Settings > Claude tab, or toggle to OpenRouter / Gemini.`;
+      }
+      if (provider.toLowerCase() === "openrouter" || rawMsg.includes("openrouter")) {
+        return `OpenRouter API key is invalid or revoked. Please check your key at openrouter.ai/keys, update it in Admin > Jarvis Settings > OpenRouter tab, or toggle to Gemini.`;
+      }
+      return `${pName} API key is invalid or unauthorized. Please verify your credentials in Admin > Jarvis Settings.`;
+    }
 
     if (
       code === 400 ||
@@ -1478,7 +1489,10 @@ function sanitizeAiErrorMessage(err: any, provider: string): string {
       domain.includes("googleapis") ||
       service.includes("generativelanguage")
     ) {
-      return `Google Gemini API key is invalid or unauthorized. Please verify or update your key in Admin > AI Settings (or directly in the scanner), or switch to OpenRouter / Claude.`;
+      if (provider.toLowerCase() === "gemini" || domain.includes("googleapis") || service.includes("generativelanguage")) {
+        return `Google Gemini API key is invalid or unauthorized. Please verify or update your key in Admin > AI Settings (or directly in the scanner), or switch to OpenRouter / Claude.`;
+      }
+      return `${pName} API key is invalid or unauthorized (HTTP 401). Please check your key in Admin > Jarvis Settings.`;
     }
     if (code === 429 || status === "RESOURCE_EXHAUSTED" || msg.includes("Quota") || msg.includes("rate limit")) {
       return `${pName} rate limit or quota exceeded (429). Please wait a moment or switch providers.`;

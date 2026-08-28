@@ -2749,6 +2749,64 @@ export default function AdminScreen({
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
+                  {/* Claude Status Card */}
+                  <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
+                    apiKeys?.claudeEnabled !== false ? 'bg-amber-50/50 border-amber-200' : 'bg-gray-50 border-gray-200 opacity-75'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                        apiKeys?.claudeEnabled !== false ? 'bg-amber-500 text-white' : 'bg-gray-300 text-gray-600'
+                      }`}>
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-gray-900 block">Claude (Anthropic) AI Provider</span>
+                        <span className={`text-[10px] font-bold ${apiKeys?.claudeEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
+                          {apiKeys?.claudeEnabled !== false ? 'Active & Configured' : 'Disabled'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProvider('claude', apiKeys?.claudeEnabled === false)}
+                      className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
+                        apiKeys?.claudeEnabled !== false ? 'bg-amber-600 justify-end' : 'bg-gray-300 justify-start'
+                      }`}
+                      title={apiKeys?.claudeEnabled !== false ? 'Click to disable Claude' : 'Click to enable Claude'}
+                    >
+                      <div className="w-4 h-4 rounded-full bg-white shadow-md" />
+                    </button>
+                  </div>
+
+                  {/* Gemini Status Card */}
+                  <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
+                    apiKeys?.geminiEnabled !== false ? 'bg-indigo-50/50 border-indigo-200' : 'bg-gray-50 border-gray-200 opacity-75'
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                        apiKeys?.geminiEnabled !== false ? 'bg-indigo-500 text-white' : 'bg-gray-300 text-gray-600'
+                      }`}>
+                        <Zap className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-gray-900 block">Google Gemini AI Provider</span>
+                        <span className={`text-[10px] font-bold ${apiKeys?.geminiEnabled !== false ? 'text-emerald-600' : 'text-gray-400'}`}>
+                          {apiKeys?.geminiEnabled !== false ? 'Active & Configured' : 'Disabled'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProvider('gemini', apiKeys?.geminiEnabled === false)}
+                      className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
+                        apiKeys?.geminiEnabled !== false ? 'bg-indigo-600 justify-end' : 'bg-gray-300 justify-start'
+                      }`}
+                      title={apiKeys?.geminiEnabled !== false ? 'Click to disable Gemini' : 'Click to enable Gemini'}
+                    >
+                      <div className="w-4 h-4 rounded-full bg-white shadow-md" />
+                    </button>
+                  </div>
+
                   {/* OpenRouter Status Card */}
                   <div className={`p-3.5 rounded-xl border transition-all flex items-center justify-between ${
                     apiKeys?.openrouterEnabled !== false ? 'bg-sky-50/50 border-sky-200' : 'bg-gray-50 border-gray-200 opacity-75'
@@ -2811,7 +2869,329 @@ export default function AdminScreen({
 
 
 
+              {/* Provider Selection Tabs for Key Configuration */}
+              <div className="flex items-center gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => setActiveKeyProvider('claude')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+                    activeKeyProvider === 'claude'
+                      ? 'bg-amber-500 text-white shadow-md'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  }`}
+                >
+                  <Bot className="w-4 h-4" />
+                  <span>Claude (Anthropic)</span>
+                  {apiKeys?.anthropicApiKey && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveKeyProvider('gemini')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+                    activeKeyProvider === 'gemini'
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  }`}
+                >
+                  <Zap className="w-4 h-4" />
+                  <span>Google Gemini</span>
+                  {apiKeys?.geminiApiKey && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveKeyProvider('openrouter')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+                    activeKeyProvider === 'openrouter'
+                      ? 'bg-sky-600 text-white shadow-md'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  }`}
+                >
+                  <Globe className="w-4 h-4" />
+                  <span>OpenRouter Multi-Model</span>
+                  {apiKeys?.openrouterApiKey && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  )}
+                </button>
+              </div>
+
+              {/* Claude (Anthropic) Settings Card */}
+              {activeKeyProvider === 'claude' && (
+                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span>Anthropic Claude API</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                            Direct Integration
+                          </span>
+                        </h4>
+                        <p className="text-[11px] text-gray-400 font-semibold">
+                          Direct high-speed connection to Claude 3.5 Sonnet and Haiku via api.anthropic.com
+                        </p>
+                      </div>
+                    </div>
+                    {apiKeys?.anthropicApiKey && (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        Configured
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                        Anthropic API Key (sk-ant-...)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showAnthropicInput ? 'text' : 'password'}
+                          value={anthropicInput}
+                          onChange={(e) => setAnthropicInput(e.target.value)}
+                          placeholder={apiKeys?.anthropicApiKey ? 'Enter new key to replace...' : 'sk-ant-api03-...'}
+                          className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAnthropicInput((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        >
+                          {showAnthropicInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                      <p className="text-[9px] text-gray-400 mt-1">Get an API key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer" className="text-amber-600 underline font-semibold">console.anthropic.com</a></p>
+                    </div>
+
+                    {apiKeys?.anthropicApiKey && (
+                      <div className="flex flex-col gap-2">
+                        {apiKeys.anthropicApiKey.startsWith('sk-or-') && (
+                          <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Mismatched Key Type Detected!</strong> This key starts with <code>sk-or-</code> which is an <strong>OpenRouter</strong> key, but it is in the Claude field. The app will auto-route, but we recommend placing it in the OpenRouter tab.
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                          <span className="font-mono text-xs text-gray-600 truncate">
+                            {showSavedAnthropicKey ? apiKeys.anthropicApiKey : maskKey(apiKeys.anthropicApiKey)}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowSavedAnthropicKey((v) => !v)}
+                              className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                              title={showSavedAnthropicKey ? 'Hide key' : 'Show full key'}
+                            >
+                              {showSavedAnthropicKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveApiKey('anthropic')}
+                              disabled={isSavingKeys}
+                              className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                            >
+                              Remove Key
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+                    <p className="text-[10px] text-gray-400 font-semibold">
+                      Powered by Anthropic Messages API
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePingAiProvider('claude')}
+                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
+                        className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Run connection ping test to establish TLS connection and measure latency"
+                      >
+                        {isPingingProvider === 'claude' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-amber-600" />
+                            <span>Pinging Claude...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-amber-600 fill-current" />
+                            <span>Ping Claude</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTestJarvisAI('claude')}
+                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
+                        className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {testingJarvisProvider === 'claude' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-amber-600" />
+                            <span>Testing Claude...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current text-amber-600" />
+                            <span>Test Claude & Debug</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Google Gemini Settings Card */}
+              {activeKeyProvider === 'gemini' && (
+                <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                        <Zap className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                          <span>Google Gemini API</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                            Direct Integration
+                          </span>
+                        </h4>
+                        <p className="text-[11px] text-gray-400 font-semibold">
+                          Direct Google AI Studio connection to Gemini 2.5 Flash
+                        </p>
+                      </div>
+                    </div>
+                    {apiKeys?.geminiApiKey && (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        Configured
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                        Gemini API Key (AIza...)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showGeminiInput ? 'text' : 'password'}
+                          value={geminiInput}
+                          onChange={(e) => setGeminiInput(e.target.value)}
+                          placeholder={apiKeys?.geminiApiKey ? 'Enter new key to replace...' : 'AIzaSy...'}
+                          className="w-full p-2.5 pr-10 text-xs border border-gray-200 bg-white rounded-xl text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowGeminiInput((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        >
+                          {showGeminiInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                      <p className="text-[9px] text-gray-400 mt-1">Get an API key at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline font-semibold">aistudio.google.com</a></p>
+                    </div>
+
+                    {apiKeys?.geminiApiKey && (
+                      <div className="flex flex-col gap-2">
+                        {apiKeys.geminiApiKey.startsWith('sk-or-') && (
+                          <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-xs font-semibold leading-relaxed flex items-start gap-2.5">
+                            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Mismatched Key Type Detected!</strong> This key starts with <code>sk-or-</code> which is an <strong>OpenRouter</strong> key. We recommend moving it to the OpenRouter tab.
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+                          <span className="font-mono text-xs text-gray-600 truncate">
+                            {showSavedGeminiKey ? apiKeys.geminiApiKey : maskKey(apiKeys.geminiApiKey)}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowSavedGeminiKey((v) => !v)}
+                              className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                              title={showSavedGeminiKey ? 'Hide key' : 'Show full key'}
+                            >
+                              {showSavedGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveApiKey('gemini')}
+                              disabled={isSavingKeys}
+                              className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer disabled:opacity-50"
+                            >
+                              Remove Key
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+                    <p className="text-[10px] text-gray-400 font-semibold">
+                      Powered by Google GenAI SDK
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePingAiProvider('gemini')}
+                        disabled={isPingingProvider !== null || testingJarvisProvider !== null}
+                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Run connection ping test to establish TLS connection and measure latency"
+                      >
+                        {isPingingProvider === 'gemini' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
+                            <span>Pinging Gemini...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-indigo-600 fill-current" />
+                            <span>Ping Gemini</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTestJarvisAI('gemini')}
+                        disabled={testingJarvisProvider !== null || isPingingProvider !== null}
+                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl font-bold text-[11px] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {testingJarvisProvider === 'gemini' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
+                            <span>Testing Gemini...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current text-indigo-600" />
+                            <span>Test Gemini & Debug</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* OpenRouter / Multi-Model Card */}
+              {activeKeyProvider === 'openrouter' && (
               <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -3062,6 +3442,7 @@ export default function AdminScreen({
                     </div>
                   </div>
                 </div>
+              )}
 
               {/* Vision AI Engine Card */}
               <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-xs space-y-4 animate-fadeIn">
