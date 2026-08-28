@@ -580,7 +580,7 @@ export default function LineupPhotoImport({
                         ? (apiKeys?.openrouterImageModel || apiKeys?.openrouterModel || 'google/gemini-2.5-flash')
                         : selectedProvider === 'gemini'
                         ? 'gemini-2.5-flash'
-                        : 'claude-sonnet-5'}
+                        : 'claude-3-5-sonnet'}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-lg">

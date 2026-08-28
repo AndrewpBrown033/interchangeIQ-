@@ -250,7 +250,7 @@ app.post("/api/ping-ai", async (req, res) => {
 
       await executeWithPingRetry("claude", logTrace, async () => {
         await client.messages.create({
-          model: "claude-sonnet-5",
+          model: "claude-3-5-sonnet-20241022",
           max_tokens: 2,
           messages: [{ role: "user", content: "ping connection test" }],
         });
@@ -710,7 +710,7 @@ ${drillsSummary}`;
           });
         }
       } else {
-        logTrace(`[Claude] Initializing Anthropic SDK with model: claude-sonnet-5`);
+        logTrace(`[Claude] Initializing Anthropic SDK with model: claude-3-5-sonnet-20241022`);
         // Format chat contents for the Claude Messages API
         const claudeContents: { role: 'user' | 'assistant'; content: string }[] = [];
         if (Array.isArray(history) && history.length > 0) {
@@ -1706,7 +1706,7 @@ Rules:
     const mediaType = (effectiveMime === "image/png" ? "image/png" : effectiveMime === "image/webp" ? "image/webp" : effectiveMime === "image/gif" ? "image/gif" : "image/jpeg") as any;
     const resp = await executeWithPingRetry("claude", logTrace, () =>
       client.messages.create({
-        model: "claude-sonnet-5",
+        model: "claude-3-5-sonnet-20241022",
         max_tokens: 2048,
         system: systemInstruction,
         temperature: 0.2,
@@ -1976,7 +1976,7 @@ Rules:
     const client = getAnthropicClient(key);
     if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
     const resp = await client.messages.create({
-      model: "claude-sonnet-5",
+      model: "claude-3-5-sonnet-20241022",
       max_tokens: 1024,
       system: systemInstruction,
       temperature: 0.3,
@@ -2131,7 +2131,7 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const client = getAnthropicClient(key);
     if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
     const resp = await client.messages.create({
-      model: "claude-sonnet-5",
+      model: "claude-3-5-sonnet-20241022",
       max_tokens: 1500,
       system: systemInstruction,
       temperature: 0.3,
