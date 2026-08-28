@@ -27,7 +27,8 @@ import {
   Eye,
   Filter,
   Sliders,
-  Tag
+  Tag,
+  Hourglass
 } from 'lucide-react';
 
 interface PlanModeViewProps {
@@ -209,6 +210,7 @@ export default function PlanModeView({
   const [selectedQuarter, setSelectedQuarter] = useState<number>(currentQuarter);
   // Time selector for staging planned moves
   const [selectedMinute, setSelectedMinute] = useState<number>(7);
+  const [isUntimedMode, setIsUntimedMode] = useState<boolean>(false);
   const [showThreeWayModal, setShowThreeWayModal] = useState(false);
   const [mobileTab, setMobileTab] = useState<'bench' | 'pitch' | 'queue'>('pitch');
   const [queuePlanFilter, setQueuePlanFilter] = useState<string>('all');
@@ -365,7 +367,8 @@ export default function PlanModeView({
       planId: targetPlan?.id || 'default-plan',
       teamId: activeTeamId || undefined,
       quarter: selectedQuarter,
-      minute: selectedMinute,
+      minute: isUntimedMode ? 0 : selectedMinute,
+      isUntimed: isUntimedMode,
       type: isBenchSwap ? 'bench' : 'onfield',
       outId: pOut.id,
       inId: pIn.id,
@@ -377,7 +380,9 @@ export default function PlanModeView({
       inn: isBenchSwap
         ? `ON (${to.slot || 'Bench'}) #${pIn.number} ${pIn.name}`
         : `TO (${to.slot || 'Field'}) #${pIn.number} ${pIn.name}`,
-      note: isBenchSwap ? 'Bench Interchange' : 'On-Field Position Swap',
+      note: isBenchSwap
+        ? (isUntimedMode ? 'Planned Interchange (Untimed)' : 'Bench Interchange')
+        : (isUntimedMode ? 'Planned Position Swap (Untimed)' : 'On-Field Position Swap'),
       applied: false,
       status: 'scheduled',
       origin: 'planMode',
@@ -761,59 +766,101 @@ export default function PlanModeView({
 
               {/* TIMING SELECTION FOR PLANNED MOVE */}
               <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black text-slate-700 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Scheduled Time:</span>
-                  </span>
-                  <span className="text-xs font-extrabold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md border border-amber-300 font-mono">
-                    Q{selectedQuarter} @ {selectedMinute}:00m
-                  </span>
-                </div>
-
-                {/* Minute Stepper */}
-                <div className="flex items-center justify-between gap-1">
+                {/* Mode Selector: Timed vs Untimed */}
+                <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-[10px] font-black">
                   <button
                     type="button"
-                    onClick={() => setSelectedMinute((prev) => Math.max(1, prev - 1))}
-                    className="px-2 py-1 bg-white border border-slate-300 rounded-lg text-slate-700 font-black text-xs hover:bg-slate-100 cursor-pointer"
-                    title="1 minute earlier"
+                    onClick={() => setIsUntimedMode(false)}
+                    className={`flex-1 py-1 rounded-md transition cursor-pointer flex items-center justify-center gap-1 ${
+                      !isUntimedMode
+                        ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
                   >
-                    -1m
+                    <Clock className="w-3 h-3" />
+                    <span>Timed ({selectedMinute}m)</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsUntimedMode(true)}
+                    className={`flex-1 py-1 rounded-md transition cursor-pointer flex items-center justify-center gap-1 ${
+                      isUntimedMode
+                        ? 'bg-indigo-600 text-white font-black shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Hourglass className="w-3 h-3" />
+                    <span>Untimed (No Set Time)</span>
+                  </button>
+                </div>
 
-                  <div className="flex-1 flex items-center justify-center gap-1 bg-white border border-slate-200 rounded-lg py-0.5">
-                    <span className="text-xs font-black text-slate-800 font-mono">{selectedMinute}</span>
-                    <span className="text-[10px] text-slate-500 font-semibold">min mark</span>
+                {!isUntimedMode ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black text-slate-700 flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Scheduled Time:</span>
+                      </span>
+                      <span className="text-xs font-extrabold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md border border-amber-300 font-mono">
+                        Q{selectedQuarter} @ {selectedMinute}:00m
+                      </span>
+                    </div>
+
+                    {/* Minute Stepper */}
+                    <div className="flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMinute((prev) => Math.max(1, prev - 1))}
+                        className="px-2 py-1 bg-white border border-slate-300 rounded-lg text-slate-700 font-black text-xs hover:bg-slate-100 cursor-pointer"
+                        title="1 minute earlier"
+                      >
+                        -1m
+                      </button>
+
+                      <div className="flex-1 flex items-center justify-center gap-1 bg-white border border-slate-200 rounded-lg py-0.5">
+                        <span className="text-xs font-black text-slate-800 font-mono">{selectedMinute}</span>
+                        <span className="text-[10px] text-slate-500 font-semibold">min mark</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMinute((prev) => Math.min(30, prev + 1))}
+                        className="px-2 py-1 bg-white border border-slate-300 rounded-lg text-slate-700 font-black text-xs hover:bg-slate-100 cursor-pointer"
+                        title="1 minute later"
+                      >
+                        +1m
+                      </button>
+                    </div>
+
+                    {/* Quick Minute Preset Pills */}
+                    <div className="flex flex-wrap gap-1">
+                      {[2, 5, 7, 10, 12, 15].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setSelectedMinute(m)}
+                          className={`flex-1 py-0.5 text-[10px] font-black rounded border transition cursor-pointer ${
+                            selectedMinute === m
+                              ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-xs'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {m}'
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="bg-indigo-50/80 border border-indigo-200 p-2.5 rounded-lg text-[11px] text-indigo-950 space-y-1">
+                    <div className="flex items-center gap-1.5 font-extrabold text-indigo-900">
+                      <Hourglass className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Planned Rotation (Untimed)</span>
+                    </div>
+                    <p className="text-indigo-800 text-[10.5px] leading-tight">
+                      This rotation will be saved for <b>Q{selectedQuarter}</b> without a fixed minute. Review & apply it on Game Day whenever ready.
+                    </p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMinute((prev) => Math.min(30, prev + 1))}
-                    className="px-2 py-1 bg-white border border-slate-300 rounded-lg text-slate-700 font-black text-xs hover:bg-slate-100 cursor-pointer"
-                    title="1 minute later"
-                  >
-                    +1m
-                  </button>
-                </div>
-
-                {/* Quick Minute Preset Pills */}
-                <div className="flex flex-wrap gap-1">
-                  {[2, 5, 7, 10, 12, 15].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setSelectedMinute(m)}
-                      className={`flex-1 py-0.5 text-[10px] font-black rounded border transition cursor-pointer ${
-                        selectedMinute === m
-                          ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-xs'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {m}'
-                    </button>
-                  ))}
-                </div>
+                )}
               </div>
 
               {substituteMode && (
@@ -822,7 +869,11 @@ export default function PlanModeView({
                     ? '1. Tap a player on the field to substitute out.'
                     : '2. Now tap a bench player (interchange) or field player (infield swap).'}
                   <br />
-                  <span className="text-slate-700 font-bold">Planned for Q{selectedQuarter} @ {selectedMinute} min mark.</span>
+                  <span className="text-slate-700 font-bold">
+                    {isUntimedMode
+                      ? `Planned for Q${selectedQuarter} (Untimed • Ready on Call).`
+                      : `Planned for Q${selectedQuarter} @ ${selectedMinute} min mark.`}
+                  </span>
                 </p>
               )}
 
@@ -1710,12 +1761,19 @@ function MoveCard({
 
         {/* Scheduled Time Stepper & Badge */}
         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center bg-white border border-slate-200 rounded-md px-1 py-0.2 gap-1 text-[10px] font-black text-amber-800 font-mono shadow-2xs">
-            <Clock className="w-3 h-3 text-amber-600" />
-            <span>{rot.minute}:00m</span>
-          </div>
+          {rot.isUntimed || rot.minute === 0 ? (
+            <div className="flex items-center bg-indigo-50 border border-indigo-200 rounded-md px-1.5 py-0.5 gap-1 text-[10px] font-black text-indigo-950 shadow-2xs">
+              <Hourglass className="w-3 h-3 text-indigo-600" />
+              <span>Untimed • On Call</span>
+            </div>
+          ) : (
+            <div className="flex items-center bg-white border border-slate-200 rounded-md px-1 py-0.2 gap-1 text-[10px] font-black text-amber-800 font-mono shadow-2xs">
+              <Clock className="w-3 h-3 text-amber-600" />
+              <span>{rot.minute}:00m</span>
+            </div>
+          )}
 
-          {onUpdateMinute && (
+          {onUpdateMinute && !rot.isUntimed && rot.minute > 0 && (
             <div className="flex items-center">
               <button
                 type="button"

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Player, Score, Rotation, Plan, GameInfo, ApiKeySettings, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, normalizePosition, getZoneForPosition, matchPositions, stripSideFromPosition, detectRotationGaps, RotationGap, POSITION_FULL_NAMES, PLAYING_TEMPLATES, getPositionsForTemplate, getPositionGroupsForTemplate, AGE_GROUPS, getDefaultTemplateForAgeGroup } from '../constants';
-import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2 } from 'lucide-react';
+import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2, ClipboardList, Hourglass, Trash2, ListPlus } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import LineupPhotoImport from './LineupPhotoImport';
 import { triggerHaptic } from '../utils/nativeBridge';
@@ -199,6 +199,15 @@ export default function GameDayScreen({
   const [scheduleMinute, setScheduleMinute] = useState<number>(5);
   const [scheduleNote, setScheduleNote] = useState<string>('');
   const [isSchedulingMode, setIsSchedulingMode] = useState<boolean>(false);
+  const [substitutionModalTab, setSubstitutionModalTab] = useState<'untimed' | 'scheduled'>('untimed');
+
+  // Quick Untimed Planned Sub Modal state
+  const [showQuickUntimedModal, setShowQuickUntimedModal] = useState<boolean>(false);
+  const [quickUntimedOutId, setQuickUntimedOutId] = useState<string>('');
+  const [quickUntimedInId, setQuickUntimedInId] = useState<string>('');
+  const [quickUntimedQuarter, setQuickUntimedQuarter] = useState<number>(1);
+  const [quickUntimedNote, setQuickUntimedNote] = useState<string>('');
+  const [untimedFilterQuarter, setUntimedFilterQuarter] = useState<'current' | 'all'>('current');
 
   // Player Action Menu state
   const [actionMenuPlayerId, setActionMenuPlayerId] = useState<string | null>(null);
@@ -556,12 +565,24 @@ export default function GameDayScreen({
     (r) => (activePlanIds.length === 0 || activePlanIds.includes(r.planId) || r.origin === 'planMode' || !r.planId) && (r.outId || r.inId)
   );
 
-  const dueRotations = plannedRotations.filter(
-    (r) => !r.applied && r.quarter === score.quarter && r.minute <= elapsedMinute
+  // Untimed planned substitutions for the active quarter (ready on coach's call without a timer)
+  const untimedPlannedRotations = plannedRotations.filter(
+    (r) => !r.applied && (r.isUntimed || r.minute === 0) && (r.quarter === score.quarter || !r.quarter || r.quarter === 0)
   );
 
+  // All untimed planned substitutions across all quarters
+  const allUntimedRotations = plannedRotations.filter(
+    (r) => !r.applied && (r.isUntimed || r.minute === 0)
+  );
+
+  // Timed rotations that have reached or passed their scheduled minute mark
+  const dueRotations = plannedRotations.filter(
+    (r) => !r.applied && !r.isUntimed && r.minute > 0 && r.quarter === score.quarter && r.minute <= elapsedMinute
+  );
+
+  // Next upcoming timed rotation in this quarter
   const nextRotation = plannedRotations
-    .filter((r) => !r.applied && r.quarter === score.quarter && r.minute > elapsedMinute)
+    .filter((r) => !r.applied && !r.isUntimed && r.minute > 0 && r.quarter === score.quarter && r.minute > elapsedMinute)
     .sort((a, b) => a.minute - b.minute)[0] || null;
 
   // Beep whenever a new rotation becomes due
@@ -1025,8 +1046,8 @@ export default function GameDayScreen({
     setPendingDragChange(null);
   };
 
-  // Scheduled Change Execution from Drag Prompt
-  const handleConfirmScheduledChange = () => {
+  // Scheduled or Untimed Change Execution from Drag Prompt
+  const handleConfirmPlannedChange = (isUntimed: boolean = false) => {
     if (!pendingDragChange) return;
 
     const movingPlayer = players.find((p) => p.id === pendingDragChange.playerId);
@@ -1073,13 +1094,14 @@ export default function GameDayScreen({
       planId,
       teamId: activeTeamId || undefined,
       quarter: scheduleQuarter,
-      minute: scheduleMinute,
+      minute: isUntimed ? 0 : scheduleMinute,
+      isUntimed: isUntimed,
       type: pendingDragChange.type === 'bench' ? 'bench' : 'onfield',
       outId,
       inId,
       out: outDesc,
       inn: inDesc,
-      note: scheduleNote.trim() || `Scheduled change for Q${scheduleQuarter} @ ${scheduleMinute}m (${movingPlayer.name})`,
+      note: scheduleNote.trim() || (isUntimed ? `Planned substitute for Q${scheduleQuarter} (Untimed • Ready on Call)` : `Scheduled change for Q${scheduleQuarter} @ ${scheduleMinute}m (${movingPlayer.name})`),
       applied: false,
       status: 'scheduled',
       outSlot: pendingDragChange.sourceSlot || pendingDragChange.targetSlot,
@@ -1091,6 +1113,58 @@ export default function GameDayScreen({
     playSatisfactionChime('rotation-due');
     playSatisfactionVibration('rotation-due');
     setPendingDragChange(null);
+    setAlertCollapsed(false);
+  };
+
+  const handleConfirmScheduledChange = () => {
+    handleConfirmPlannedChange(false);
+  };
+
+  // Quick Untimed Sub Handler (from Coach Action Panel button)
+  const handleSaveQuickUntimedSub = () => {
+    if (!quickUntimedOutId || !quickUntimedInId) return;
+    if (quickUntimedOutId === quickUntimedInId) return;
+
+    const outP = players.find((p) => p.id === quickUntimedOutId);
+    const inP = players.find((p) => p.id === quickUntimedInId);
+    if (!outP || !inP) return;
+
+    const outSlot = Object.keys(lineup).find((k) => lineup[k] === outP.id);
+    const inSlot = Object.keys(lineup).find((k) => lineup[k] === inP.id);
+    const planId = activePlanIds[0] || plans[0]?.id || 'game-rotations';
+
+    const newRot: Rotation = {
+      id: `rot-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      planId,
+      teamId: activeTeamId || undefined,
+      quarter: quickUntimedQuarter,
+      minute: 0,
+      isUntimed: true,
+      type: (!outSlot || !inSlot) ? 'bench' : 'onfield',
+      outId: outP.id,
+      inId: inP.id,
+      outSlot: outSlot,
+      inSlot: inSlot,
+      out: outSlot ? `OFF [${outSlot}] #${outP.number} ${outP.nick || outP.name}` : `OFF #${outP.number} ${outP.nick || outP.name}`,
+      inn: inSlot ? `ON [${inSlot}] #${inP.number} ${inP.nick || inP.name}` : `ON #${inP.number} ${inP.nick || inP.name}`,
+      note: quickUntimedNote.trim() || `Planned substitute for Q${quickUntimedQuarter} (Untimed)`,
+      applied: false,
+      status: 'scheduled',
+      origin: 'planMode',
+    };
+
+    onUpdateRotations([...rotations, newRot]);
+    playSatisfactionChime('rotation-due');
+    playSatisfactionVibration('rotation-due');
+    setShowQuickUntimedModal(false);
+    setQuickUntimedOutId('');
+    setQuickUntimedInId('');
+    setQuickUntimedNote('');
+    setAlertCollapsed(false);
+  };
+
+  const handleDeletePlannedRotation = (rotId: string) => {
+    onUpdateRotations(rotations.filter((r) => r.id !== rotId));
   };
 
   // HTML5 Drag events
@@ -1955,7 +2029,149 @@ export default function GameDayScreen({
               </div>
             )}
 
-            {/* Due Rotations */}
+            {/* Planned Substitutions Queue (Ready on Coach's Call / Untimed) */}
+            <div className="bg-indigo-50/80 border-2 border-indigo-200 p-3.5 sm:p-4 rounded-2xl space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 bg-indigo-600 text-white rounded-lg shadow-xs">
+                    <Hourglass className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <b className="text-xs font-black text-indigo-950 uppercase tracking-wide">
+                        Planned Substitutions (No Set Time)
+                      </b>
+                      <span className="text-[10px] font-black bg-indigo-200/90 text-indigo-950 px-2 py-0.5 rounded-md">
+                        {untimedFilterQuarter === 'all' ? allUntimedRotations.length : untimedPlannedRotations.length} Ready
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-indigo-800 font-medium">
+                      Plan rotations at the start of the game or during quarters without setting clock minutes — execute on your call
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Quarter filter switch */}
+                  <div className="flex items-center bg-white border border-indigo-200 rounded-lg p-0.5 text-[10px] font-black">
+                    <button
+                      type="button"
+                      onClick={() => setUntimedFilterQuarter('current')}
+                      className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                        untimedFilterQuarter === 'current'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-indigo-900 hover:bg-indigo-50'
+                      }`}
+                    >
+                      Q{score.quarter} Current ({untimedPlannedRotations.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUntimedFilterQuarter('all')}
+                      className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                        untimedFilterQuarter === 'all'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-indigo-900 hover:bg-indigo-50'
+                      }`}
+                    >
+                      All Match ({allUntimedRotations.length})
+                    </button>
+                  </div>
+
+                  {/* Add planned sub button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickUntimedQuarter(score.quarter || 1);
+                      setShowQuickUntimedModal(true);
+                    }}
+                    className="px-3 py-1.5 text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Plan Untimed Sub</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Display untimed planned substitutions list */}
+              {((untimedFilterQuarter === 'all' ? allUntimedRotations : untimedPlannedRotations).length > 0) ? (
+                <div className="space-y-2">
+                  {(untimedFilterQuarter === 'all' ? allUntimedRotations : untimedPlannedRotations).map((r) => (
+                    <div
+                      key={r.id}
+                      className="bg-white border border-indigo-200/90 rounded-xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs hover:border-indigo-400 transition"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[10px] font-black bg-indigo-100 text-indigo-950 px-2 py-0.5 rounded-md border border-indigo-200">
+                            Q{r.quarter || score.quarter} • Ready on Call
+                          </span>
+                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-500">
+                            {r.type === 'onfield' ? 'Field Position Swap' : 'Bench Interchange'}
+                          </span>
+                        </div>
+                        <b className="text-sm font-extrabold text-slate-900 block truncate">
+                          {r.out} ➔ {r.inn}
+                        </b>
+                        {r.note && (
+                          <p className="text-[11px] text-slate-500 font-medium italic">
+                            💬 "{r.note}"
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
+                        <button
+                          type="button"
+                          onClick={() => setGuidedRotationId(r.id)}
+                          className="px-2.5 py-1.5 text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 rounded-lg transition cursor-pointer"
+                        >
+                          Guide Swap
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyRotation(r.id)}
+                          className="px-3.5 py-1.5 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        >
+                          <Zap className="w-3.5 h-3.5 fill-current text-amber-300" />
+                          <span>⚡ Apply Now</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePlannedRotation(r.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                          title="Remove planned rotation"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-white/90 border border-dashed border-indigo-200 rounded-xl p-3.5 text-center space-y-1.5">
+                  <p className="text-xs font-bold text-indigo-950">
+                    No untimed planned substitutions queued for {untimedFilterQuarter === 'all' ? 'the match' : `Q${score.quarter}`}.
+                  </p>
+                  <p className="text-[11px] text-slate-500 font-medium max-w-lg mx-auto">
+                    Before the game or between quarters, you can drag players onto the field or click <b>Plan Untimed Sub</b> to prepare planned substitutions without committing to clock minutes.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickUntimedQuarter(score.quarter || 1);
+                      setShowQuickUntimedModal(true);
+                    }}
+                    className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black rounded-xl transition shadow-2xs cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Add Planned Substitute</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Due Rotations (Timed) */}
             {dueRotations.length > 0 ? (
               <div className="bg-red-50 border-l-4 border-[var(--red)] p-3.5 rounded-xl space-y-3">
                 <b className="text-xs font-black text-red-900 block flex items-center gap-1.5">
@@ -2209,19 +2425,44 @@ export default function GameDayScreen({
               )}
             </div>
 
-            {/* Next Scheduled */}
+            {/* Next Scheduled & Planned Substitutions Summary */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-gray-100 pt-3">
               <div>
-                <span className="text-[10px] font-black text-[var(--muted)] uppercase tracking-wider block mb-1">
-                  Next Scheduled Changes
+                <span className="text-[10px] font-black text-[var(--muted)] uppercase tracking-wider block mb-1 flex items-center gap-1.5">
+                  <Clock className="w-3 h-3 text-indigo-600" />
+                  <span>Scheduled & Planned Rotations Q{score.quarter}</span>
                 </span>
-                {nextRotation ? (
-                  <div className="text-xs font-bold text-gray-700">
-                    At {nextRotation.minute} min: {nextRotation.out} ➔ {nextRotation.inn}
-                  </div>
-                ) : (
-                  <div className="text-xs text-gray-400 font-semibold">No more rotations in this quarter.</div>
-                )}
+                <div className="space-y-1.5">
+                  {untimedPlannedRotations.length > 0 && (
+                    <div className="text-xs font-bold text-indigo-900 bg-indigo-50/80 border border-indigo-200 p-2 rounded-lg flex items-center justify-between gap-2">
+                      <div className="truncate">
+                        <span className="text-[10px] font-black uppercase text-indigo-600 mr-1.5">⏳ Untimed:</span>
+                        <span>{untimedPlannedRotations[0].out} ➔ {untimedPlannedRotations[0].inn}</span>
+                        {untimedPlannedRotations.length > 1 && (
+                          <span className="text-[10px] text-indigo-500 font-semibold ml-1">
+                            (+{untimedPlannedRotations.length - 1} more)
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyRotation(untimedPlannedRotations[0].id)}
+                        className="px-2 py-0.5 bg-emerald-600 text-white font-black text-[10px] rounded shadow-2xs hover:bg-emerald-700 shrink-0 cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  )}
+
+                  {nextRotation ? (
+                    <div className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 p-2 rounded-lg">
+                      <span className="text-[10px] font-black uppercase text-slate-500 mr-1.5">⏱️ @ {nextRotation.minute}:00m:</span>
+                      <span>{nextRotation.out} ➔ {nextRotation.inn}</span>
+                    </div>
+                  ) : untimedPlannedRotations.length === 0 ? (
+                    <div className="text-xs text-gray-400 font-semibold">No pending timed or untimed rotations in Q{score.quarter}.</div>
+                  ) : null}
+                </div>
               </div>
               <div>
                 <span className="text-[10px] font-black text-[var(--muted)] uppercase tracking-wider block mb-1">
@@ -3514,39 +3755,49 @@ export default function GameDayScreen({
 
                 <div className="relative flex py-0.5 items-center">
                   <div className="flex-grow border-t border-gray-200"></div>
-                  <span className="flex-shrink mx-3 text-[10px] font-black uppercase tracking-wider text-gray-400">OR</span>
+                  <span className="flex-shrink mx-3 text-[10px] font-black uppercase tracking-wider text-gray-400">OR PLAN AHEAD</span>
                   <div className="flex-grow border-t border-gray-200"></div>
                 </div>
 
-                {/* 2. Schedule a Change */}
-                <div className={`border-2 rounded-2xl transition-all ${isSchedulingMode ? 'border-indigo-500 bg-indigo-50/40 p-3.5 sm:p-4 space-y-3 shadow-sm' : 'border-gray-200 bg-white p-3.5 hover:border-indigo-300'}`}>
+                {/* 2. Planned Substitute (No Set Time - Untimed) */}
+                <div className={`border-2 rounded-2xl transition-all ${isSchedulingMode && substitutionModalTab === 'untimed' ? 'border-indigo-500 bg-indigo-50/40 p-3.5 sm:p-4 space-y-3 shadow-sm' : 'border-gray-200 bg-white p-3.5 hover:border-indigo-300'}`}>
                   <div
-                    onClick={() => setIsSchedulingMode(!isSchedulingMode)}
+                    onClick={() => {
+                      if (isSchedulingMode && substitutionModalTab === 'untimed') {
+                        setIsSchedulingMode(false);
+                      } else {
+                        setIsSchedulingMode(true);
+                        setSubstitutionModalTab('untimed');
+                      }
+                    }}
                     className="flex items-center justify-between cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                        <Clock className="w-5 h-5" />
+                        <Hourglass className="w-5 h-5" />
                       </div>
                       <div>
-                        <b className="text-sm font-black text-slate-900 block">Schedule a Change</b>
+                        <div className="flex items-center gap-2">
+                          <b className="text-sm font-black text-slate-900 block">Planned Substitute (No Set Time)</b>
+                          <span className="text-[9px] font-black bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full uppercase">On Call</span>
+                        </div>
                         <span className="text-[11px] text-slate-500 font-medium block">
-                          Plan for a specific quarter & match minute
+                          Queue rotation to review and trigger whenever ready — no minute timer required
                         </span>
                       </div>
                     </div>
-                    <span className={`text-xs font-bold px-2.5 py-1 rounded-lg transition ${isSchedulingMode ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
-                      {isSchedulingMode ? 'Configuring' : 'Plan Time ⏱️'}
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-lg transition shrink-0 ${isSchedulingMode && substitutionModalTab === 'untimed' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
+                      {isSchedulingMode && substitutionModalTab === 'untimed' ? 'Configuring' : 'Plan Untimed ⏳'}
                     </span>
                   </div>
 
-                  {/* Expanded Scheduling Panel */}
-                  {isSchedulingMode && (
+                  {/* Expanded Untimed Panel */}
+                  {isSchedulingMode && substitutionModalTab === 'untimed' && (
                     <div className="space-y-3 pt-2 border-t border-indigo-100 animate-in fade-in duration-150">
                       {/* Quarter Selector */}
                       <div>
                         <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1.5">
-                          Match Quarter
+                          Target Match Quarter
                         </label>
                         <div className="grid grid-cols-4 gap-1.5">
                           {[1, 2, 3, 4].map((q) => (
@@ -3566,13 +3817,95 @@ export default function GameDayScreen({
                         </div>
                       </div>
 
+                      {/* Coach Note (Optional) */}
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1">
+                          Coach Note / Tactical Reason (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={scheduleNote}
+                          onChange={(e) => setScheduleNote(e.target.value)}
+                          placeholder="e.g. Bring on fresh legs when midfield tires"
+                          className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                        />
+                      </div>
+
+                      {/* Save Untimed Planned Sub Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmPlannedChange(true)}
+                        className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                      >
+                        <Hourglass className="w-4 h-4" />
+                        <span>✓ Save Planned Substitute (Q{scheduleQuarter} • Untimed)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Schedule with Match Minute Mark (Timed) */}
+                <div className={`border-2 rounded-2xl transition-all ${isSchedulingMode && substitutionModalTab === 'scheduled' ? 'border-amber-500 bg-amber-50/40 p-3.5 sm:p-4 space-y-3 shadow-sm' : 'border-gray-200 bg-white p-3.5 hover:border-amber-300'}`}>
+                  <div
+                    onClick={() => {
+                      if (isSchedulingMode && substitutionModalTab === 'scheduled') {
+                        setIsSchedulingMode(false);
+                      } else {
+                        setIsSchedulingMode(true);
+                        setSubstitutionModalTab('scheduled');
+                      }
+                    }}
+                    className="flex items-center justify-between cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <b className="text-sm font-black text-slate-900 block">Schedule by Minute Mark</b>
+                        <span className="text-[11px] text-slate-500 font-medium block">
+                          Set a timed alarm to alert at a specific match minute mark
+                        </span>
+                      </div>
+                    </div>
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-lg transition shrink-0 ${isSchedulingMode && substitutionModalTab === 'scheduled' ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
+                      {isSchedulingMode && substitutionModalTab === 'scheduled' ? 'Configuring' : 'Set Clock Minute ⏱️'}
+                    </span>
+                  </div>
+
+                  {/* Expanded Timed Scheduling Panel */}
+                  {isSchedulingMode && substitutionModalTab === 'scheduled' && (
+                    <div className="space-y-3 pt-2 border-t border-amber-200 animate-in fade-in duration-150">
+                      {/* Quarter Selector */}
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1.5">
+                          Match Quarter
+                        </label>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[1, 2, 3, 4].map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setScheduleQuarter(q)}
+                              className={`py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                                scheduleQuarter === q
+                                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                  : 'bg-white text-slate-700 border-gray-200 hover:bg-amber-50'
+                              }`}
+                            >
+                              Q{q} {score.quarter === q ? '• Now' : ''}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       {/* Minute Stepper and Quick Presets */}
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
                           <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider">
                             Rotation Minute Mark
                           </label>
-                          <span className="text-xs font-black text-indigo-600">
+                          <span className="text-xs font-black text-amber-700">
                             @ {scheduleMinute}:00 min mark
                           </span>
                         </div>
@@ -3586,7 +3919,7 @@ export default function GameDayScreen({
                               onClick={() => setScheduleMinute(m)}
                               className={`py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer border ${
                                 scheduleMinute === m
-                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  ? 'bg-amber-600 text-white border-amber-600'
                                   : 'bg-white text-slate-700 border-gray-200 hover:bg-slate-50'
                               }`}
                             >
@@ -3627,15 +3960,15 @@ export default function GameDayScreen({
                           value={scheduleNote}
                           onChange={(e) => setScheduleNote(e.target.value)}
                           placeholder="e.g. Rest forward, fresh legs on the ball"
-                          className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                          className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
                         />
                       </div>
 
                       {/* Save Schedule Button */}
                       <button
                         type="button"
-                        onClick={handleConfirmScheduledChange}
-                        className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                        onClick={() => handleConfirmPlannedChange(false)}
+                        className="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                       >
                         <CalendarClock className="w-4 h-4" />
                         <span>Save Scheduled Rotation (Q{scheduleQuarter} @ {scheduleMinute}:00)</span>
@@ -3659,6 +3992,148 @@ export default function GameDayScreen({
           </div>
         );
       })()}
+
+      {/* Quick Untimed Planned Substitute Modal */}
+      {showQuickUntimedModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-indigo-900 to-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-indigo-500/30 rounded-2xl border border-indigo-400/40 text-amber-300">
+                  <Hourglass className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Plan Untimed Substitute</h3>
+                  <p className="text-xs text-indigo-200 font-medium">
+                    Queue rotation for match start / coach's call without setting clock times
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickUntimedModal(false)}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+              {/* Quarter selector */}
+              <div>
+                <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1.5">
+                  Match Quarter
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[1, 2, 3, 4].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => setQuickUntimedQuarter(q)}
+                      className={`py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                        quickUntimedQuarter === q
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-gray-200 hover:bg-indigo-50'
+                      }`}
+                    >
+                      Q{q} {score.quarter === q ? '• Active' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Player OFF */}
+              <div>
+                <label className="text-[10px] font-black uppercase text-rose-700 tracking-wider block mb-1">
+                  1. Player OFF Field (To Bench / Rest)
+                </label>
+                <select
+                  value={quickUntimedOutId}
+                  onChange={(e) => setQuickUntimedOutId(e.target.value)}
+                  className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-bold text-slate-900 cursor-pointer"
+                >
+                  <option value="">Select player coming off...</option>
+                  {players
+                    .filter((p) => p.status === 'available')
+                    .map((p) => {
+                      const slot = Object.keys(lineup).find((k) => lineup[k] === p.id);
+                      return (
+                        <option key={p.id} value={p.id}>
+                          #{p.number} {p.name} {slot ? `[${slot}]` : '(Bench)'}
+                        </option>
+                      );
+                    })}
+                </select>
+              </div>
+
+              {/* Player ON */}
+              <div>
+                <label className="text-[10px] font-black uppercase text-emerald-700 tracking-wider block mb-1">
+                  2. Player ON Field (From Bench / Position)
+                </label>
+                <select
+                  value={quickUntimedInId}
+                  onChange={(e) => setQuickUntimedInId(e.target.value)}
+                  className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-bold text-slate-900 cursor-pointer"
+                >
+                  <option value="">Select player coming on...</option>
+                  {players
+                    .filter((p) => p.status === 'available' && p.id !== quickUntimedOutId)
+                    .map((p) => {
+                      const slot = Object.keys(lineup).find((k) => lineup[k] === p.id);
+                      return (
+                        <option key={p.id} value={p.id}>
+                          #{p.number} {p.name} {slot ? `[${slot}]` : '(Bench)'}
+                        </option>
+                      );
+                    })}
+                </select>
+              </div>
+
+              {/* Coach Note */}
+              <div>
+                <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1">
+                  Coach Note / Tactical Reason (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={quickUntimedNote}
+                  onChange={(e) => setQuickUntimedNote(e.target.value)}
+                  placeholder="e.g. Midfield rotation, fresh legs on the wing"
+                  className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                />
+              </div>
+
+              {/* Info banner */}
+              <div className="bg-indigo-50/80 border border-indigo-200 p-3 rounded-xl flex items-center gap-2.5 text-xs text-indigo-950">
+                <Info className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>
+                  This rotation will appear in your <b>Planned Substitutions Queue</b> ready to apply at any moment with 1 tap.
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowQuickUntimedModal(false)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!quickUntimedOutId || !quickUntimedInId}
+                onClick={handleSaveQuickUntimedSub}
+                className="px-5 py-2 text-xs font-black bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Hourglass className="w-4 h-4" />
+                <span>Save Planned Substitute</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Scan Team Sheet Modal */}
       {showScanLineup && (

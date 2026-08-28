@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Player, Rotation, Plan, LineupTemplate, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, POSITION_FULL_NAMES, matchPositions, detectRotationGaps, RotationGap } from '../constants';
-import { Plus, Trash, Copy, Edit3, Check, RefreshCw, AlertCircle, AlertTriangle, Sparkles, FolderOpen, Save, Layers, ArrowLeft, ShieldCheck, Users, Bot, List, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Trash, Copy, Edit3, Check, RefreshCw, AlertCircle, AlertTriangle, Sparkles, FolderOpen, Save, Layers, ArrowLeft, ShieldCheck, Users, Bot, List, ChevronDown, ChevronUp, Clock, Hourglass } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import ThreeWayRotationModal, { ThreeWayGroupEditData } from './ThreeWayRotationModal';
 
@@ -136,6 +136,7 @@ export default function RotationsScreen({
   // Rotation Form states
   const [selectedQuarters, setSelectedQuarters] = useState<number[]>([1]);
   const [formMinute, setFormMinute] = useState<number>(5);
+  const [formIsUntimed, setFormIsUntimed] = useState<boolean>(false);
   const [formType, setFormType] = useState<'bench' | 'onfield'>('bench');
   const [formOutId, setFormOutId] = useState<string>('');
   const [formInId, setFormInId] = useState<string>('');
@@ -372,6 +373,7 @@ export default function RotationsScreen({
     setEditingRotation(null);
     setSelectedQuarters([1]);
     setFormMinute(5);
+    setFormIsUntimed(false);
     setFormType('bench');
 
     // Pick first field and bench players
@@ -390,7 +392,8 @@ export default function RotationsScreen({
   const handleOpenEditRotation = (rot: Rotation) => {
     setEditingRotation(rot);
     setSelectedQuarters([rot.quarter]);
-    setFormMinute(rot.minute);
+    setFormMinute(rot.minute || 0);
+    setFormIsUntimed(Boolean(rot.isUntimed || rot.minute === 0));
     setFormType(rot.type);
     setFormOutId(rot.outId);
     setFormInId(rot.inId);
@@ -443,6 +446,8 @@ export default function RotationsScreen({
     const outText = formType === 'bench' ? `OFF${outPosTag} #${outPlayer.number} ${outPlayer.name}` : `FROM${outPosTag} #${outPlayer.number} ${outPlayer.name}`;
     const inText = formType === 'bench' ? `ON${inPosTag} #${inPlayer.number} ${inPlayer.name}` : `TO${inPosTag} #${inPlayer.number} ${inPlayer.name}`;
 
+    const effectiveMinute = formIsUntimed ? 0 : formMinute;
+
     if (editingRotation) {
       const firstQ = selectedQuarters[0];
       const otherQuarters = selectedQuarters.slice(1);
@@ -452,7 +457,8 @@ export default function RotationsScreen({
           ? {
               ...r,
               quarter: firstQ,
-              minute: formMinute,
+              minute: effectiveMinute,
+              isUntimed: formIsUntimed,
               type: formType,
               outId: formOutId,
               inId: formInId,
@@ -469,7 +475,8 @@ export default function RotationsScreen({
         planId: currentPlan.id,
         teamId: activeTeamId || undefined,
         quarter: q,
-        minute: formMinute,
+        minute: effectiveMinute,
+        isUntimed: formIsUntimed,
         type: formType,
         outId: formOutId,
         inId: formInId,
@@ -491,7 +498,8 @@ export default function RotationsScreen({
         planId: currentPlan.id,
         teamId: activeTeamId || undefined,
         quarter: q,
-        minute: formMinute,
+        minute: effectiveMinute,
+        isUntimed: formIsUntimed,
         type: formType,
         outId: formOutId,
         inId: formInId,
@@ -1044,9 +1052,13 @@ export default function RotationsScreen({
                           }`}
                         >
                           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                            <div className="w-10 h-10 bg-[var(--navy)] text-white font-black text-xs rounded-xl flex flex-col items-center justify-center shrink-0 shadow-sm border border-slate-700">
+                            <div className="w-11 h-11 bg-[var(--navy)] text-white font-black text-xs rounded-xl flex flex-col items-center justify-center shrink-0 shadow-sm border border-slate-700">
                               <span>Q{r.quarter}</span>
-                              <span className="text-[10px] text-amber-400">{r.minute}m</span>
+                              {r.isUntimed || r.minute === 0 ? (
+                                <span className="text-[8.5px] text-indigo-300 font-extrabold uppercase tracking-tight">Untimed</span>
+                              ) : (
+                                <span className="text-[10px] text-amber-400">{r.minute}m</span>
+                              )}
                             </div>
 
                             <div className="space-y-1.5">
@@ -1209,19 +1221,65 @@ export default function RotationsScreen({
                 </div>
               </div>
 
-              {/* Minute mark */}
-              <div>
-                <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
-                  Time (Minutes)
+              {/* Timing Selection: Timed vs Untimed */}
+              <div className="space-y-2">
+                <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  Rotation Timing
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="15"
-                  value={formMinute}
-                  onChange={(e) => setFormMinute(parseInt(e.target.value, 10) || 0)}
-                  className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
-                />
+                <div className="flex items-center bg-gray-100 p-1 rounded-xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setFormIsUntimed(false)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      !formIsUntimed
+                        ? 'bg-white text-[var(--navy)] shadow-xs border border-gray-200'
+                        : 'text-gray-500 hover:text-gray-900'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Timed Minute Mark</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormIsUntimed(true)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      formIsUntimed
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-gray-500 hover:text-gray-900'
+                    }`}
+                  >
+                    <Hourglass className="w-3.5 h-3.5" />
+                    <span>Untimed (No Set Time)</span>
+                  </button>
+                </div>
+
+                {!formIsUntimed ? (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-bold text-gray-500">
+                        Rotation clock minute into quarter
+                      </span>
+                      <span className="text-xs font-black text-amber-700 font-mono">
+                        {formMinute}:00m
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      max="30"
+                      value={formMinute}
+                      onChange={(e) => setFormMinute(parseInt(e.target.value, 10) || 0)}
+                      className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
+                    />
+                  </div>
+                ) : (
+                  <div className="bg-indigo-50 border border-indigo-200 p-2.5 rounded-xl text-xs text-indigo-950 flex items-center gap-2">
+                    <Hourglass className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>
+                      Planned rotation will be queued on Game Day ready for the coach to review and apply without time alerts.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Rotation type */}

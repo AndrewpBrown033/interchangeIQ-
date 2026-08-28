@@ -92,6 +92,9 @@ export interface Rotation {
   // small, stable on-field marker (①②③...) tying the queue entry to its
   // arrow/position on the pitch.
   planSeq?: number;
+  // Indicates an untimed planned substitution (no set match clock minute).
+  // Coaches can review these at the start of the game and trigger whenever ready.
+  isUntimed?: boolean;
 }
 
 export interface Plan {

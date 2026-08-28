@@ -229,26 +229,26 @@ export default function App() {
     return DEFAULT_GROWTH_RECORDS;
   });
 
-  // Helper to ensure misplaced keys (e.g., OpenRouter key pasted in Claude field) are automatically auto-routed
+  // Helper to ensure misplaced keys (e.g., OpenRouter key pasted in Claude field) are automatically auto-routed safely
   const normalizeApiKeySettings = (keys: ApiKeySettings): ApiKeySettings => {
     const result = { ...keys };
     if (result.anthropicApiKey && result.anthropicApiKey.trim().startsWith('sk-or-')) {
       if (!result.openrouterApiKey) {
         result.openrouterApiKey = result.anthropicApiKey.trim();
+        result.anthropicApiKey = '';
       }
-      result.anthropicApiKey = '';
     }
     if (result.geminiApiKey && result.geminiApiKey.trim().startsWith('sk-or-')) {
       if (!result.openrouterApiKey) {
         result.openrouterApiKey = result.geminiApiKey.trim();
+        result.geminiApiKey = '';
       }
-      result.geminiApiKey = '';
     }
     if (result.openrouterApiKey && result.openrouterApiKey.trim().startsWith('sk-ant-')) {
       if (!result.anthropicApiKey) {
         result.anthropicApiKey = result.openrouterApiKey.trim();
+        result.openrouterApiKey = '';
       }
-      result.openrouterApiKey = '';
     }
     return result;
   };
@@ -1052,73 +1052,99 @@ export default function App() {
   useEffect(() => { localStorage.setItem('iiq_api_keys', JSON.stringify(apiKeys)); }, [apiKeys]);
   useEffect(() => { localStorage.setItem('iiq_notification_settings', JSON.stringify(notificationSettings)); }, [notificationSettings]);
 
-  // Pull API keys from Firestore once on mount (best-effort) - fills in any
-  // key set from another device/browser without clobbering a locally-set one.
+  // Real-time synchronization of API Keys from Firestore 'settings/apiKeys'.
+  // This ensures all devices/tabs stay in sync with cloud-saved keys and prevents loss on page refresh.
   useEffect(() => {
-    (async () => {
-      try {
-        const snap = await getDoc(doc(db, 'settings', 'apiKeys'));
-        if (snap.exists()) {
-          const remote = snap.data() as ApiKeySettings;
-          setApiKeys((prev) => normalizeApiKeySettings({
-            anthropicApiKey: prev.anthropicApiKey || remote.anthropicApiKey,
-            geminiApiKey: prev.geminiApiKey || remote.geminiApiKey,
-            openrouterApiKey: prev.openrouterApiKey || remote.openrouterApiKey,
-            openrouterImageApiKey: prev.openrouterImageApiKey || remote.openrouterImageApiKey,
-            openrouterModel: prev.openrouterModel || remote.openrouterModel,
-            openrouterImageModel: prev.openrouterImageModel || remote.openrouterImageModel,
-            claudeEnabled: remote.claudeEnabled !== undefined ? remote.claudeEnabled : prev.claudeEnabled,
-            geminiEnabled: remote.geminiEnabled !== undefined ? remote.geminiEnabled : prev.geminiEnabled,
-            openrouterEnabled: remote.openrouterEnabled !== undefined ? remote.openrouterEnabled : prev.openrouterEnabled,
-            openrouterImageEnabled: remote.openrouterImageEnabled !== undefined ? remote.openrouterImageEnabled : prev.openrouterImageEnabled,
-            updatedAt: remote.updatedAt || prev.updatedAt,
-            updatedBy: remote.updatedBy || prev.updatedBy,
-          }));
-        }
-      } catch (err) {
-        console.warn('Could not fetch API key settings from Firestore:', err);
+    const unsub = onSnapshot(doc(db, 'settings', 'apiKeys'), (snap) => {
+      if (snap.exists()) {
+        const remote = snap.data() as ApiKeySettings;
+        setApiKeys((prev) => {
+          const merged: ApiKeySettings = normalizeApiKeySettings({
+            anthropicApiKey: remote.anthropicApiKey || prev.anthropicApiKey || '',
+            geminiApiKey: remote.geminiApiKey || prev.geminiApiKey || '',
+            openrouterApiKey: remote.openrouterApiKey || prev.openrouterApiKey || '',
+            openrouterImageApiKey: remote.openrouterImageApiKey || prev.openrouterImageApiKey || '',
+            openrouterModel: remote.openrouterModel || prev.openrouterModel || '',
+            openrouterImageModel: remote.openrouterImageModel || prev.openrouterImageModel || '',
+            claudeEnabled: remote.claudeEnabled !== undefined ? remote.claudeEnabled : (prev.claudeEnabled !== undefined ? prev.claudeEnabled : true),
+            geminiEnabled: remote.geminiEnabled !== undefined ? remote.geminiEnabled : (prev.geminiEnabled !== undefined ? prev.geminiEnabled : true),
+            openrouterEnabled: remote.openrouterEnabled !== undefined ? remote.openrouterEnabled : (prev.openrouterEnabled !== undefined ? prev.openrouterEnabled : true),
+            openrouterImageEnabled: remote.openrouterImageEnabled !== undefined ? remote.openrouterImageEnabled : (prev.openrouterImageEnabled !== undefined ? prev.openrouterImageEnabled : true),
+            updatedAt: remote.updatedAt || prev.updatedAt || Date.now(),
+            updatedBy: remote.updatedBy || prev.updatedBy || 'Cloud Database',
+          });
+          return merged;
+        });
       }
-    })();
+    }, (err) => {
+      console.warn('Real-time API key settings snapshot warning:', err);
+    });
+
+    return () => unsub();
   }, []);
 
-  // Save API keys locally and push (best-effort) to Firestore so other coaches'
-  // devices can also pick them up.
+  // Save API keys locally and push to Firestore with conflict prevention
   const handleUpdateApiKeys = async (newKeys: ApiKeySettings) => {
+    let remoteKeys: ApiKeySettings = {};
+    try {
+      const snap = await getDoc(doc(db, 'settings', 'apiKeys'));
+      if (snap.exists()) {
+        remoteKeys = snap.data() as ApiKeySettings;
+      }
+    } catch (_e) {}
+
     const merged: ApiKeySettings = normalizeApiKeySettings({
+      ...remoteKeys,
       ...apiKeys,
       ...newKeys,
       updatedAt: Date.now(),
       updatedBy: userEmail || 'Administrator',
     });
+
+    // Remove any undefined keys before sending to Firestore
+    const cleanPayload: Record<string, any> = {};
+    Object.entries(merged).forEach(([k, v]) => {
+      if (v !== undefined) {
+        cleanPayload[k] = v;
+      }
+    });
+
     setApiKeys(merged);
     try {
-      await setDoc(doc(db, 'settings', 'apiKeys'), merged, { merge: true });
-      showSaveToast('AI API Keys & Settings saved', 'Synced to Team Cloud', 'saved');
+      await setDoc(doc(db, 'settings', 'apiKeys'), cleanPayload, { merge: true });
+      showSaveToast('AI API Keys & Settings saved', 'Synced to Team Cloud Database', 'saved');
     } catch (err) {
       console.warn('Error saving API keys to Firestore:', err);
       showSaveToast('AI API Keys saved locally', 'Local storage active', 'saved');
     }
   };
 
-  // Pull notification/SMTP settings from Firestore once on mount (best-effort) -
-  // fills in anything set from another device/browser without clobbering local edits.
+  // Real-time synchronization of Notification / SMTP settings from Firestore
   useEffect(() => {
-    (async () => {
-      try {
-        const snap = await getDoc(doc(db, 'settings', 'notifications'));
-        if (snap.exists()) {
-          const remote = snap.data() as NotificationSettings;
-          setNotificationSettings((prev) => ({ ...prev, ...remote }));
-        }
-      } catch (err) {
-        console.warn('Could not fetch notification settings from Firestore:', err);
+    const unsub = onSnapshot(doc(db, 'settings', 'notifications'), (snap) => {
+      if (snap.exists()) {
+        const remote = snap.data() as NotificationSettings;
+        setNotificationSettings((prev) => ({ ...prev, ...remote }));
       }
-    })();
+    }, (err) => {
+      console.warn('Real-time notification settings snapshot warning:', err);
+    });
+
+    return () => unsub();
   }, []);
 
   // Save notification/SMTP settings locally and push (best-effort) to Firestore.
   const handleUpdateNotificationSettings = async (updates: NotificationSettings) => {
+    let remoteNotifs: NotificationSettings = { emailEnabled: true, pulseEnabled: true, pushEnabled: false };
+    try {
+      const snap = await getDoc(doc(db, 'settings', 'notifications'));
+      if (snap.exists()) {
+        remoteNotifs = snap.data() as NotificationSettings;
+      }
+    } catch (_e) {}
+
     const merged: NotificationSettings = {
+      ...remoteNotifs,
       ...notificationSettings,
       ...updates,
       updatedAt: Date.now(),
@@ -1127,7 +1153,7 @@ export default function App() {
     setNotificationSettings(merged);
     try {
       await setDoc(doc(db, 'settings', 'notifications'), merged, { merge: true });
-      showSaveToast('Notification & Mail Settings saved', 'Synced to Team Cloud', 'saved');
+      showSaveToast('Notification Settings saved', 'Synced to Team Cloud Database', 'saved');
     } catch (err) {
       console.warn('Error saving notification settings to Firestore:', err);
       showSaveToast('Notification Settings saved locally', 'Local storage active', 'saved');

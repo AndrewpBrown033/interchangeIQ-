@@ -32,6 +32,10 @@ interface Message {
   matchedDrillIds?: string[];
   debugLogs?: string[];
   provider?: 'claude' | 'gemini' | 'openrouter';
+  isError?: boolean;
+  failedQuery?: string;
+  errorMessage?: string;
+  retryAttempt?: number;
 }
 
 interface ConversationThread {
@@ -216,17 +220,18 @@ export default function JarvisScreen({
   const [loading, setLoading] = useState(false);
   const [addedPlanNotice, setAddedPlanNotice] = useState<string | null>(null);
 
-  // AI provider selection - defaults to openrouter
+  // AI provider selection - defaults to openrouter or user preference
   const isClaudeEnabled = apiKeys?.claudeEnabled !== false;
   const isGeminiEnabled = apiKeys?.geminiEnabled !== false;
   const isOpenrouterEnabled = apiKeys?.openrouterEnabled !== false;
 
-  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>('openrouter');
-
-  // Ensure aiProvider remains set to openrouter
-  useEffect(() => {
-    if (aiProvider !== 'openrouter') setAiProvider('openrouter');
-  }, [aiProvider]);
+  const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
+    try {
+      const saved = localStorage.getItem('iiq_ai_provider');
+      if (saved === 'gemini' || saved === 'claude' || saved === 'openrouter') return saved;
+    } catch (_e) {}
+    return 'openrouter';
+  });
 
   const handleSetAiProvider = (p: 'claude' | 'gemini' | 'openrouter') => {
     setAiProvider(p);
@@ -364,18 +369,50 @@ export default function JarvisScreen({
     return Array.from(new Set(matches));
   };
 
-  const handleSendMessage = async (textToSend?: string) => {
+  const handleSendMessage = async (
+    textToSend?: string,
+    options?: {
+      providerOverride?: 'claude' | 'gemini' | 'openrouter';
+      isRetry?: boolean;
+      replaceMessageId?: string;
+      retryAttempt?: number;
+    }
+  ) => {
     const query = (textToSend || input).trim();
     if (!query || loading) return;
 
-    const userMessage: Message = {
-      id: `msg-${Date.now()}-u`,
-      role: 'user',
-      content: query,
-      timestamp: new Date(),
-    };
+    const providerToUse = options?.providerOverride || aiProvider;
 
-    const newMessages = [...messages, userMessage];
+    let baseMessages = messages;
+    if (options?.replaceMessageId) {
+      baseMessages = messages.filter((m) => m.id !== options.replaceMessageId);
+    }
+
+    let newMessages: Message[];
+    if (options?.isRetry) {
+      // If we are retrying a previously submitted prompt, preserve the message thread cleanly
+      const lastUserMsg = [...baseMessages].reverse().find((m) => m.role === 'user');
+      if (lastUserMsg && lastUserMsg.content === query) {
+        newMessages = baseMessages;
+      } else {
+        const userMessage: Message = {
+          id: `msg-${Date.now()}-u`,
+          role: 'user',
+          content: query,
+          timestamp: new Date(),
+        };
+        newMessages = [...baseMessages, userMessage];
+      }
+    } else {
+      const userMessage: Message = {
+        id: `msg-${Date.now()}-u`,
+        role: 'user',
+        content: query,
+        timestamp: new Date(),
+      };
+      newMessages = [...baseMessages, userMessage];
+    }
+
     updateActiveThreadMessages(newMessages);
 
     if (!textToSend) setInput('');
@@ -390,12 +427,12 @@ export default function JarvisScreen({
           squad: players,
           drills: drills,
           growthRecords: growthRecords,
-          provider: aiProvider,
-          apiKeyOverride: aiProvider === 'gemini'
+          provider: providerToUse,
+          apiKeyOverride: providerToUse === 'gemini'
             ? apiKeys?.geminiApiKey
-            : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
+            : (providerToUse === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
           openrouterModel: apiKeys?.openrouterModel,
-          history: messages.slice(-6).map((m) => ({
+          history: newMessages.slice(-6).map((m) => ({
             role: m.role,
             content: m.content,
           })),
@@ -407,10 +444,30 @@ export default function JarvisScreen({
       try {
         data = JSON.parse(resText);
       } catch (_e) {
-        throw new Error(`Server returned invalid response (Status ${res.status}).`);
+        throw new Error(`Server returned invalid response format (HTTP ${res.status}).`);
       }
 
-      const reply = data.reply || data.error || 'Sorry Coach, I could not generate a response right now.';
+      if (!res.ok || data.isError || (data.error && !data.reply)) {
+        const errDetail = data.details || data.error || `HTTP ${res.status} error`;
+        const fallbackReply = data.reply || `⚠️ **Jarvis AI Request Error**\n\nG'day Coach, I encountered an issue processing your tactical request with **${providerToUse.toUpperCase()}**:\n\n> *${errDetail}*\n\n👉 **Recommended Steps**:\n1. Tap **"🔄 Retry Query"** below to try generating this analysis again.\n2. Or switch AI providers using the buttons below.\n3. Check your API credentials in **Admin > Jarvis Settings**.`;
+
+        const errMessage: Message = {
+          id: `msg-${Date.now()}-err`,
+          role: 'assistant',
+          content: fallbackReply,
+          timestamp: new Date(),
+          debugLogs: Array.isArray(data.debugLogs) ? data.debugLogs : undefined,
+          provider: data.provider || providerToUse,
+          isError: true,
+          failedQuery: query,
+          errorMessage: errDetail,
+          retryAttempt: (options?.retryAttempt || 0) + 1,
+        };
+        updateActiveThreadMessages([...newMessages, errMessage]);
+        return;
+      }
+
+      const reply = data.reply || 'Sorry Coach, I could not generate a response right now.';
       const matchedIds = detectMatchedDrills(reply);
 
       const assistantMessage: Message = {
@@ -420,23 +477,64 @@ export default function JarvisScreen({
         timestamp: new Date(),
         matchedDrillIds: matchedIds,
         debugLogs: Array.isArray(data.debugLogs) ? data.debugLogs : undefined,
-        provider: data.provider || aiProvider,
+        provider: data.provider || providerToUse,
+        isError: false,
       };
 
       updateActiveThreadMessages([...newMessages, assistantMessage]);
     } catch (err: any) {
+      const errMsg = err.message || 'Could not reach the Jarvis API server.';
+      const retryContent = `⚠️ **Jarvis AI Communication Notice**\n\nG'day Coach, I couldn't establish a stable connection with the **${providerToUse.toUpperCase()}** AI service:\n\n> *${errMsg}*\n\nDon't worry — your tactical question is saved. Would you like me to try again?`;
+
       const errMessage: Message = {
         id: `msg-${Date.now()}-err`,
         role: 'assistant',
-        content: `⚠️ Communication error: ${err.message || 'Could not reach Jarvis API server.'}`,
+        content: retryContent,
         timestamp: new Date(),
         debugLogs: (err as any)?.debugLogs || undefined,
-        provider: aiProvider,
+        provider: providerToUse,
+        isError: true,
+        failedQuery: query,
+        errorMessage: errMsg,
+        retryAttempt: (options?.retryAttempt || 0) + 1,
       };
       updateActiveThreadMessages([...newMessages, errMessage]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRetryMessage = (msg: Message, targetProvider?: 'claude' | 'gemini' | 'openrouter') => {
+    let queryToRetry = msg.failedQuery;
+    if (!queryToRetry) {
+      const msgIndex = messages.findIndex((m) => m.id === msg.id);
+      if (msgIndex > 0) {
+        for (let i = msgIndex - 1; i >= 0; i--) {
+          if (messages[i].role === 'user') {
+            queryToRetry = messages[i].content;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!queryToRetry) {
+      queryToRetry = input.trim();
+    }
+
+    if (!queryToRetry) return;
+
+    const providerToUse = targetProvider || msg.provider || aiProvider;
+    if (targetProvider && targetProvider !== aiProvider) {
+      handleSetAiProvider(targetProvider);
+    }
+
+    handleSendMessage(queryToRetry, {
+      providerOverride: providerToUse,
+      isRetry: true,
+      replaceMessageId: msg.id,
+      retryAttempt: (msg.retryAttempt || 0) + 1,
+    });
   };
 
   const handleCreatePlanFromJarvis = (msg: Message) => {
@@ -719,23 +817,79 @@ export default function JarvisScreen({
                           <ReactMarkdown>{msg.content}</ReactMarkdown>
                         </div>
 
-                        {/* Quick Provider Switch Helper if connection issue is detected in message */}
-                        {isAssistant && (msg.content.includes("Could not establish a connection") || msg.content.includes("Connection Refused") || msg.content.includes("credit balance is too low") || msg.content.includes("API Key Authentication Error")) && (
-                          <div className="mt-3 p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center gap-2">
-                            <span className="text-[10px] font-bold text-amber-900 flex items-center gap-1">
-                              ⚡ Quick Switch:
-                            </span>
-                            {aiProvider !== 'openrouter' && isOpenrouterEnabled && (
+                        {/* Interactive Jarvis AI Retry & Provider Action Card */}
+                        {isAssistant && (msg.isError || msg.content.includes("⚠️") || msg.content.includes("Communication error") || msg.content.includes("Jarvis AI Request Error") || msg.content.includes("Jarvis AI Communication Notice") || msg.content.includes("Jarvis Offline")) && (
+                          <div className="mt-3.5 p-3.5 bg-red-50/90 border border-red-200 rounded-2xl space-y-2.5 shadow-2xs">
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                              <div className="flex items-center gap-1.5 text-xs font-black text-red-950">
+                                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                                <span>Jarvis Analysis Interrupted</span>
+                              </div>
+                              <span className="text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-md border border-red-200 font-mono uppercase">
+                                {(msg.provider || aiProvider).toUpperCase()}
+                                {msg.retryAttempt ? ` • Attempt #${msg.retryAttempt}` : ''}
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-red-900 font-medium leading-snug">
+                              Would you like Jarvis to re-try analyzing this tactical question?
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
                               <button
                                 type="button"
-                                onClick={() => handleSetAiProvider('openrouter')}
-                                className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[10px] font-black transition flex items-center gap-1 cursor-pointer"
+                                disabled={loading}
+                                onClick={() => handleRetryMessage(msg)}
+                                className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
                               >
-                                <Globe className="w-3 h-3" />
-                                <span>Switch to OpenRouter</span>
+                                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                                <span>Retry Query</span>
                               </button>
-                            )}
 
+                              {aiProvider !== 'openrouter' && isOpenrouterEnabled && (
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => handleRetryMessage(msg, 'openrouter')}
+                                  className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+                                >
+                                  <Globe className="w-3.5 h-3.5" />
+                                  <span>Retry with OpenRouter</span>
+                                </button>
+                              )}
+
+                              {aiProvider !== 'gemini' && isGeminiEnabled && (
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => handleRetryMessage(msg, 'gemini')}
+                                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+                                >
+                                  <Zap className="w-3.5 h-3.5" />
+                                  <span>Retry with Gemini</span>
+                                </button>
+                              )}
+
+                              {aiProvider !== 'claude' && isClaudeEnabled && (
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => handleRetryMessage(msg, 'claude')}
+                                  className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+                                >
+                                  <Bot className="w-3.5 h-3.5" />
+                                  <span>Retry with Claude</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => onNavigateTab('admin')}
+                                className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ml-auto"
+                              >
+                                <span>Settings</span>
+                              </button>
+                            </div>
                           </div>
                         )}
 
@@ -935,6 +1089,30 @@ export default function JarvisScreen({
 
             {/* Input Bar */}
             <div className="p-3.5 border-t border-gray-100 bg-white">
+              {/* Sticky Last Message Retry Banner */}
+              {(() => {
+                const lastMsg = messages[messages.length - 1];
+                const hasFailedLastMsg = lastMsg && lastMsg.role === 'assistant' && (lastMsg.isError || lastMsg.content.includes("⚠️") || lastMsg.content.includes("Communication error") || lastMsg.content.includes("Jarvis AI Request Error"));
+                if (!hasFailedLastMsg || loading) return null;
+
+                return (
+                  <div className="mb-2 px-3 py-1.5 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between gap-2 text-xs animate-fadeIn">
+                    <span className="text-red-900 font-semibold flex items-center gap-1.5 truncate">
+                      <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                      <span>Last tactical request was interrupted.</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRetryMessage(lastMsg)}
+                      className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[11px] font-black transition flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Retry Now</span>
+                    </button>
+                  </div>
+                );
+              })()}
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

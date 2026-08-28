@@ -786,10 +786,15 @@ ${drillsSummary}`;
     return res.json({ reply: replyText, provider, debugLogs });
   } catch (err: any) {
     console.error("Jarvis API error:", err);
+    const errMsg = err.message || "An unexpected error occurred while communicating with the AI provider.";
+    const fallbackReply = `⚠️ **Jarvis AI Request Error**\n\nG'day Coach, I encountered an issue processing your tactical request:\n\n> *${errMsg}*\n\n👉 **Recommended Steps**:\n1. Tap **"🔄 Retry Query"** below to try running this request again.\n2. Or switch AI providers using the buttons below (e.g. **Gemini** or **OpenRouter**).\n3. Check your API credentials in **Admin > Jarvis Settings**.`;
+
     return res.status(500).json({
       error: "Jarvis processing error",
-      details: err.message || "An error occurred while communicating with the AI provider.",
-      debugLogs: typeof debugLogs !== 'undefined' ? [...debugLogs, `[FATAL EXCEPTION] ${err.message || String(err)}`] : [`[FATAL EXCEPTION] ${err.message || String(err)}`]
+      details: errMsg,
+      reply: fallbackReply,
+      isError: true,
+      debugLogs: typeof debugLogs !== 'undefined' ? [...debugLogs, `[FATAL EXCEPTION] ${errMsg}`] : [`[FATAL EXCEPTION] ${errMsg}`]
     });
   }
 });
