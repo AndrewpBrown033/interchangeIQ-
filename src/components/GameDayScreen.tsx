@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Player, Score, Rotation, Plan, GameInfo, ApiKeySettings, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, normalizePosition, getZoneForPosition, matchPositions, stripSideFromPosition, detectRotationGaps, RotationGap, POSITION_FULL_NAMES, PLAYING_TEMPLATES, getPositionsForTemplate, getPositionGroupsForTemplate, AGE_GROUPS, getDefaultTemplateForAgeGroup } from '../constants';
-import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot } from 'lucide-react';
+import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import LineupPhotoImport from './LineupPhotoImport';
 import { triggerHaptic } from '../utils/nativeBridge';
@@ -77,6 +77,14 @@ interface GameDayScreenProps {
   activeTeamId?: string | null;
   autoOpenScan?: boolean;
   onClearAutoOpenScan?: () => void;
+}
+
+export interface PendingDragChange {
+  type: 'slot' | 'bench';
+  playerId: string;
+  targetSlot?: string;
+  sourceSlot?: string;
+  occupantPlayerId?: string;
 }
 
 export interface RotationSuggestionItem {
@@ -184,8 +192,13 @@ export default function GameDayScreen({
     setIgnoredCombinationKeys([]);
   };
 
-  // Drag State
+  // Drag & Substitution Prompt State
   const [draggedPlayerId, setDraggedPlayerId] = useState<string | null>(null);
+  const [pendingDragChange, setPendingDragChange] = useState<PendingDragChange | null>(null);
+  const [scheduleQuarter, setScheduleQuarter] = useState<number>(1);
+  const [scheduleMinute, setScheduleMinute] = useState<number>(5);
+  const [scheduleNote, setScheduleNote] = useState<string>('');
+  const [isSchedulingMode, setIsSchedulingMode] = useState<boolean>(false);
 
   // Player Action Menu state
   const [actionMenuPlayerId, setActionMenuPlayerId] = useState<string | null>(null);
@@ -537,7 +550,7 @@ export default function GameDayScreen({
   const elapsedMinute = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
 
   const plannedRotations = rotations.filter(
-    (r) => activePlanIds.includes(r.planId) && r.outId && r.inId
+    (r) => (activePlanIds.length === 0 || activePlanIds.includes(r.planId) || r.origin === 'planMode' || !r.planId) && (r.outId || r.inId)
   );
 
   const dueRotations = plannedRotations.filter(
@@ -933,16 +946,26 @@ export default function GameDayScreen({
 
     // Execute swap
     const nextLineup = { ...lineup };
-    const outSlot = Object.keys(lineup).find((k) => lineup[k] === rot.outId);
-    const inSlot = Object.keys(lineup).find((k) => lineup[k] === rot.inId);
+    const outSlot = Object.keys(lineup).find((k) => lineup[k] === rot.outId) || rot.outSlot;
+    const inSlot = Object.keys(lineup).find((k) => lineup[k] === rot.inId) || rot.inSlot;
 
-    if (outSlot && inSlot) {
-      nextLineup[outSlot] = rot.inId;
-      nextLineup[inSlot] = rot.outId;
-    } else if (outSlot) {
-      nextLineup[outSlot] = rot.inId;
-    } else if (inSlot) {
-      nextLineup[inSlot] = rot.outId;
+    if (rot.outId && rot.inId) {
+      if (outSlot && inSlot) {
+        nextLineup[outSlot] = rot.inId;
+        nextLineup[inSlot] = rot.outId;
+      } else if (outSlot) {
+        nextLineup[outSlot] = rot.inId;
+      } else if (inSlot) {
+        nextLineup[inSlot] = rot.inId;
+      }
+    } else if (rot.outId && !rot.inId) {
+      // Player moving to bench
+      if (outSlot) {
+        delete nextLineup[outSlot];
+      }
+    } else if (!rot.outId && rot.inId && inSlot) {
+      // Player placed from bench to open slot
+      nextLineup[inSlot] = rot.inId;
     }
 
     onUpdateLineup(nextLineup);
@@ -982,6 +1005,91 @@ export default function GameDayScreen({
     onUpdateLineup(nextLineup);
   };
 
+  // Immediate Change Execution from Drag Prompt
+  const handleExecuteChangeNow = () => {
+    if (!pendingDragChange) return;
+
+    if (pendingDragChange.type === 'slot' && pendingDragChange.targetSlot) {
+      handleMovePlayer(pendingDragChange.playerId, pendingDragChange.targetSlot);
+    } else if (pendingDragChange.type === 'bench' && pendingDragChange.sourceSlot) {
+      const nextLineup = { ...lineup };
+      delete nextLineup[pendingDragChange.sourceSlot];
+      onUpdateLineup(nextLineup);
+    }
+
+    playSatisfactionChime('rotation-due');
+    playSatisfactionVibration('test');
+    setPendingDragChange(null);
+  };
+
+  // Scheduled Change Execution from Drag Prompt
+  const handleConfirmScheduledChange = () => {
+    if (!pendingDragChange) return;
+
+    const movingPlayer = players.find((p) => p.id === pendingDragChange.playerId);
+    const occupantPlayer = pendingDragChange.occupantPlayerId
+      ? players.find((p) => p.id === pendingDragChange.occupantPlayerId)
+      : null;
+
+    if (!movingPlayer) {
+      setPendingDragChange(null);
+      return;
+    }
+
+    const planId = activePlanIds[0] || plans[0]?.id || 'game-rotations';
+
+    let outId = '';
+    let inId = '';
+    let outDesc = '';
+    let inDesc = '';
+
+    if (pendingDragChange.type === 'bench') {
+      // Player moving from field to bench
+      outId = movingPlayer.id;
+      inId = '';
+      outDesc = `#${movingPlayer.number} ${movingPlayer.nick || movingPlayer.name} (${pendingDragChange.sourceSlot || 'Field'})`;
+      inDesc = 'Bench Rest';
+    } else if (pendingDragChange.type === 'slot') {
+      if (occupantPlayer) {
+        // Swapping positions / interchange
+        outId = occupantPlayer.id;
+        inId = movingPlayer.id;
+        outDesc = `#${occupantPlayer.number} ${occupantPlayer.nick || occupantPlayer.name} (${pendingDragChange.targetSlot})`;
+        inDesc = `#${movingPlayer.number} ${movingPlayer.nick || movingPlayer.name} (${pendingDragChange.sourceSlot || 'Bench'})`;
+      } else {
+        // Moving onto open position
+        outId = '';
+        inId = movingPlayer.id;
+        outDesc = `Open Slot (${pendingDragChange.targetSlot})`;
+        inDesc = `#${movingPlayer.number} ${movingPlayer.nick || movingPlayer.name}`;
+      }
+    }
+
+    const newRotation: Rotation = {
+      id: `rot-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      planId,
+      teamId: activeTeamId || undefined,
+      quarter: scheduleQuarter,
+      minute: scheduleMinute,
+      type: pendingDragChange.type === 'bench' ? 'bench' : 'onfield',
+      outId,
+      inId,
+      out: outDesc,
+      inn: inDesc,
+      note: scheduleNote.trim() || `Scheduled change for Q${scheduleQuarter} @ ${scheduleMinute}m (${movingPlayer.name})`,
+      applied: false,
+      status: 'scheduled',
+      outSlot: pendingDragChange.sourceSlot || pendingDragChange.targetSlot,
+      inSlot: pendingDragChange.targetSlot,
+      origin: 'planMode',
+    };
+
+    onUpdateRotations([...rotations, newRotation]);
+    playSatisfactionChime('rotation-due');
+    playSatisfactionVibration('rotation-due');
+    setPendingDragChange(null);
+  };
+
   // HTML5 Drag events
   const handleDragStart = (e: React.DragEvent, pid: string) => {
     setDraggedPlayerId(pid);
@@ -991,27 +1099,69 @@ export default function GameDayScreen({
   const handleDropOnSlot = (e: React.DragEvent, slot: string) => {
     e.preventDefault();
     const pid = draggedPlayerId || e.dataTransfer.getData('text/plain');
+    setDraggedPlayerId(null);
     if (!pid) return;
 
     const p = players.find((x) => x.id === pid);
-    if (p && p.status === 'available') {
-      handleMovePlayer(pid, slot);
-    }
-    setDraggedPlayerId(null);
+    if (!p || p.status !== 'available') return;
+
+    const currentSlot = Object.keys(lineup).find((k) => lineup[k] === pid);
+    if (currentSlot === slot) return; // Dropped on same position, no-op
+
+    const occupantPid = lineup[slot];
+
+    // Compute smart suggested minute interval based on current game elapsed clock
+    const currentElapsedMin = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
+    let nextSuggestedMin = 5;
+    if (currentElapsedMin < 5) nextSuggestedMin = 5;
+    else if (currentElapsedMin < 8) nextSuggestedMin = 8;
+    else if (currentElapsedMin < 10) nextSuggestedMin = 10;
+    else if (currentElapsedMin < 12) nextSuggestedMin = 12;
+    else if (currentElapsedMin < 15) nextSuggestedMin = 15;
+    else nextSuggestedMin = Math.min(25, currentElapsedMin + 2);
+
+    setScheduleQuarter(score.quarter);
+    setScheduleMinute(nextSuggestedMin);
+    setScheduleNote('');
+    setIsSchedulingMode(false);
+
+    setPendingDragChange({
+      type: 'slot',
+      playerId: pid,
+      targetSlot: slot,
+      sourceSlot: currentSlot,
+      occupantPlayerId: occupantPid && occupantPid !== pid ? occupantPid : undefined,
+    });
   };
 
   const handleDropOnBench = (e: React.DragEvent) => {
     e.preventDefault();
     const pid = draggedPlayerId || e.dataTransfer.getData('text/plain');
+    setDraggedPlayerId(null);
     if (!pid) return;
 
     const currentSlot = Object.keys(lineup).find((k) => lineup[k] === pid);
-    if (currentSlot) {
-      const nextLineup = { ...lineup };
-      delete nextLineup[currentSlot];
-      onUpdateLineup(nextLineup);
-    }
-    setDraggedPlayerId(null);
+    if (!currentSlot) return; // Already on bench
+
+    const currentElapsedMin = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
+    let nextSuggestedMin = 5;
+    if (currentElapsedMin < 5) nextSuggestedMin = 5;
+    else if (currentElapsedMin < 8) nextSuggestedMin = 8;
+    else if (currentElapsedMin < 10) nextSuggestedMin = 10;
+    else if (currentElapsedMin < 12) nextSuggestedMin = 12;
+    else if (currentElapsedMin < 15) nextSuggestedMin = 15;
+    else nextSuggestedMin = Math.min(25, currentElapsedMin + 2);
+
+    setScheduleQuarter(score.quarter);
+    setScheduleMinute(nextSuggestedMin);
+    setScheduleNote('');
+    setIsSchedulingMode(false);
+
+    setPendingDragChange({
+      type: 'bench',
+      playerId: pid,
+      sourceSlot: currentSlot,
+    });
   };
 
   const handleDropOnInjured = (e: React.DragEvent) => {
@@ -3062,6 +3212,311 @@ export default function GameDayScreen({
           </div>
         </div>
       )}
+
+      {/* Drag & Drop Player Substitution Prompt Modal (Change Now vs Schedule) */}
+      {pendingDragChange && (() => {
+        const movingPlayer = players.find((p) => p.id === pendingDragChange.playerId);
+        if (!movingPlayer) return null;
+
+        const occupantPlayer = pendingDragChange.occupantPlayerId
+          ? players.find((p) => p.id === pendingDragChange.occupantPlayerId)
+          : null;
+
+        const srcSlot = pendingDragChange.sourceSlot;
+        const targetSlot = pendingDragChange.targetSlot;
+        const isBenchDrop = pendingDragChange.type === 'bench';
+
+        const srcSlotName = srcSlot ? (POSITIONS.find(([sn]) => sn === srcSlot)?.[1] || srcSlot) : 'Bench';
+        const targetSlotName = targetSlot ? (POSITIONS.find(([sn]) => sn === targetSlot)?.[1] || targetSlot) : 'Bench';
+
+        const movingZone = movingPlayer.primaryZone || movingPlayer.positions?.[0] || 'MID';
+        const movingZoneColor =
+          movingZone === 'FWD' ? 'bg-orange-500' :
+          movingZone === 'MID' ? 'bg-blue-600' :
+          movingZone === 'DEF' ? 'bg-emerald-600' :
+          'bg-purple-600';
+
+        const occupantZone = occupantPlayer ? (occupantPlayer.primaryZone || occupantPlayer.positions?.[0] || 'MID') : 'MID';
+        const occupantZoneColor =
+          occupantZone === 'FWD' ? 'bg-orange-500' :
+          occupantZone === 'MID' ? 'bg-blue-600' :
+          occupantZone === 'DEF' ? 'bg-emerald-600' :
+          'bg-purple-600';
+
+        return (
+          <div
+            className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+            onClick={() => setPendingDragChange(null)}
+          >
+            <div
+              className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col animate-in zoom-in-95 duration-200 max-h-[92vh]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="p-4 sm:p-5 bg-gradient-to-r from-[#091325] to-[#162746] text-white flex items-center justify-between border-b border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40 flex items-center justify-center font-black">
+                    <RefreshCw className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-sm sm:text-base text-white leading-tight">
+                      Player Substitution
+                    </h3>
+                    <p className="text-[11px] text-slate-300 font-medium mt-0.5">
+                      Apply now or schedule for upcoming game minute
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingDragChange(null)}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Interchange Visual Cards */}
+              <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
+                <div className="grid grid-cols-11 gap-2 items-center">
+                  {/* Moving Player */}
+                  <div className="col-span-5 bg-white border border-slate-200 p-2.5 sm:p-3 rounded-2xl shadow-xs">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-indigo-600 block mb-1">
+                      {srcSlot ? `From: ${srcSlot}` : 'From: Bench'}
+                    </span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`w-8 h-8 rounded-lg ${movingZoneColor} text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs`}>
+                        #{movingPlayer.number}
+                      </div>
+                      <div className="min-w-0">
+                        <b className="text-xs text-slate-900 block truncate">{movingPlayer.nick || movingPlayer.name}</b>
+                        <span className="text-[10px] text-slate-500 font-medium block truncate">
+                          {srcSlot ? srcSlotName : 'Available on Bench'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Flow Direction Indicator */}
+                  <div className="col-span-1 flex items-center justify-center">
+                    <div className="w-7 h-7 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center font-black text-xs">
+                      {occupantPlayer ? '⇄' : '➔'}
+                    </div>
+                  </div>
+
+                  {/* Destination Player / Position */}
+                  <div className="col-span-5 bg-white border border-slate-200 p-2.5 sm:p-3 rounded-2xl shadow-xs">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-emerald-600 block mb-1">
+                      {isBenchDrop ? 'To: Bench Rest' : `To: ${targetSlot}`}
+                    </span>
+                    {isBenchDrop ? (
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-700 font-black text-xs flex items-center justify-center shrink-0">
+                          ↓
+                        </div>
+                        <div className="min-w-0">
+                          <b className="text-xs text-slate-900 block truncate">Interchange Bench</b>
+                          <span className="text-[10px] text-slate-500 font-medium block truncate">Sub off to rest</span>
+                        </div>
+                      </div>
+                    ) : occupantPlayer ? (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className={`w-8 h-8 rounded-lg ${occupantZoneColor} text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs`}>
+                          #{occupantPlayer.number}
+                        </div>
+                        <div className="min-w-0">
+                          <b className="text-xs text-slate-900 block truncate">{occupantPlayer.nick || occupantPlayer.name}</b>
+                          <span className="text-[10px] text-slate-500 font-medium block truncate">
+                            {srcSlot ? `Swap to ${srcSlot}` : 'Sub off to Bench'}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 font-black text-xs flex items-center justify-center shrink-0 border border-emerald-300">
+                          ✓
+                        </div>
+                        <div className="min-w-0">
+                          <b className="text-xs text-slate-900 block truncate">{targetSlotName}</b>
+                          <span className="text-[10px] text-emerald-600 font-bold block truncate">Open Position</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Options */}
+              <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1">
+                {/* 1. Change Now (Immediate) */}
+                <button
+                  type="button"
+                  onClick={handleExecuteChangeNow}
+                  className="w-full p-3.5 sm:p-4 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-2xl text-left shadow-md hover:shadow-lg transition flex items-center justify-between gap-3 cursor-pointer group active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                      <Zap className="w-5 h-5 text-amber-300 fill-amber-300" />
+                    </div>
+                    <div>
+                      <b className="text-sm font-black text-white block">Change Now</b>
+                      <span className="text-[11px] text-emerald-100 font-medium block">
+                        Execute substitution immediately on live field
+                      </span>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1.5 bg-white/20 group-hover:bg-white/30 rounded-xl text-xs font-black shrink-0">
+                    Apply Now ➔
+                  </span>
+                </button>
+
+                <div className="relative flex py-0.5 items-center">
+                  <div className="flex-grow border-t border-gray-200"></div>
+                  <span className="flex-shrink mx-3 text-[10px] font-black uppercase tracking-wider text-gray-400">OR</span>
+                  <div className="flex-grow border-t border-gray-200"></div>
+                </div>
+
+                {/* 2. Schedule a Change */}
+                <div className={`border-2 rounded-2xl transition-all ${isSchedulingMode ? 'border-indigo-500 bg-indigo-50/40 p-3.5 sm:p-4 space-y-3 shadow-sm' : 'border-gray-200 bg-white p-3.5 hover:border-indigo-300'}`}>
+                  <div
+                    onClick={() => setIsSchedulingMode(!isSchedulingMode)}
+                    className="flex items-center justify-between cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <b className="text-sm font-black text-slate-900 block">Schedule a Change</b>
+                        <span className="text-[11px] text-slate-500 font-medium block">
+                          Plan for a specific quarter & match minute
+                        </span>
+                      </div>
+                    </div>
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-lg transition ${isSchedulingMode ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
+                      {isSchedulingMode ? 'Configuring' : 'Plan Time ⏱️'}
+                    </span>
+                  </div>
+
+                  {/* Expanded Scheduling Panel */}
+                  {isSchedulingMode && (
+                    <div className="space-y-3 pt-2 border-t border-indigo-100 animate-in fade-in duration-150">
+                      {/* Quarter Selector */}
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1.5">
+                          Match Quarter
+                        </label>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[1, 2, 3, 4].map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setScheduleQuarter(q)}
+                              className={`py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                                scheduleQuarter === q
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                  : 'bg-white text-slate-700 border-gray-200 hover:bg-indigo-50'
+                              }`}
+                            >
+                              Q{q} {score.quarter === q ? '• Now' : ''}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Minute Stepper and Quick Presets */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider">
+                            Rotation Minute Mark
+                          </label>
+                          <span className="text-xs font-black text-indigo-600">
+                            @ {scheduleMinute}:00 min mark
+                          </span>
+                        </div>
+
+                        {/* Quick Presets */}
+                        <div className="grid grid-cols-5 gap-1.5 mb-2">
+                          {[5, 8, 10, 12, 15].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setScheduleMinute(m)}
+                              className={`py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer border ${
+                                scheduleMinute === m
+                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  : 'bg-white text-slate-700 border-gray-200 hover:bg-slate-50'
+                              }`}
+                            >
+                              {m} min
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Stepper */}
+                        <div className="flex items-center justify-between bg-white border border-gray-200 rounded-xl p-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setScheduleMinute((prev) => Math.max(1, prev - 1))}
+                            className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-slate-700 font-black flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-4 h-4" />
+                          </button>
+                          <span className="text-xs font-black text-slate-800">
+                            {scheduleMinute} Minutes into Q{scheduleQuarter}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setScheduleMinute((prev) => Math.min(25, prev + 1))}
+                            className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-slate-700 font-black flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Coach Note (Optional) */}
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1">
+                          Coach Note / Tactical Reason (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={scheduleNote}
+                          onChange={(e) => setScheduleNote(e.target.value)}
+                          placeholder="e.g. Rest forward, fresh legs on the ball"
+                          className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                        />
+                      </div>
+
+                      {/* Save Schedule Button */}
+                      <button
+                        type="button"
+                        onClick={handleConfirmScheduledChange}
+                        className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                      >
+                        <CalendarClock className="w-4 h-4" />
+                        <span>Save Scheduled Rotation (Q{scheduleQuarter} @ {scheduleMinute}:00)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setPendingDragChange(null)}
+                  className="px-5 py-2.5 bg-gray-200 hover:bg-gray-300 text-slate-700 font-black text-xs rounded-xl transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Scan Team Sheet Modal */}
       {showScanLineup && (
