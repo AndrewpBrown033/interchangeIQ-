@@ -93,8 +93,9 @@ app.get("/api/health", (_req, res) => {
 app.post("/api/jarvis", async (req, res) => {
   const debugLogs: string[] = [];
   try {
-    const { message, history, squad, drills, growthRecords, apiKeyOverride } = req.body;
-    const provider: "claude" | "gemini" = req.body.provider === "gemini" ? "gemini" : "claude";
+    const { message, history, squad, drills, growthRecords, apiKeyOverride, openrouterModel } = req.body;
+    const provider: "claude" | "gemini" | "openrouter" =
+      req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
 
     if (!message) {
       return res.status(400).json({ error: "Message is required." });
@@ -183,11 +184,13 @@ ${drillsSummary}`;
     // admin-entered override from Admin > Jarvis Settings > API Keys)
     const effectiveKey = provider === "gemini"
       ? (apiKeyOverride || process.env.GEMINI_API_KEY)
-      : (apiKeyOverride || process.env.ANTHROPIC_API_KEY);
+      : provider === "claude"
+        ? (apiKeyOverride || process.env.ANTHROPIC_API_KEY)
+        : (apiKeyOverride || process.env.OPENROUTER_API_KEY);
 
     const keySource = apiKeyOverride
       ? "Admin Override (Admin > Jarvis Settings)"
-      : (provider === "gemini" ? "process.env.GEMINI_API_KEY" : "process.env.ANTHROPIC_API_KEY");
+      : (provider === "gemini" ? "process.env.GEMINI_API_KEY" : provider === "claude" ? "process.env.ANTHROPIC_API_KEY" : "process.env.OPENROUTER_API_KEY");
 
     const maskedKey = effectiveKey
       ? (effectiveKey.length > 10 ? `${effectiveKey.slice(0, 6)}...${effectiveKey.slice(-4)}` : "PRESENT")
@@ -200,8 +203,8 @@ ${drillsSummary}`;
     logTrace(`System Prompt Size: ${systemInstruction.length} chars`);
 
     if (!effectiveKey) {
-      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : "ANTHROPIC_API_KEY";
-      const providerLabel = provider === "gemini" ? "Gemini" : "Claude";
+      const missingKeyName = provider === "gemini" ? "GEMINI_API_KEY" : provider === "claude" ? "ANTHROPIC_API_KEY" : "OPENROUTER_API_KEY";
+      const providerLabel = provider === "gemini" ? "Gemini" : provider === "claude" ? "Claude" : "OpenRouter";
       logTrace(`WARNING: No API key found for ${provider.toUpperCase()}. Returning fallback prompt notice.`);
       return res.json({
         reply: `G'day Coach! I'm **Jarvis**, your agentic AFL Coaching & Performance Agent.\n\n*Note: To enable live ${providerLabel} AI generation, please add a ${providerLabel} API key in Admin > Jarvis Settings > API Keys, or set ${missingKeyName} in your platform Secrets panel.* \n\nI have scanned your squad data (${Array.isArray(squad) ? squad.length : 0} players) and drill library (${Array.isArray(drills) ? drills.length : 0} drills).\n\nHere are top recommended drills for your session:\n\n` +
@@ -256,7 +259,7 @@ ${drillsSummary}`;
         logTrace(`[Gemini ERROR] Call failed after ${elapsedMs}ms: ${geminiErr.message || String(geminiErr)}`);
         throw geminiErr;
       }
-    } else {
+    } else if (provider === "claude") {
       logTrace(`[Claude] Initializing Anthropic SDK with model: claude-sonnet-5`);
       // Format chat contents for the Claude Messages API
       const claudeContents: { role: 'user' | 'assistant'; content: string }[] = [];
@@ -301,6 +304,58 @@ ${drillsSummary}`;
         const elapsedMs = Date.now() - claudeStart;
         logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${claudeErr.message || String(claudeErr)}`);
         throw claudeErr;
+      }
+    } else {
+      // OpenRouter branch (default provider)
+      const effectiveModel = (openrouterModel || process.env.OPENROUTER_MODEL || "openrouter/free").trim();
+      logTrace(`[OpenRouter] Initializing OpenAI-compatible SDK with model: ${effectiveModel}`);
+
+      const openRouterClient = getOpenRouterClient(effectiveKey);
+      if (!openRouterClient) {
+        throw new Error("Could not initialize OpenRouter client with the provided key.");
+      }
+
+      // Format chat contents for the OpenRouter (OpenAI-compatible) API
+      const openRouterMessages: any[] = [{ role: "system", content: systemInstruction }];
+      if (Array.isArray(history) && history.length > 0) {
+        for (const item of history.slice(-6)) {
+          const content = (item.content || item.text || '').trim();
+          if (!content) continue;
+          const role = (item.role === 'model' || item.role === 'assistant') ? 'assistant' : 'user';
+          openRouterMessages.push({ role, content });
+        }
+      }
+      openRouterMessages.push({ role: "user", content: message });
+      logTrace(`[OpenRouter] Payload formatted with ${openRouterMessages.length} message turn(s). Calling OpenRouter API...`);
+
+      const openRouterStart = Date.now();
+      try {
+        let apiResponse: any;
+        try {
+          apiResponse = await openRouterClient.chat.completions.create({
+            model: effectiveModel,
+            messages: openRouterMessages,
+          });
+        } catch (innerErr: any) {
+          if (effectiveModel !== "openrouter/free") {
+            logTrace(`[OpenRouter Fallback] Model "${effectiveModel}" failed: ${innerErr?.message || String(innerErr)}. Falling back to "openrouter/free"...`);
+            apiResponse = await openRouterClient.chat.completions.create({
+              model: "openrouter/free",
+              messages: openRouterMessages,
+            });
+          } else {
+            throw innerErr;
+          }
+        }
+
+        const elapsedMs = Date.now() - openRouterStart;
+        replyText = apiResponse.choices?.[0]?.message?.content || "I was unable to generate a response from OpenRouter. Please try again.";
+        logTrace(`[OpenRouter SUCCESS] API call completed in ${elapsedMs}ms (${replyText.length} chars generated)`);
+        logTrace(`[OpenRouter PREVIEW] "${replyText.slice(0, 140).replace(/\n/g, ' ')}${replyText.length > 140 ? '...' : ''}"`);
+      } catch (orErr: any) {
+        const elapsedMs = Date.now() - openRouterStart;
+        logTrace(`[OpenRouter ERROR] Call failed after ${elapsedMs}ms: ${orErr.message || String(orErr)}`);
+        throw orErr;
       }
     }
 

@@ -193,8 +193,8 @@ export const FirebaseDebugModal: React.FC<{ isOpen: boolean; onClose: () => void
 
     // Test 6: Jarvis AI Connection
     const rawAiProvider = localStorage.getItem('iiq_ai_provider');
-    const aiProvider = rawAiProvider === 'ollama' ? 'ollama' : (rawAiProvider === 'gemini' ? 'gemini' : 'claude');
-    const providerLabel = aiProvider === 'gemini' ? 'Gemini' : (aiProvider === 'ollama' ? 'Ollama' : 'Claude');
+    const aiProvider = rawAiProvider === 'ollama' ? 'ollama' : (rawAiProvider === 'gemini' ? 'gemini' : (rawAiProvider === 'claude' ? 'claude' : 'openrouter'));
+    const providerLabel = aiProvider === 'gemini' ? 'Gemini' : (aiProvider === 'ollama' ? 'Ollama' : (aiProvider === 'claude' ? 'Claude' : 'OpenRouter'));
     addLog(`Testing Jarvis AI connection (provider: ${providerLabel})...`);
     try {
       const jarvisRes = await fetch('/api/jarvis', {
@@ -507,4 +507,3 @@ export const FirebaseDebugModal: React.FC<{ isOpen: boolean; onClose: () => void
     </div>
   );
 };
-
