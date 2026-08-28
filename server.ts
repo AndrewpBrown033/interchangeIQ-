@@ -225,8 +225,13 @@ app.post("/api/ping-ai", async (req, res) => {
   let requestedProvider: "claude" | "gemini" | "openrouter" | "openrouterImage" =
     provider === "claude" ? "claude" : (provider === "gemini" ? "gemini" : (provider === "openrouterImage" ? "openrouterImage" : "openrouter"));
 
-  if (apiKeyOverride && typeof apiKeyOverride === "string") {
-    const trimmedKey = apiKeyOverride.trim();
+  const keyToCheck = (apiKeyOverride && typeof apiKeyOverride === "string" ? apiKeyOverride : 
+    (requestedProvider === "claude" ? process.env.ANTHROPIC_API_KEY : 
+      (requestedProvider === "gemini" ? process.env.GEMINI_API_KEY : process.env.OPENROUTER_API_KEY))
+  );
+
+  if (keyToCheck && typeof keyToCheck === "string") {
+    const trimmedKey = keyToCheck.trim();
     if (trimmedKey.startsWith("sk-or-") && requestedProvider !== "openrouter" && requestedProvider !== "openrouterImage") {
       logTrace(`Auto-detecting OpenRouter key signature (sk-or-...). Routing ping test to OPENROUTER.`);
       requestedProvider = "openrouter";
@@ -332,8 +337,13 @@ app.post("/api/jarvis", async (req, res) => {
     let provider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
     const originalProvider = provider;
 
-    if (apiKeyOverride && typeof apiKeyOverride === "string") {
-      const trimmedKey = apiKeyOverride.trim();
+    const keyToCheck = (apiKeyOverride && typeof apiKeyOverride === "string" ? apiKeyOverride : 
+      (provider === "claude" ? process.env.ANTHROPIC_API_KEY : 
+        (provider === "gemini" ? process.env.GEMINI_API_KEY : process.env.OPENROUTER_API_KEY))
+    );
+
+    if (keyToCheck && typeof keyToCheck === "string") {
+      const trimmedKey = keyToCheck.trim();
       if (trimmedKey.startsWith("sk-or-") && provider !== "openrouter") {
         provider = "openrouter";
       } else if (trimmedKey.startsWith("sk-ant-") && provider !== "claude") {
@@ -777,7 +787,8 @@ ${drillsSummary}`;
           logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
 
           // Check if OpenRouter is available for auto-fallback
-          const openRouterKey = (process.env.OPENROUTER_API_KEY || (apiKeyOverride && apiKeyOverride.startsWith("sk-or-") ? apiKeyOverride : "")).trim();
+          const openRouterKeyRaw = process.env.OPENROUTER_API_KEY || (apiKeyOverride && apiKeyOverride.startsWith("sk-or-") ? apiKeyOverride : "");
+          const openRouterKey = typeof openRouterKeyRaw === "string" ? openRouterKeyRaw.trim() : "";
           if (openRouterKey) {
             logTrace(`[Claude Fallback] Attempting automatic fallback to OpenRouter AI Engine...`);
             try {
