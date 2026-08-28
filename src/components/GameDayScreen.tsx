@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Player, Score, Rotation, Plan, GameInfo, ApiKeySettings, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, normalizePosition, getZoneForPosition, matchPositions, stripSideFromPosition, detectRotationGaps, RotationGap, POSITION_FULL_NAMES, PLAYING_TEMPLATES, getPositionsForTemplate, getPositionGroupsForTemplate, AGE_GROUPS, getDefaultTemplateForAgeGroup } from '../constants';
-import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus } from 'lucide-react';
+import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2 } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import LineupPhotoImport from './LineupPhotoImport';
 import { triggerHaptic } from '../utils/nativeBridge';
@@ -216,6 +216,10 @@ export default function GameDayScreen({
   // Toggle layout mode on mobile (field = visual absolute board, list = clear zones list)
   const [fieldViewMode, setFieldViewMode] = useState<'field' | 'list'>('field');
   const [assigningSlot, setAssigningSlot] = useState<string | null>(null);
+
+  // Right-hand Side Collapsible Bench Sidebar & Auto-minimize State
+  const [benchCollapsed, setBenchCollapsed] = useState<boolean>(false);
+  const [autoMinimizeBench, setAutoMinimizeBench] = useState<boolean>(true);
 
   const touchStartX = useRef<number>(0);
   const touchStartY = useRef<number>(0);
@@ -1020,6 +1024,9 @@ export default function GameDayScreen({
     playSatisfactionChime('rotation-due');
     playSatisfactionVibration('test');
     setPendingDragChange(null);
+    if (autoMinimizeBench) {
+      setBenchCollapsed(true);
+    }
   };
 
   // Scheduled Change Execution from Drag Prompt
@@ -1088,6 +1095,9 @@ export default function GameDayScreen({
     playSatisfactionChime('rotation-due');
     playSatisfactionVibration('rotation-due');
     setPendingDragChange(null);
+    if (autoMinimizeBench) {
+      setBenchCollapsed(true);
+    }
   };
 
   // HTML5 Drag events
@@ -2248,43 +2258,88 @@ export default function GameDayScreen({
         )}
       </div>
 
-      {/* Oval Field and Rosters Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Oval Field Container with toggle */}
-        <div className="xl:col-span-2 space-y-3">
-          {/* Layout Mode Selector for Mobile Devices */}
-          <div className="flex items-center justify-between bg-white p-2 rounded-2xl border border-gray-150 shadow-xs">
+      {/* Oval Field and Rosters Layout */}
+      <div className="flex flex-col lg:flex-row items-start gap-4 lg:gap-6 relative">
+        {/* Oval Field / Tactical List Container - Expands when bench is collapsed */}
+        <div className={`transition-all duration-300 w-full min-w-0 ${
+          benchCollapsed ? 'lg:flex-1' : 'lg:flex-1 xl:max-w-[calc(100%-380px)]'
+        } space-y-3`}>
+          {/* Layout Mode Selector & Bench Focus Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-2xl border border-gray-150 shadow-xs">
             <div className="flex items-center gap-2 pl-1">
               <Smartphone className="w-4 h-4 text-indigo-600 animate-pulse shrink-0" />
               <div>
                 <span className="text-xs font-black text-[var(--navy)] block leading-tight">Position Layout</span>
-                <span className="text-[9px] text-gray-500 font-bold block mt-0.5">Use Tactical List for easier mobile placement</span>
+                <span className="text-[9px] text-gray-500 font-bold block mt-0.5">
+                  {benchCollapsed ? 'Field focused • Bench minimized on right' : 'Field & active bench'}
+                </span>
               </div>
             </div>
-            <div className="flex bg-gray-100 p-0.5 rounded-xl">
+
+            <div className="flex items-center gap-2 ml-auto flex-wrap">
+              {/* View switch */}
+              <div className="flex bg-gray-100 p-0.5 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setFieldViewMode('field')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                    fieldViewMode === 'field'
+                      ? 'bg-white text-blue-600 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <span>🏟️</span>
+                  <span>Visual Field</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFieldViewMode('list')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+                    fieldViewMode === 'list'
+                      ? 'bg-white text-blue-600 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <span>📋</span>
+                  <span>Tactical List</span>
+                </button>
+              </div>
+
+              {/* Auto-minimise toggle chip */}
               <button
                 type="button"
-                onClick={() => setFieldViewMode('field')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-                  fieldViewMode === 'field'
-                    ? 'bg-white text-blue-600 shadow-xs'
-                    : 'text-gray-500 hover:text-gray-800'
+                onClick={() => setAutoMinimizeBench(!autoMinimizeBench)}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border cursor-pointer ${
+                  autoMinimizeBench
+                    ? 'bg-amber-50 text-amber-900 border-amber-200'
+                    : 'bg-gray-50 text-gray-500 border-gray-200 hover:text-gray-700'
                 }`}
+                title={autoMinimizeBench ? 'Auto-minimise is ON (Bench auto-collapses on substitution)' : 'Auto-minimise is OFF'}
               >
-                <span>🏟️</span>
-                <span>Visual Field</span>
+                <Zap className={`w-3.5 h-3.5 ${autoMinimizeBench ? 'text-amber-600 fill-amber-500' : 'text-gray-400'}`} />
+                <span className="hidden sm:inline text-[11px] font-black">
+                  {autoMinimizeBench ? 'Auto-hide ON' : 'Auto-hide OFF'}
+                </span>
               </button>
+
+              {/* Bench toggle button */}
               <button
                 type="button"
-                onClick={() => setFieldViewMode('list')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
-                  fieldViewMode === 'list'
-                    ? 'bg-white text-blue-600 shadow-xs'
-                    : 'text-gray-500 hover:text-gray-800'
+                onClick={() => setBenchCollapsed(!benchCollapsed)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs border ${
+                  benchCollapsed
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
                 }`}
+                title={benchCollapsed ? 'Open Bench sidebar' : 'Minimize Bench sidebar'}
               >
-                <span>📋</span>
-                <span>Tactical List</span>
+                <Users className="w-3.5 h-3.5 text-current shrink-0" />
+                <span>Bench ({benchPlayers.length})</span>
+                {benchCollapsed ? (
+                  <ChevronLeft className="w-3.5 h-3.5 shrink-0 hidden lg:inline" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 hidden lg:inline" />
+                )}
               </button>
             </div>
           </div>
@@ -2624,160 +2679,271 @@ export default function GameDayScreen({
           )}
         </div>
 
-        {/* Sidebar Roster and Benches */}
-        <div className="space-y-4">
-          {/* Bench Roster */}
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDropOnBench}
-            className="bg-white rounded-2xl border border-[var(--line)] shadow-sm p-4"
-          >
-            <div className="border-b border-gray-100 pb-3 mb-3 flex items-center justify-between">
-              <h3 className="font-black text-sm text-[var(--navy)]">Available Bench ({benchPlayers.length})</h3>
-              <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full animate-pulse">Drag / Swipe ➔ to Place</span>
-            </div>
+        {/* Right-Hand Side Bench Sidebar / Collapsed Dock */}
+        {benchCollapsed ? (
+          <>
+            {/* Desktop / Tablet: Slim Collapsed Vertical Dock */}
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleDropOnBench}
+              onClick={() => setBenchCollapsed(false)}
+              className="hidden lg:flex flex-col items-center gap-3 py-4 px-2 bg-white border-2 border-dashed border-gray-200 hover:border-indigo-400 bg-white hover:bg-indigo-50/30 rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer select-none w-16 shrink-0 group sticky top-4"
+              title="Click to open Bench, or drag a player here to bench them"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setBenchCollapsed(false);
+                }}
+                className="w-9 h-9 rounded-xl bg-indigo-50 group-hover:bg-indigo-600 text-indigo-600 group-hover:text-white flex items-center justify-center transition shadow-2xs cursor-pointer"
+                title="Expand Bench Roster"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
 
-            <div className="grid grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
-              {benchPlayers.map((p) => {
-                const isSelected = pendingActionPlayerId === p.id;
-                const isSwiping = swipingPlayerId === p.id;
-                const currentOffset = isSwiping ? swipeOffset : 0;
+              <div className="flex flex-col items-center text-center my-1">
+                <span className="text-[9px] font-black uppercase text-slate-700 [writing-mode:vertical-lr] rotate-180 tracking-widest">
+                  BENCH
+                </span>
+                <span className="mt-2 px-2 py-0.5 rounded-full bg-indigo-600 text-white font-black text-xs shadow-xs">
+                  {benchPlayers.length}
+                </span>
+              </div>
 
-                return (
-                  <div key={p.id} className="relative overflow-hidden rounded-xl border border-gray-100 bg-gray-50 h-[52px] select-none">
-                    {/* Background swipe tracks */}
-                    {isSwiping && currentOffset > 10 && (
-                      <div className="absolute inset-y-0 left-0 right-0 bg-emerald-500 text-white flex items-center pl-3 gap-1">
-                        <Check className="w-3.5 h-3.5 shrink-0" />
-                        <span className="text-[9px] font-black uppercase tracking-wider">Place Field</span>
-                      </div>
-                    )}
-                    {isSwiping && currentOffset < -10 && (
-                      <div className="absolute inset-y-0 left-0 right-0 bg-red-500 text-white flex items-center justify-end pr-3 gap-1">
-                        <span className="text-[9px] font-black uppercase tracking-wider">Injured</span>
-                        <Ban className="w-3.5 h-3.5 shrink-0" />
-                      </div>
-                    )}
-
-                    {/* Actual Card */}
+              {/* Stack of mini player jumper chips */}
+              <div className="flex flex-col gap-1 my-1 overflow-hidden max-h-64">
+                {benchPlayers.slice(0, 6).map((p) => {
+                  const zone = p.primaryZone || p.positions?.[0] || 'MID';
+                  const zoneColor =
+                    zone === 'FWD' ? 'bg-[#ea580c]' :
+                    zone === 'MID' ? 'bg-[#1d4ed8]' :
+                    zone === 'DEF' ? 'bg-[#15803d]' : 'bg-[#7e22ce]';
+                  return (
                     <div
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, p.id)}
-                      onTouchStart={(e) => handleTouchStart(e, p.id)}
-                      onTouchMove={handleTouchMove}
-                      onTouchEnd={handleTouchEnd}
-                      onClick={() => handleTapEntity(p.id)}
-                      style={{
-                        transform: `translateX(${currentOffset}px)`,
-                        transition: isSwiping ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
-                      }}
-                      className={`absolute inset-0 flex items-center gap-2 p-2 bg-white rounded-xl cursor-pointer hover:bg-gray-100/80 transition-colors ${
-                        isSelected ? 'ring-2 ring-[var(--amber)] z-10' : ''
-                      }`}
+                      key={p.id}
+                      className={`w-7 h-7 rounded-lg ${zoneColor} text-white font-black text-[10px] flex items-center justify-center shadow-2xs transition-transform group-hover:scale-105`}
+                      title={`${p.nick || p.name} (#${p.number})`}
                     >
-                      <div className="w-6 h-6 rounded-md bg-[var(--blue)] text-white font-extrabold flex items-center justify-center text-[10px] shrink-0">
-                        {p.number}
-                      </div>
-                      <div className="truncate flex-1">
-                        <b className="text-xs text-[var(--ink)] block truncate">{p.nick || p.name}</b>
-                        <span className="text-[10px] font-bold text-gray-500">{fmt(p.bench)} Bench</span>
-                      </div>
+                      {p.number}
                     </div>
-                  </div>
-                );
-              })}
-              {benchPlayers.length === 0 && (
-                <div className="col-span-2 text-center py-6 text-xs text-gray-400 font-semibold">
-                  No players currently on the bench.
+                  );
+                })}
+                {benchPlayers.length > 6 && (
+                  <span className="text-[9px] font-black text-slate-400 text-center">
+                    +{benchPlayers.length - 6}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-auto pt-2 border-t border-gray-100 flex flex-col items-center">
+                <span className="text-[8px] font-black text-indigo-500 uppercase text-center group-hover:underline leading-tight">
+                  Open ➔
+                </span>
+              </div>
+            </div>
+
+            {/* Mobile: Floating / Inline Expand Banner */}
+            <div className="flex lg:hidden w-full">
+              <button
+                type="button"
+                onClick={() => setBenchCollapsed(false)}
+                className="w-full py-3 px-4 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 rounded-2xl font-black text-xs flex items-center justify-between shadow-xs transition active:scale-98 cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-indigo-600" />
+                  <span>Available Bench & Reserves ({benchPlayers.length})</span>
                 </div>
-              )}
+                <div className="flex items-center gap-1 text-[11px] font-extrabold text-indigo-600">
+                  <span>Show Roster</span>
+                  <ChevronDown className="w-4 h-4" />
+                </div>
+              </button>
             </div>
-          </div>
+          </>
+        ) : (
+          /* Full Expanded Bench Sidebar on the Right */
+          <div className="w-full lg:w-80 xl:w-96 shrink-0 space-y-4 animate-in fade-in slide-in-from-right-3 duration-200">
+            {/* Bench Roster Card */}
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleDropOnBench}
+              className="bg-white rounded-2xl border border-[var(--line)] shadow-sm p-4"
+            >
+              <div className="border-b border-gray-100 pb-3 mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="font-black text-sm text-[var(--navy)]">Available Bench ({benchPlayers.length})</h3>
+                </div>
 
-          {/* Injury / Absent / Opponent Loan Card */}
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDropOnInjured}
-            className="bg-white rounded-2xl border border-[var(--line)] shadow-sm p-4"
-          >
-            <div className="border-b border-gray-100 pb-3 mb-3 flex items-center justify-between">
-              <h3 className="font-black text-sm text-[var(--navy)] flex items-center gap-1.5">
-                <Ban className="w-4 h-4 text-purple-600" />
-                <span>Away / Injured / Opponent Duty ({unavailablePlayers.length})</span>
-              </h3>
-              <span className="text-[9px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-black border border-purple-200">Drop area</span>
-            </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAutoMinimizeBench(!autoMinimizeBench)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 border ${
+                      autoMinimizeBench
+                        ? 'bg-amber-50 text-amber-900 border-amber-200'
+                        : 'bg-gray-50 text-gray-500 border-gray-200 hover:text-gray-700'
+                    }`}
+                    title={autoMinimizeBench ? 'Auto-minimise is ON: bench collapses automatically after player placement' : 'Auto-minimise is OFF: bench stays open'}
+                  >
+                    <Zap className={`w-3 h-3 ${autoMinimizeBench ? 'text-amber-600 fill-amber-500' : 'text-gray-400'}`} />
+                    <span className="hidden sm:inline">Auto-hide</span>
+                  </button>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {unavailablePlayers.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-md bg-slate-800 text-white font-extrabold flex items-center justify-center text-[10px]">
-                        #{p.number}
+                  <button
+                    type="button"
+                    onClick={() => setBenchCollapsed(true)}
+                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-black transition flex items-center gap-1 cursor-pointer"
+                    title="Minimize Bench Roster"
+                  >
+                    <PanelRightClose className="w-3.5 h-3.5" />
+                    <span>Minimize</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                {benchPlayers.map((p) => {
+                  const isSelected = pendingActionPlayerId === p.id;
+                  const isSwiping = swipingPlayerId === p.id;
+                  const currentOffset = isSwiping ? swipeOffset : 0;
+
+                  return (
+                    <div key={p.id} className="relative overflow-hidden rounded-xl border border-gray-100 bg-gray-50 h-[52px] select-none">
+                      {/* Background swipe tracks */}
+                      {isSwiping && currentOffset > 10 && (
+                        <div className="absolute inset-y-0 left-0 right-0 bg-emerald-500 text-white flex items-center pl-3 gap-1">
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span className="text-[9px] font-black uppercase tracking-wider">Place Field</span>
+                        </div>
+                      )}
+                      {isSwiping && currentOffset < -10 && (
+                        <div className="absolute inset-y-0 left-0 right-0 bg-red-500 text-white flex items-center justify-end pr-3 gap-1">
+                          <span className="text-[9px] font-black uppercase tracking-wider">Injured</span>
+                          <Ban className="w-3.5 h-3.5 shrink-0" />
+                        </div>
+                      )}
+
+                      {/* Actual Card */}
+                      <div
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, p.id)}
+                        onTouchStart={(e) => handleTouchStart(e, p.id)}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={handleTouchEnd}
+                        onClick={() => handleTapEntity(p.id)}
+                        style={{
+                          transform: `translateX(${currentOffset}px)`,
+                          transition: isSwiping ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+                        }}
+                        className={`absolute inset-0 flex items-center gap-2 p-2 bg-white rounded-xl cursor-pointer hover:bg-gray-100/80 transition-colors ${
+                          isSelected ? 'ring-2 ring-[var(--amber)] z-10' : ''
+                        }`}
+                      >
+                        <div className="w-6 h-6 rounded-md bg-[var(--blue)] text-white font-extrabold flex items-center justify-center text-[10px] shrink-0">
+                          {p.number}
+                        </div>
+                        <div className="truncate flex-1">
+                          <b className="text-xs text-[var(--ink)] block truncate">{p.nick || p.name}</b>
+                          <span className="text-[10px] font-bold text-gray-500">{fmt(p.bench)} Bench</span>
+                        </div>
                       </div>
-                      <b className="text-xs text-slate-900">{p.nick || p.name}</b>
                     </div>
-                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                      p.status === 'other_team'
-                        ? 'bg-purple-100 text-purple-900 border border-purple-300'
-                        : p.status === 'injured'
-                        ? 'bg-red-100 text-red-800'
-                        : 'bg-amber-100 text-amber-900'
-                    }`}>
-                      {p.status === 'other_team' ? '🔄 Playing Opponent' : p.status === 'injured' ? '🩹 Injured' : '✈️ Away'}
-                    </span>
+                  );
+                })}
+                {benchPlayers.length === 0 && (
+                  <div className="col-span-2 text-center py-6 text-xs text-gray-400 font-semibold">
+                    No players currently on the bench.
                   </div>
+                )}
+              </div>
+            </div>
 
-                  <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-200/60 flex-wrap">
-                    <button
-                      onClick={() => {
-                        onUpdatePlayers(
-                          players.map((x) => (x.id === p.id ? { ...x, status: 'available' } : x))
-                        );
-                      }}
-                      className="px-2 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer"
-                    >
-                      🟢 Available (Return)
-                    </button>
-                    {p.status !== 'other_team' && (
+            {/* Injury / Absent / Opponent Loan Card */}
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleDropOnInjured}
+              className="bg-white rounded-2xl border border-[var(--line)] shadow-sm p-4"
+            >
+              <div className="border-b border-gray-100 pb-3 mb-3 flex items-center justify-between">
+                <h3 className="font-black text-sm text-[var(--navy)] flex items-center gap-1.5">
+                  <Ban className="w-4 h-4 text-purple-600" />
+                  <span>Away / Injured / Opponent Duty ({unavailablePlayers.length})</span>
+                </h3>
+                <span className="text-[9px] bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-black border border-purple-200">Drop area</span>
+              </div>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {unavailablePlayers.map((p) => (
+                  <div
+                    key={p.id}
+                    className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-md bg-slate-800 text-white font-extrabold flex items-center justify-center text-[10px]">
+                          #{p.number}
+                        </div>
+                        <b className="text-xs text-slate-900">{p.nick || p.name}</b>
+                      </div>
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                        p.status === 'other_team'
+                          ? 'bg-purple-100 text-purple-900 border border-purple-300'
+                          : p.status === 'injured'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-amber-100 text-amber-900'
+                      }`}>
+                        {p.status === 'other_team' ? '🔄 Playing Opponent' : p.status === 'injured' ? '🩹 Injured' : '✈️ Away'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-200/60 flex-wrap">
                       <button
                         onClick={() => {
                           onUpdatePlayers(
-                            players.map((x) => (x.id === p.id ? { ...x, status: 'other_team' } : x))
+                            players.map((x) => (x.id === p.id ? { ...x, status: 'available' } : x))
                           );
                         }}
-                        className="px-2 py-1 bg-purple-100 hover:bg-purple-200 text-purple-900 text-[10px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer"
                       >
-                        🔄 Play Opponent
+                        🟢 Available (Return)
                       </button>
-                    )}
-                    {p.status !== 'injured' && (
-                      <button
-                        onClick={() => {
-                          onUpdatePlayers(
-                            players.map((x) => (x.id === p.id ? { ...x, status: 'injured' } : x))
-                          );
-                        }}
-                        className="px-2 py-1 bg-red-100 hover:bg-red-200 text-red-900 text-[10px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer"
-                      >
-                        🩹 Injured
-                      </button>
-                    )}
+                      {p.status !== 'other_team' && (
+                        <button
+                          onClick={() => {
+                            onUpdatePlayers(
+                              players.map((x) => (x.id === p.id ? { ...x, status: 'other_team' } : x))
+                            );
+                          }}
+                          className="px-2 py-1 bg-purple-100 hover:bg-purple-200 text-purple-900 text-[10px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        >
+                          🔄 Play Opponent
+                        </button>
+                      )}
+                      {p.status !== 'injured' && (
+                        <button
+                          onClick={() => {
+                            onUpdatePlayers(
+                              players.map((x) => (x.id === p.id ? { ...x, status: 'injured' } : x))
+                            );
+                          }}
+                          className="px-2 py-1 bg-red-100 hover:bg-red-200 text-red-900 text-[10px] font-black rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        >
+                          🩹 Injured
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-              {unavailablePlayers.length === 0 && (
-                <p className="text-xs text-gray-400 font-semibold text-center py-4">
-                  All players are currently active and available for selection.
-                </p>
-              )}
+                ))}
+                {unavailablePlayers.length === 0 && (
+                  <p className="text-xs text-gray-400 font-semibold text-center py-4">
+                    All players are currently active and available for selection.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Interactive Player Action Sheet / Modal */}
