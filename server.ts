@@ -468,8 +468,13 @@ AGENTIC AUTONOMOUS BEHAVIOR & PLAYER POSITION LOGIC:
 2. POSITION RECOMMENDATIONS WITH RUBRIC REASONING:
    - When recommending or evaluating a player's position, you MUST explain **WHY** based on their skill ratings, age group (U10-Seniors), and gender according to the AFL Positional Rubric above!
    - Example comment: "Recommended for Key Position Defender: At U14, girls are developing kicking distance while boys begin overhead marking. Since Jack Higgins demonstrates 7/10 chest marking and goal-side discipline, he fulfills U14 Key Defender expectations while continuing to build kicking distance."
-3. DATA-DRIVEN ROTATION & LINEUP RECOMMENDATIONS:
-   - For every rotation swap or position assignment you recommend, append an actionable tag:
+3. DATA-DRIVEN ROTATION & LINEUP RECOMMENDATIONS (INCLUDING 3-WAY SWAPS):
+   - When the user specifically requests "3-way" lineup changes or rotations, you MUST prioritize generating recommendations that involve exactly three players swapping positions in a triangle (e.g., Player A moves to Player B's slot, Player B moves to Player C's slot, Player C moves to Player A's slot).
+   - Only recommend these 3-way swaps for players who are NOT already marked for a change (e.g., exclude players already scheduled for benching or other moves).
+   - Ensure all recommended moves align strictly with the players' defined positional preferences and the Positional Rubric.
+   - For every 3-way rotation, you MUST output this exact tag (where P1 moves to P2's slot, P2 moves to P3's slot, and P3 moves to P1's slot):
+     \`[ACTION: 3-WAY SWAP | P1: #<num> <name> | P2: #<num> <name> | P3: #<num> <name> | REASON: <Rubric match>]\`
+   - For standard 1-to-1 rotation swaps or position assignments, append an actionable tag:
      \`[ACTION: SWAP | OUT: #<outNumber> <outName> | IN: #<inNumber> <inName> | REASON: <Rubric position match and reason>]\`
      or
      \`[ACTION: ASSIGN | PLAYER: #<number> <name> | SLOT: <slotKey> | REASON: <Rubric position match and reason>]\`

@@ -48,11 +48,12 @@ interface ConversationThread {
 
 export interface JarvisActionItem {
   id: string;
-  type: 'swap' | 'assign';
+  type: 'swap' | 'assign' | 'threeWaySwap';
   outPlayer?: Player;
   inPlayer?: Player;
   targetPlayer?: Player;
   slotKey?: string;
+  threeWayPlayers?: Player[];
   reason: string;
   zoneBadge?: 'FWD' | 'MID' | 'BACK' | 'RUCK' | 'POS';
 }
@@ -134,6 +135,32 @@ function detectJarvisActionRecommendations(content: string, squad: Player[]): Ja
           zoneBadge,
         });
       }
+    }
+  }
+
+  // 3. Structured tag check: [ACTION: 3-WAY SWAP | P1: #X ... | P2: #Y ... | P3: #Z ... | REASON: ...]
+  const threeWayRegex = /\[ACTION:\s*3-WAY SWAP\s*\|\s*P1:\s*#?(\d+)?\s*([^\|]+)\|\s*P2:\s*#?(\d+)?\s*([^\|]+)\|\s*P3:\s*#?(\d+)?\s*([^\|]+)(?:\|\s*REASON:\s*([^\]]+))?\]/gi;
+  while ((match = threeWayRegex.exec(content)) !== null) {
+    const p1Num = match[1];
+    const p1Name = match[2]?.trim();
+    const p2Num = match[3];
+    const p2Name = match[4]?.trim();
+    const p3Num = match[5];
+    const p3Name = match[6]?.trim();
+    const reason = match[7]?.trim() || '3-Way Rotation Swap';
+    
+    const p1 = squad.find(p => (p1Num && p.number === p1Num) || (p1Name && p.name.toLowerCase().includes(p1Name.toLowerCase())));
+    const p2 = squad.find(p => (p2Num && p.number === p2Num) || (p2Name && p.name.toLowerCase().includes(p2Name.toLowerCase())));
+    const p3 = squad.find(p => (p3Num && p.number === p3Num) || (p3Name && p.name.toLowerCase().includes(p3Name.toLowerCase())));
+
+    if (p1 && p2 && p3) {
+      actions.push({
+        id: `jact-3way-${p1.id}-${p2.id}-${p3.id}-${actions.length}`,
+        type: 'threeWaySwap',
+        threeWayPlayers: [p1, p2, p3],
+        reason,
+        zoneBadge: 'POS',
+      });
     }
   }
 
@@ -655,6 +682,29 @@ export default function JarvisScreen({
       setAppliedActionIds(prev => ({ ...prev, [action.id]: true }));
       setActionNotice(`⚡ Action Executed! Assigned #${action.targetPlayer.number} ${action.targetPlayer.name} to ${action.slotKey}!`);
       setTimeout(() => setActionNotice(null), 4000);
+    } else if (action.type === 'threeWaySwap' && action.threeWayPlayers?.length === 3) {
+      const [p1, p2, p3] = action.threeWayPlayers;
+      let updatedLineup = { ...(lineup || {}) };
+      
+      const s1 = Object.keys(updatedLineup).find(k => updatedLineup[k] === p1.id);
+      const s2 = Object.keys(updatedLineup).find(k => updatedLineup[k] === p2.id);
+      const s3 = Object.keys(updatedLineup).find(k => updatedLineup[k] === p3.id);
+      
+      if (s1) delete updatedLineup[s1];
+      if (s2) delete updatedLineup[s2];
+      if (s3) delete updatedLineup[s3];
+      
+      if (s2) updatedLineup[s2] = p1.id;
+      if (s3) updatedLineup[s3] = p2.id;
+      if (s1) updatedLineup[s1] = p3.id;
+
+      if (onUpdateLineup) {
+        onUpdateLineup(updatedLineup);
+      }
+
+      setAppliedActionIds(prev => ({ ...prev, [action.id]: true }));
+      setActionNotice(`⚡ 3-Way Action Executed! Rotated #${p1.number}, #${p2.number}, and #${p3.number}!`);
+      setTimeout(() => setActionNotice(null), 4000);
     }
   };
 
@@ -1071,6 +1121,11 @@ export default function JarvisScreen({
                                         {act.type === 'assign' && act.targetPlayer && act.slotKey && (
                                           <span className="text-xs font-black text-slate-950">
                                             Assign #{act.targetPlayer.number} {act.targetPlayer.name} ➔ {act.slotKey}
+                                          </span>
+                                        )}
+                                        {act.type === 'threeWaySwap' && act.threeWayPlayers && act.threeWayPlayers.length === 3 && (
+                                          <span className="text-xs font-black text-slate-950">
+                                            3-Way Rotate: #{act.threeWayPlayers[0].number} ➔ #{act.threeWayPlayers[1].number} ➔ #{act.threeWayPlayers[2].number}
                                           </span>
                                         )}
                                       </div>
