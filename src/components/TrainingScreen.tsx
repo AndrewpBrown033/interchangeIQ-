@@ -346,7 +346,7 @@ export default function TrainingScreen({
       // but surface that it wasn't actually AI-generated so it isn't mistaken for a working call.
       if (data.provider === 'heuristic-fallback') {
         setDiagramAiError(
-          'OpenRouter (and any fallback providers) failed to generate a diagram, so a generic placeholder layout was used instead. Check your OpenRouter API key and model in Admin > Jarvis Settings.'
+          `AI diagram generation failed, so a generic placeholder layout was used instead.${data.details ? ` (${data.details})` : ' Check your OpenRouter API key and model in Admin > Jarvis Settings.'}`
         );
       } else {
         setDiagramAiError(null);

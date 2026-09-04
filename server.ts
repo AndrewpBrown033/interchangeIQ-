@@ -2106,16 +2106,26 @@ Rules:
   });
 });
 
+// Pulls a JSON object out of a model response even when the model ignores instructions and
+// wraps it in markdown fences or prefaces it with prose like "Here's the diagram:". Free-tier
+// models routed through OpenRouter's `openrouter/free` router are especially prone to this.
+function extractJsonObject(raw: string): any {
+  const stripped = (raw || "").replace(/```json|```/gi, "").trim();
+  try {
+    return JSON.parse(stripped);
+  } catch (_err) {
+    const start = stripped.indexOf("{");
+    const end = stripped.lastIndexOf("}");
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(stripped.slice(start, end + 1));
+    }
+    throw new Error("Model response did not contain valid JSON.");
+  }
+}
+
 app.post("/api/generate-diagram", async (req, res) => {
   const { title, overview, steps, stepIndex, stepTitle, stepContent, existingDiagram, apiKeyOverride, openrouterModel } = req.body;
-  let provider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
-
-  if (apiKeyOverride && typeof apiKeyOverride === "string") {
-    const trimmed = apiKeyOverride.trim();
-    if (trimmed.startsWith("sk-or-")) provider = "openrouter";
-    else if (trimmed.startsWith("AIza")) provider = "gemini";
-    else if (trimmed.startsWith("sk-ant-")) provider = "claude";
-  }
+  const requestedProvider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
 
   const systemInstruction = `You are an expert Australian Rules Football (AFL) coaching illustrator and tactical diagram designer.
 Generate a valid JSON diagram specification (DiagramSpec) for an AFL training drill step.
@@ -2159,7 +2169,7 @@ Active Step Content: ${stepContent || ""}
 Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
 
   let parsedDiagram: any = null;
-  let usedProvider = provider;
+  let usedProvider = requestedProvider;
 
   const tryOpenRouter = async (key?: string, model?: string) => {
     const effectiveKey = (key || process.env.OPENROUTER_API_KEY || "").trim();
@@ -2177,34 +2187,42 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
           { role: "user", content: promptText },
         ],
         temperature: 0.3,
+        max_tokens: 2000,
+        response_format: { type: "json_object" },
       });
-    } catch (modelErr: any) {
-      if (effectiveModel !== "openrouter/free") {
-        console.warn(`OpenRouter model ${effectiveModel} failed, retrying with openrouter/free:`, modelErr.message || modelErr);
-        apiResponse = await client.chat.completions.create({
-          model: "openrouter/free",
-          messages: [
-            { role: "system", content: systemInstruction },
-            { role: "user", content: promptText },
-          ],
-          temperature: 0.3,
-        });
-      } else {
-        throw modelErr;
-      }
+    } catch (formatErr: any) {
+      // Some free/community models routed through OpenRouter reject `response_format` entirely
+      // (400 error) rather than just ignoring it. Retry once without it before giving up.
+      console.warn(`OpenRouter call with response_format failed, retrying without it:`, formatErr.message || formatErr);
+      apiResponse = await client.chat.completions.create({
+        model: effectiveModel,
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: promptText },
+        ],
+        temperature: 0.3,
+        max_tokens: 2000,
+      });
     }
 
     const content = apiResponse.choices?.[0]?.message?.content || "";
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    const cleaned = jsonMatch ? jsonMatch[0] : content.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    const finishReason = apiResponse.choices?.[0]?.finish_reason;
+    if (finishReason === "length") {
+      throw new Error(
+        `OpenRouter model "${effectiveModel}" cut off its response before finishing the diagram JSON (hit the token limit). Try a different model in Admin > Jarvis Settings.`
+      );
+    }
+    if (!content.trim()) {
+      throw new Error(`OpenRouter model "${effectiveModel}" returned an empty response.`);
+    }
+    return extractJsonObject(content);
   };
 
   const tryGemini = async (key?: string) => {
     const client = getGeminiClient(key);
     if (!client) throw new Error("GEMINI_API_KEY is not configured.");
     const resp = await client.models.generateContent({
-      model: "gemini-3.8-flash",
+      model: "gemini-3.7-flash",
       contents: [{ role: "user", parts: [{ text: promptText }] }],
       config: {
         systemInstruction,
@@ -2212,10 +2230,7 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
         responseMimeType: "application/json",
       },
     });
-    const content = resp.text || "";
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    const cleaned = jsonMatch ? jsonMatch[0] : content.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    return extractJsonObject(resp.text || "");
   };
 
   const tryClaude = async (key?: string) => {
@@ -2231,16 +2246,17 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const raw = resp.content
       .map((block: any) => (block.type === 'text' ? block.text : ''))
       .join('\n');
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    const cleaned = jsonMatch ? jsonMatch[0] : raw.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    return extractJsonObject(raw);
   };
 
+  let primaryError: string | null = null;
+  let fallbackError: string | null = null;
+
   try {
-    if (provider === "openrouter") {
+    if (requestedProvider === "openrouter") {
       parsedDiagram = await tryOpenRouter(apiKeyOverride, openrouterModel);
       usedProvider = "openrouter";
-    } else if (provider === "gemini") {
+    } else if (requestedProvider === "gemini") {
       parsedDiagram = await tryGemini(apiKeyOverride);
       usedProvider = "gemini";
     } else {
@@ -2248,23 +2264,20 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
       usedProvider = "claude";
     }
   } catch (err: any) {
-    console.warn(`Primary diagram generation (${provider}) failed, trying fallback:`, err.message || err);
+    primaryError = err.message || String(err);
+    console.warn(`Primary diagram generation failed, trying backup:`, primaryError);
     // Fallback chain
-    if (provider !== "openrouter" && process.env.OPENROUTER_API_KEY) {
-      try {
-        parsedDiagram = await tryOpenRouter(undefined, "openrouter/free");
-        usedProvider = "openrouter";
-      } catch (fallbackErr: any) {
-        console.warn("OpenRouter fallback failed:", fallbackErr.message || fallbackErr);
-      }
-    }
-    if (!parsedDiagram && provider !== "gemini" && process.env.GEMINI_API_KEY) {
-      try {
+    try {
+      if (requestedProvider !== "gemini") {
         parsedDiagram = await tryGemini();
         usedProvider = "gemini";
-      } catch (fallbackErr: any) {
-        console.warn("Gemini fallback failed:", fallbackErr.message || fallbackErr);
+      } else {
+        parsedDiagram = await tryOpenRouter();
+        usedProvider = "openrouter";
       }
+    } catch (fallbackErr: any) {
+      fallbackError = fallbackErr.message || String(fallbackErr);
+      console.warn("All diagram AI generation attempts failed:", fallbackError);
     }
   }
 
@@ -2284,27 +2297,33 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     surface: "aussie",
     fieldView: "centre_square",
     cones: [
-      { x: 260, y: 160 },
-      { x: 640, y: 160 },
+      { x: 300, y: 150 },
+      { x: 600, y: 150 },
       { x: 450, y: 380 }
     ],
     players: [
-      { label: "A", x: 260, y: 190, kind: "own" },
-      { label: "B", x: 640, y: 190, kind: "own" },
+      { label: "A", x: 300, y: 170, kind: "own" },
+      { label: "B", x: 600, y: 170, kind: "own" },
       { label: "C", x: 450, y: 350, kind: "own" },
       { label: "X", x: 450, y: 220, kind: "opp" }
     ],
     arrows: [
-      { path: "M 260 190 L 450 350", color: "#F59E0B", dash: "6 4" },
-      { path: "M 450 350 L 640 190", color: "#38BDF8", dash: "" }
+      { path: "M 300 170 L 450 350", color: "#F59E0B", dash: "6 4" },
+      { path: "M 450 350 L 600 170", color: "#38BDF8", dash: "" }
     ],
     ballPositions: Array.from({ length: Array.isArray(steps) ? steps.length : 1 }).map((_, idx) => {
-      const positions = [{ x: 260, y: 190 }, { x: 450, y: 350 }, { x: 640, y: 190 }];
+      const positions = [{ x: 300, y: 170 }, { x: 450, y: 350 }, { x: 600, y: 170 }];
       return positions[idx % positions.length];
     })
   };
 
-  return res.json({ diagram: fallbackDiagram, provider: "heuristic-fallback" });
+  return res.json({
+    diagram: fallbackDiagram,
+    provider: "heuristic-fallback",
+    details: primaryError || fallbackError
+      ? `Primary (${requestedProvider}): ${primaryError || 'n/a'}${fallbackError ? ` | Backup: ${fallbackError}` : ''}`
+      : undefined,
+  });
 });
 
 // Global API Error Handler to always return JSON for server errors
