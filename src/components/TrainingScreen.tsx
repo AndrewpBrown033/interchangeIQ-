@@ -1146,11 +1146,11 @@ export default function TrainingScreen({
                   {/* Field View Switcher & Animation Controls */}
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Field View Direct Selector */}
-                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 overflow-x-auto scrollbar-none">
                       <button
                         type="button"
                         onClick={() => setFieldView('centre_square')}
-                        className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
                           fieldView === 'centre_square'
                             ? 'bg-amber-400 text-slate-950 shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1162,7 +1162,7 @@ export default function TrainingScreen({
                       <button
                         type="button"
                         onClick={() => setFieldView('half')}
-                        className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
                           fieldView === 'half'
                             ? 'bg-sky-500 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1174,7 +1174,7 @@ export default function TrainingScreen({
                       <button
                         type="button"
                         onClick={() => setFieldView('full')}
-                        className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
                           fieldView === 'full'
                             ? 'bg-emerald-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1186,7 +1186,7 @@ export default function TrainingScreen({
                       <button
                         type="button"
                         onClick={() => setFieldView('grid')}
-                        className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
                           fieldView === 'grid'
                             ? 'bg-indigo-600 text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1203,7 +1203,7 @@ export default function TrainingScreen({
                         <button
                           key={s}
                           onClick={() => setAnimSpeed(s)}
-                          className={`px-2 py-1 text-[10px] font-black rounded-lg transition cursor-pointer ${
+                          className={`px-2.5 py-2 lg:py-1 text-[10px] font-black rounded-lg transition cursor-pointer touch-manipulation ${
                             animSpeed === s ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
@@ -1220,7 +1220,7 @@ export default function TrainingScreen({
                           motionPaused: !trainingState.motionPaused,
                         })
                       }
-                      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-black rounded-xl transition cursor-pointer shadow-xs ${
+                      className={`flex items-center gap-1.5 px-3.5 py-2.5 lg:py-1.5 text-xs font-black rounded-xl transition cursor-pointer touch-manipulation shadow-xs ${
                         trainingState.motionPaused
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                           : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
@@ -1241,7 +1241,7 @@ export default function TrainingScreen({
 
                     <button
                       onClick={() => handleOpenEditDrill(activeDrill)}
-                      className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition cursor-pointer"
+                      className="tap-target flex items-center justify-center p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition cursor-pointer touch-manipulation"
                       title="Edit Drill details"
                     >
                       <FileEdit className="w-4 h-4" />
@@ -1249,7 +1249,7 @@ export default function TrainingScreen({
 
                     <button
                       onClick={() => setIsStudioSidebarCollapsed((prev) => !prev)}
-                      className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-black text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+                      className="hidden md:flex items-center gap-1.5 px-2.5 py-2 lg:py-1.5 text-xs font-black text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer touch-manipulation"
                       title={isStudioSidebarCollapsed ? 'Show Drill Brief sidebar' : 'Hide Drill Brief sidebar for a full-width board'}
                     >
                       {isStudioSidebarCollapsed ? (
@@ -1368,13 +1368,13 @@ export default function TrainingScreen({
                       shown all at once. Selecting Player/Cone/Ball arms click-to-place on the
                       field above; Draw Movement / Remove use their own dropdown controls. */}
                   <div className="space-y-3">
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none snap-x snap-mandatory">
                       {([
-                        { key: 'player', label: 'Add Player', icon: <UserPlus className="w-3.5 h-3.5" /> },
-                        { key: 'cone', label: 'Add Cone', icon: <Compass className="w-3.5 h-3.5" /> },
-                        { key: 'ball', label: 'Set Ball', icon: <span className="text-sm leading-none">⚽</span> },
-                        { key: 'arrow', label: 'Draw Movement', icon: <ArrowRightLeft className="w-3.5 h-3.5" /> },
-                        { key: 'remove', label: 'Remove', icon: <Trash className="w-3.5 h-3.5" /> },
+                        { key: 'player', label: 'Add Player', icon: <UserPlus className="w-4 h-4" /> },
+                        { key: 'cone', label: 'Add Cone', icon: <Compass className="w-4 h-4" /> },
+                        { key: 'ball', label: 'Set Ball', icon: <span className="text-base leading-none">⚽</span> },
+                        { key: 'arrow', label: 'Draw Movement', icon: <ArrowRightLeft className="w-4 h-4" /> },
+                        { key: 'remove', label: 'Remove', icon: <Trash className="w-4 h-4" /> },
                       ] as const).map((tab) => (
                         <button
                           key={tab.key}
@@ -1383,7 +1383,7 @@ export default function TrainingScreen({
                             setActiveToolboxTab(tab.key);
                             setActiveFieldTool(tab.key === 'player' || tab.key === 'cone' || tab.key === 'ball' ? tab.key : null);
                           }}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
+                          className={`flex items-center gap-1.5 px-3.5 py-2.5 lg:py-1.5 rounded-xl text-xs font-black transition cursor-pointer border shrink-0 whitespace-nowrap snap-start touch-manipulation ${
                             activeToolboxTab === tab.key
                               ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                               : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
@@ -1611,7 +1611,7 @@ export default function TrainingScreen({
                             <button
                               type="button"
                               onClick={() => handleRemovePlayer(p.label)}
-                              className="ml-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded p-0.5 cursor-pointer transition"
+                              className="ml-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
                               title={`Remove Player ${p.label}`}
                             >
                               <X className="w-3 h-3" />
@@ -1628,7 +1628,7 @@ export default function TrainingScreen({
                             <button
                               type="button"
                               onClick={() => handleRemoveCone(idx)}
-                              className="ml-0.5 text-amber-600 hover:text-rose-600 hover:bg-rose-50 rounded p-0.5 cursor-pointer transition"
+                              className="ml-0.5 text-amber-600 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
                               title={`Remove Cone ${idx + 1}`}
                             >
                               <X className="w-3 h-3" />
@@ -1645,7 +1645,7 @@ export default function TrainingScreen({
                             <button
                               type="button"
                               onClick={() => handleRemoveArrow(idx)}
-                              className="ml-0.5 text-sky-500 hover:text-rose-600 hover:bg-rose-50 rounded p-0.5 cursor-pointer transition"
+                              className="ml-0.5 text-sky-500 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
                               title={`Remove Tactical Link ${idx + 1}`}
                             >
                               <X className="w-3 h-3" />
@@ -1675,7 +1675,7 @@ export default function TrainingScreen({
                       <button
                         key={idx}
                         onClick={() => onUpdateTrainingState({ ...trainingState, step: idx })}
-                        className={`px-3 py-1.5 text-xs font-black rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                        className={`px-3 py-2.5 lg:py-1.5 text-xs font-black rounded-xl transition cursor-pointer touch-manipulation flex items-center gap-1.5 ${
                           trainingState.step === idx
                             ? 'bg-slate-900 text-amber-300 shadow-md ring-2 ring-amber-400'
                             : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'

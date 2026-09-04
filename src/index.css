@@ -96,6 +96,56 @@ body {
   }
 }
 
+/* Touch-friendly range slider thumbs — the default native thumb is too small to reliably
+   grab with a finger on iPad/touch devices, so we enlarge it and add a bit of vertical hit
+   area via a taller invisible track without changing the visual track height. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  touch-action: pan-x;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #E2E8F0;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--slider-thumb-color, #0EA5E9);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #E2E8F0;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--slider-thumb-color, #0EA5E9);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+  cursor: pointer;
+}
+
+/* Minimum comfortable touch target for icon-only / compact buttons on touch devices.
+   Applied selectively (see .tap-target usage) rather than globally so dense desktop
+   toolbars don't visually bloat. */
+.tap-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 /* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

@@ -744,7 +744,7 @@ export default function TrainingDiagramCanvas({
     <svg
       viewBox="0 0 900 520"
       preserveAspectRatio="xMidYMid meet"
-      className={`w-full h-full select-none ${isPaused ? 'motion-paused' : ''} ${placementTool ? 'cursor-crosshair' : ''}`}
+      className={`w-full h-full select-none touch-none ${isPaused ? 'motion-paused' : ''} ${placementTool ? 'cursor-crosshair' : ''}`}
       onClick={handleCanvasClick}
     >
       {fieldDefs}

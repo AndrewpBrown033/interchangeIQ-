@@ -148,7 +148,7 @@ export default function DrillDimensionControls({
           <button
             type="button"
             onClick={() => onToggleDimensionLines(!showDimensionLines)}
-            className={`px-3 py-1.5 text-xs font-black rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-2.5 lg:py-1.5 text-xs font-black rounded-xl transition flex items-center gap-1.5 cursor-pointer touch-manipulation ${
               showDimensionLines
                 ? 'bg-sky-500 text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -169,7 +169,7 @@ export default function DrillDimensionControls({
           <button
             type="button"
             onClick={() => onFieldViewChange('centre_square')}
-            className={`p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer ${
+            className={`p-3 lg:p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer touch-manipulation min-h-[64px] justify-center ${
               fieldView === 'centre_square'
                 ? 'border-amber-400 bg-amber-50/80 text-amber-950 ring-2 ring-amber-400/40 shadow-xs'
                 : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
@@ -183,7 +183,7 @@ export default function DrillDimensionControls({
           <button
             type="button"
             onClick={() => onFieldViewChange('half')}
-            className={`p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer ${
+            className={`p-3 lg:p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer touch-manipulation min-h-[64px] justify-center ${
               fieldView === 'half'
                 ? 'border-sky-400 bg-sky-50/80 text-sky-950 ring-2 ring-sky-400/40 shadow-xs'
                 : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
@@ -197,7 +197,7 @@ export default function DrillDimensionControls({
           <button
             type="button"
             onClick={() => onFieldViewChange('full')}
-            className={`p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer ${
+            className={`p-3 lg:p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer touch-manipulation min-h-[64px] justify-center ${
               fieldView === 'full'
                 ? 'border-emerald-500 bg-emerald-50/80 text-emerald-950 ring-2 ring-emerald-400/40 shadow-xs'
                 : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
@@ -211,7 +211,7 @@ export default function DrillDimensionControls({
           <button
             type="button"
             onClick={() => onFieldViewChange('grid')}
-            className={`p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer ${
+            className={`p-3 lg:p-2.5 rounded-xl border text-xs font-black transition flex flex-col items-center gap-1 text-center cursor-pointer touch-manipulation min-h-[64px] justify-center ${
               fieldView === 'grid'
                 ? 'border-indigo-400 bg-indigo-50/80 text-indigo-950 ring-2 ring-indigo-400/40 shadow-xs'
                 : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
@@ -237,7 +237,7 @@ export default function DrillDimensionControls({
                 key={p.id}
                 type="button"
                 onClick={() => handleApplyPreset(p)}
-                className={`px-3 py-1.5 text-xs font-black rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3 py-2 lg:py-1.5 text-xs font-black rounded-xl transition cursor-pointer touch-manipulation flex items-center gap-1.5 ${
                   isMatch
                     ? 'bg-slate-900 text-amber-400 shadow-sm ring-1 ring-amber-400'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -265,17 +265,17 @@ export default function DrillDimensionControls({
               <button
                 type="button"
                 onClick={() => onLengthChange(Math.max(10, lengthM - 5))}
-                className="w-6 h-6 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="w-9 h-9 lg:w-7 lg:h-7 shrink-0 bg-white border border-slate-300 rounded-lg text-sm lg:text-xs font-black text-slate-700 hover:bg-slate-100 active:bg-slate-200 cursor-pointer touch-manipulation"
               >
                 -
               </button>
-              <span className="px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-sky-700 min-w-[50px] text-center">
+              <span className="px-2 py-1 sm:py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-sky-700 min-w-[50px] text-center">
                 {lengthM}m
               </span>
               <button
                 type="button"
                 onClick={() => onLengthChange(Math.min(160, lengthM + 5))}
-                className="w-6 h-6 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="w-9 h-9 lg:w-7 lg:h-7 shrink-0 bg-white border border-slate-300 rounded-lg text-sm lg:text-xs font-black text-slate-700 hover:bg-slate-100 active:bg-slate-200 cursor-pointer touch-manipulation"
               >
                 +
               </button>
@@ -308,17 +308,17 @@ export default function DrillDimensionControls({
               <button
                 type="button"
                 onClick={() => onWidthChange(Math.max(10, widthM - 5))}
-                className="w-6 h-6 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="w-9 h-9 lg:w-7 lg:h-7 shrink-0 bg-white border border-slate-300 rounded-lg text-sm lg:text-xs font-black text-slate-700 hover:bg-slate-100 active:bg-slate-200 cursor-pointer touch-manipulation"
               >
                 -
               </button>
-              <span className="px-2 py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-sky-700 min-w-[50px] text-center">
+              <span className="px-2 py-1 sm:py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-sky-700 min-w-[50px] text-center">
                 {widthM}m
               </span>
               <button
                 type="button"
                 onClick={() => onWidthChange(Math.min(135, widthM + 5))}
-                className="w-6 h-6 bg-white border border-slate-300 rounded-lg text-xs font-black text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="w-9 h-9 lg:w-7 lg:h-7 shrink-0 bg-white border border-slate-300 rounded-lg text-sm lg:text-xs font-black text-slate-700 hover:bg-slate-100 active:bg-slate-200 cursor-pointer touch-manipulation"
               >
                 +
               </button>
@@ -352,7 +352,7 @@ export default function DrillDimensionControls({
         <button
           type="button"
           onClick={() => onToggleScalePlayers(!scalePlayers)}
-          className={`px-3 py-1 text-xs font-black rounded-lg transition cursor-pointer ${
+          className={`px-3 py-2 lg:py-1 text-xs font-black rounded-lg transition cursor-pointer touch-manipulation ${
             scalePlayers
               ? 'bg-sky-600 text-white shadow-xs'
               : 'bg-white text-slate-600 border border-slate-300'
