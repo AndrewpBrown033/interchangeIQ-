@@ -11,7 +11,7 @@ import {
   Check, X, Flame, Sparkles, Clock, Activity, RotateCcw, Landmark, 
   Users, Trophy, Shield, Layers, Play, ArrowRight, FileSpreadsheet, Download, ArrowUp,
   ArrowLeft, Search, ChevronLeft, ChevronRight, Eye, User, FileText, ChevronDown, ChevronUp,
-  Award, Target, Zap, Dumbbell, Ruler, Sliders
+  Award, Target, Zap, Dumbbell, Ruler, Sliders, PanelRightClose, PanelRightOpen
 } from 'lucide-react';
 import CsvImportGuide from './CsvImportGuide';
 
@@ -54,6 +54,9 @@ export default function TeamScreen({
 }: TeamScreenProps) {
   const [filterZone, setFilterZone] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  // Lets the coach hide the Skill Attributes/Ratings sidebar so the Physical Details panel
+  // (the main working area) can take the full width of the screen.
+  const [isSkillPanelCollapsed, setIsSkillPanelCollapsed] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<'number' | 'name'>('number');
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [showCsvModal, setShowCsvModal] = useState(false);
@@ -719,10 +722,21 @@ export default function TeamScreen({
           </div>
 
           {/* MAIN PLAYER DETAILS & ATTRIBUTES CONTENT GRID */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className={`grid grid-cols-1 gap-6 ${isSkillPanelCollapsed ? '' : 'lg:grid-cols-12'}`}>
 
             {/* LEFT COLUMN (7 COLS): PHYSICAL DETAILS, PREFERENCES & AI RUBRIC FIT */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className={isSkillPanelCollapsed ? 'space-y-6' : 'lg:col-span-7 space-y-6'}>
+              {isSkillPanelCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setIsSkillPanelCollapsed(false)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[var(--line)] hover:bg-slate-50 text-slate-600 rounded-xl text-xs font-black transition cursor-pointer shadow-sm"
+                  title="Show Skill Attributes sidebar"
+                >
+                  <PanelRightOpen className="w-3.5 h-3.5" />
+                  <span>Show Attributes</span>
+                </button>
+              )}
 
               {/* Physical Profile & Status Details */}
               <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
@@ -1000,6 +1014,7 @@ export default function TeamScreen({
             </div>
 
             {/* RIGHT COLUMN (5 COLS): PLAYER ATTRIBUTES & SKILL RATINGS */}
+            {!isSkillPanelCollapsed && (
             <div className="lg:col-span-5 space-y-6">
 
               {/* Core Skill Attributes Card */}
@@ -1012,6 +1027,13 @@ export default function TeamScreen({
                     </h3>
                   </div>
                   <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setIsSkillPanelCollapsed(true)}
+                      className="p-1.5 bg-white/10 hover:bg-white/15 text-white rounded-lg transition cursor-pointer border border-white/15"
+                      title="Minimize Skill Attributes sidebar"
+                    >
+                      <PanelRightClose className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       onClick={handleOpenAdjustAttributes}
                       className="flex items-center gap-1 px-2.5 py-1 bg-white/10 hover:bg-white/15 text-emerald-300 rounded-lg text-xs font-black transition cursor-pointer border border-white/15"
@@ -1260,6 +1282,7 @@ export default function TeamScreen({
               </div>
 
             </div>
+            )}
           </div>
 
           {/* MINIMISED GAME DAY STATS & TIME IN POSITIONS (HEATMAP) ACCORDION */}

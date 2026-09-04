@@ -28,7 +28,11 @@ import {
   Filter,
   Sliders,
   Tag,
-  Hourglass
+  Hourglass,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen
 } from 'lucide-react';
 
 interface PlanModeViewProps {
@@ -213,6 +217,10 @@ export default function PlanModeView({
   const [isUntimedMode, setIsUntimedMode] = useState<boolean>(false);
   const [showThreeWayModal, setShowThreeWayModal] = useState(false);
   const [mobileTab, setMobileTab] = useState<'bench' | 'pitch' | 'queue'>('pitch');
+  // Lets the coach hide either the Bench (left) or Queue (right) desktop column so the field
+  // pitch in the middle — the main working area — gets more room.
+  const [isBenchColumnCollapsed, setIsBenchColumnCollapsed] = useState<boolean>(false);
+  const [isQueueColumnCollapsed, setIsQueueColumnCollapsed] = useState<boolean>(false);
   const [queuePlanFilter, setQueuePlanFilter] = useState<string>('all');
 
   // Link selection state for rotation linking
@@ -739,12 +747,35 @@ export default function PlanModeView({
           </button>
         </div>
 
+        {/* Desktop Panel Toggle Bar */}
+        <div className="hidden md:flex items-center gap-2 bg-slate-900 text-white border-b border-slate-800 px-3 py-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsBenchColumnCollapsed((prev) => !prev)}
+            className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-black transition cursor-pointer text-slate-300 hover:bg-white/10 hover:text-white"
+            title={isBenchColumnCollapsed ? 'Show Bench panel' : 'Hide Bench panel for a bigger field view'}
+          >
+            {isBenchColumnCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+            <span>{isBenchColumnCollapsed ? 'Show Bench' : 'Hide Bench'}</span>
+          </button>
+          <div className="flex-1" />
+          <button
+            type="button"
+            onClick={() => setIsQueueColumnCollapsed((prev) => !prev)}
+            className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-black transition cursor-pointer text-slate-300 hover:bg-white/10 hover:text-white"
+            title={isQueueColumnCollapsed ? 'Show Queue panel' : 'Hide Queue panel for a bigger field view'}
+          >
+            <span>{isQueueColumnCollapsed ? 'Show Queue' : 'Hide Queue'}</span>
+            {isQueueColumnCollapsed ? <PanelRightOpen className="w-3.5 h-3.5" /> : <PanelRightClose className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
         {/* Main Workspace Layout */}
         <div className="flex-1 grid grid-cols-12 overflow-hidden bg-[#f3f4f6]">
           {/* LEFT COLUMN: BENCH & TIME CONTROLS */}
           <div
-            className={`col-span-12 md:col-span-3 lg:col-span-3 border-r border-slate-200 bg-[#f8fafc] flex flex-col overflow-hidden ${
-              mobileTab === 'bench' ? 'flex' : 'hidden md:flex'
+            className={`col-span-12 md:col-span-3 lg:col-span-3 border-r border-slate-200 bg-[#f8fafc] flex-col overflow-hidden ${
+              mobileTab === 'bench' ? (isBenchColumnCollapsed ? 'flex md:hidden' : 'flex') : (isBenchColumnCollapsed ? 'hidden' : 'hidden md:flex')
             }`}
           >
             {/* Create a Substitute Staging Panel with Minute & Quarter Timing Controls */}
@@ -991,8 +1022,13 @@ export default function PlanModeView({
 
           {/* CENTER COLUMN: AFL PITCH CANVAS WITH MULTI-PLAN CONNECTING ARROWS */}
           <div
-            className={`col-span-12 md:col-span-6 relative flex flex-col items-center justify-center p-2 sm:p-3 overflow-hidden bg-[#f3f4f6] ${
-              mobileTab === 'pitch' ? 'flex' : 'hidden md:flex'
+            className={`col-span-12 flex-col relative items-center justify-center p-2 sm:p-3 overflow-hidden bg-[#f3f4f6] ${
+              (() => {
+                const bothCollapsed = isBenchColumnCollapsed && isQueueColumnCollapsed;
+                const oneCollapsed = isBenchColumnCollapsed !== isQueueColumnCollapsed;
+                const spanClass = bothCollapsed ? 'md:col-span-12' : oneCollapsed ? 'md:col-span-9' : 'md:col-span-6';
+                return `${spanClass} ${mobileTab === 'pitch' ? 'flex' : 'hidden md:flex'}`;
+              })()
             }`}
           >
             {/* Pitch Visual Plan Legend Strip */}
@@ -1383,8 +1419,8 @@ export default function PlanModeView({
 
           {/* RIGHT COLUMN: QUEUE & PLAN-GROUPED MOVES */}
           <div
-            className={`col-span-12 md:col-span-3 lg:col-span-3 border-l border-slate-200 bg-white text-slate-900 flex flex-col overflow-hidden ${
-              mobileTab === 'queue' ? 'flex' : 'hidden md:flex'
+            className={`col-span-12 md:col-span-3 lg:col-span-3 border-l border-slate-200 bg-white text-slate-900 flex-col overflow-hidden ${
+              mobileTab === 'queue' ? (isQueueColumnCollapsed ? 'flex md:hidden' : 'flex') : (isQueueColumnCollapsed ? 'hidden' : 'hidden md:flex')
             }`}
           >
             {/* Header Bar */}

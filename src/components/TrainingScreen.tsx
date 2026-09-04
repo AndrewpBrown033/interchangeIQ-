@@ -311,6 +311,12 @@ export default function TrainingScreen({
     const activeStep = activeDrillSteps[stepIndex] || ['Step', 'Describe instruction.'];
 
     try {
+      if (aiProvider === 'openrouter' && !apiKeys?.openrouterApiKey) {
+        throw new Error(
+          "No OpenRouter API key is configured. Add one in Admin > Jarvis Settings > API Keys & Providers (openrouter.ai/keys), or the diagram will fall back to a generic layout."
+        );
+      }
+
       const res = await fetch('/api/generate-diagram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -335,7 +341,17 @@ export default function TrainingScreen({
         throw new Error(data.details || data.error || 'Failed to generate tactical diagram.');
       }
 
-      setDiagramAiError(null);
+      // The backend falls back to a generic heuristic diagram (provider: "heuristic-fallback")
+      // if every configured AI provider failed. Still apply the diagram (better than nothing),
+      // but surface that it wasn't actually AI-generated so it isn't mistaken for a working call.
+      if (data.provider === 'heuristic-fallback') {
+        setDiagramAiError(
+          'OpenRouter (and any fallback providers) failed to generate a diagram, so a generic placeholder layout was used instead. Check your OpenRouter API key and model in Admin > Jarvis Settings.'
+        );
+      } else {
+        setDiagramAiError(null);
+      }
+
       handleUpdateDiagram(data.diagram);
     } catch (err: any) {
       console.error(err);

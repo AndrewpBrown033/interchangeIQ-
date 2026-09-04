@@ -3,7 +3,8 @@ import { Player, SkillAssessment } from '../types';
 import {
   TrendingUp, Award, Zap, Target, Plus, Calendar, Activity,
   ChevronRight, ArrowUpRight, Sparkles, CheckCircle2, Search, Filter,
-  FileSpreadsheet, Edit3, Trash2, Flame, BookOpen, Layers, Trophy, ChevronDown, ChevronUp, BarChart3, User, Users
+  FileSpreadsheet, Edit3, Trash2, Flame, BookOpen, Layers, Trophy, ChevronDown, ChevronUp, BarChart3, User, Users,
+  PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import SkillRubricModal from './SkillRubricModal';
 import { calculateInterchangeIQGrade, Gender, AgeGroup, INTERCHANGE_IQ_SCALE } from '../utils/interchangeIQRubric';
@@ -67,6 +68,9 @@ export default function PlayerGrowthScreen({
 }: PlayerGrowthScreenProps) {
   const [selectedZone, setSelectedZone] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  // Lets the coach hide the Squad Player List sidebar so the Detailed Progression view (the
+  // main working area) can take the full width of the screen.
+  const [isRosterListCollapsed, setIsRosterListCollapsed] = useState<boolean>(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRubricModal, setShowRubricModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<SkillAssessment | null>(null);
@@ -1432,14 +1436,25 @@ export default function PlayerGrowthScreen({
       </div>
 
       {/* Main Grid: Player Selector Sidebar & Detailed Progression View */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className={`grid grid-cols-1 gap-6 ${isRosterListCollapsed ? '' : 'lg:grid-cols-3'}`}>
         
         {/* Squad Player List & Filter */}
+        {!isRosterListCollapsed && (
         <div className="bg-white rounded-2xl border border-[var(--line)] shadow-sm overflow-hidden flex flex-col">
           <div className="p-4 border-b border-gray-100 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-black text-sm text-[var(--navy)]">Squad Progression Roster</h3>
-              <span className="text-[10px] font-bold text-[var(--muted)]">{filteredPlayers.length} Players</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold text-[var(--muted)]">{filteredPlayers.length} Players</span>
+                <button
+                  type="button"
+                  onClick={() => setIsRosterListCollapsed(true)}
+                  className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition cursor-pointer"
+                  title="Minimize Squad Roster list"
+                >
+                  <PanelLeftClose className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* Search Input */}
@@ -1524,9 +1539,21 @@ export default function PlayerGrowthScreen({
             })}
           </div>
         </div>
+        )}
 
         {/* Selected Player Detailed Growth & YoY Card */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className={isRosterListCollapsed ? 'space-y-6' : 'lg:col-span-2 space-y-6'}>
+          {isRosterListCollapsed && (
+            <button
+              type="button"
+              onClick={() => setIsRosterListCollapsed(false)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[var(--line)] hover:bg-slate-50 text-slate-600 rounded-xl text-xs font-black transition cursor-pointer shadow-sm"
+              title="Show Squad Roster list"
+            >
+              <PanelLeftOpen className="w-3.5 h-3.5" />
+              <span>Show Roster</span>
+            </button>
+          )}
           {activePlayer ? (
             <div className="bg-white p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-6">
               
