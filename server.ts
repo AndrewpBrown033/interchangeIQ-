@@ -2108,7 +2108,14 @@ Rules:
 
 app.post("/api/generate-diagram", async (req, res) => {
   const { title, overview, steps, stepIndex, stepTitle, stepContent, existingDiagram, apiKeyOverride, openrouterModel } = req.body;
-  const requestedProvider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
+  let provider: "claude" | "gemini" | "openrouter" = req.body.provider === "claude" ? "claude" : (req.body.provider === "gemini" ? "gemini" : "openrouter");
+
+  if (apiKeyOverride && typeof apiKeyOverride === "string") {
+    const trimmed = apiKeyOverride.trim();
+    if (trimmed.startsWith("sk-or-")) provider = "openrouter";
+    else if (trimmed.startsWith("AIza")) provider = "gemini";
+    else if (trimmed.startsWith("sk-ant-")) provider = "claude";
+  }
 
   const systemInstruction = `You are an expert Australian Rules Football (AFL) coaching illustrator and tactical diagram designer.
 Generate a valid JSON diagram specification (DiagramSpec) for an AFL training drill step.
@@ -2152,7 +2159,7 @@ Active Step Content: ${stepContent || ""}
 Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
 
   let parsedDiagram: any = null;
-  let usedProvider = requestedProvider;
+  let usedProvider = provider;
 
   const tryOpenRouter = async (key?: string, model?: string) => {
     const effectiveKey = (key || process.env.OPENROUTER_API_KEY || "").trim();
@@ -2161,17 +2168,35 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const client = getOpenRouterClient(effectiveKey);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-    const apiResponse = await client.chat.completions.create({
-      model: effectiveModel,
-      messages: [
-        { role: "system", content: systemInstruction },
-        { role: "user", content: promptText },
-      ],
-      temperature: 0.3,
-    });
+    let apiResponse;
+    try {
+      apiResponse = await client.chat.completions.create({
+        model: effectiveModel,
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: promptText },
+        ],
+        temperature: 0.3,
+      });
+    } catch (modelErr: any) {
+      if (effectiveModel !== "openrouter/free") {
+        console.warn(`OpenRouter model ${effectiveModel} failed, retrying with openrouter/free:`, modelErr.message || modelErr);
+        apiResponse = await client.chat.completions.create({
+          model: "openrouter/free",
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: promptText },
+          ],
+          temperature: 0.3,
+        });
+      } else {
+        throw modelErr;
+      }
+    }
 
     const content = apiResponse.choices?.[0]?.message?.content || "";
-    const cleaned = content.replace(/```json|```/g, "").trim();
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const cleaned = jsonMatch ? jsonMatch[0] : content.replace(/```json|```/g, "").trim();
     return JSON.parse(cleaned);
   };
 
@@ -2179,7 +2204,7 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const client = getGeminiClient(key);
     if (!client) throw new Error("GEMINI_API_KEY is not configured.");
     const resp = await client.models.generateContent({
-      model: "gemini-3.7-flash",
+      model: "gemini-3.8-flash",
       contents: [{ role: "user", parts: [{ text: promptText }] }],
       config: {
         systemInstruction,
@@ -2187,7 +2212,9 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
         responseMimeType: "application/json",
       },
     });
-    const cleaned = (resp.text || "").replace(/```json|```/g, "").trim();
+    const content = resp.text || "";
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const cleaned = jsonMatch ? jsonMatch[0] : content.replace(/```json|```/g, "").trim();
     return JSON.parse(cleaned);
   };
 
@@ -2204,15 +2231,16 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const raw = resp.content
       .map((block: any) => (block.type === 'text' ? block.text : ''))
       .join('\n');
-    const cleaned = raw.replace(/```json|```/g, "").trim();
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    const cleaned = jsonMatch ? jsonMatch[0] : raw.replace(/```json|```/g, "").trim();
     return JSON.parse(cleaned);
   };
 
   try {
-    if (requestedProvider === "openrouter") {
+    if (provider === "openrouter") {
       parsedDiagram = await tryOpenRouter(apiKeyOverride, openrouterModel);
       usedProvider = "openrouter";
-    } else if (requestedProvider === "gemini") {
+    } else if (provider === "gemini") {
       parsedDiagram = await tryGemini(apiKeyOverride);
       usedProvider = "gemini";
     } else {
@@ -2220,18 +2248,23 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
       usedProvider = "claude";
     }
   } catch (err: any) {
-    console.warn(`Primary diagram generation failed, trying backup:`, err.message || err);
+    console.warn(`Primary diagram generation (${provider}) failed, trying fallback:`, err.message || err);
     // Fallback chain
-    try {
-      if (requestedProvider !== "gemini") {
+    if (provider !== "openrouter" && process.env.OPENROUTER_API_KEY) {
+      try {
+        parsedDiagram = await tryOpenRouter(undefined, "openrouter/free");
+        usedProvider = "openrouter";
+      } catch (fallbackErr: any) {
+        console.warn("OpenRouter fallback failed:", fallbackErr.message || fallbackErr);
+      }
+    }
+    if (!parsedDiagram && provider !== "gemini" && process.env.GEMINI_API_KEY) {
+      try {
         parsedDiagram = await tryGemini();
         usedProvider = "gemini";
-      } else {
-        parsedDiagram = await tryOpenRouter();
-        usedProvider = "openrouter";
+      } catch (fallbackErr: any) {
+        console.warn("Gemini fallback failed:", fallbackErr.message || fallbackErr);
       }
-    } catch (fallbackErr: any) {
-      console.warn("All diagram AI generation attempts failed:", fallbackErr.message || fallbackErr);
     }
   }
 
@@ -2251,22 +2284,22 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     surface: "aussie",
     fieldView: "centre_square",
     cones: [
-      { x: 300, y: 150 },
-      { x: 600, y: 150 },
+      { x: 260, y: 160 },
+      { x: 640, y: 160 },
       { x: 450, y: 380 }
     ],
     players: [
-      { label: "A", x: 300, y: 170, kind: "own" },
-      { label: "B", x: 600, y: 170, kind: "own" },
+      { label: "A", x: 260, y: 190, kind: "own" },
+      { label: "B", x: 640, y: 190, kind: "own" },
       { label: "C", x: 450, y: 350, kind: "own" },
       { label: "X", x: 450, y: 220, kind: "opp" }
     ],
     arrows: [
-      { path: "M 300 170 L 450 350", color: "#F59E0B", dash: "6 4" },
-      { path: "M 450 350 L 600 170", color: "#38BDF8", dash: "" }
+      { path: "M 260 190 L 450 350", color: "#F59E0B", dash: "6 4" },
+      { path: "M 450 350 L 640 190", color: "#38BDF8", dash: "" }
     ],
     ballPositions: Array.from({ length: Array.isArray(steps) ? steps.length : 1 }).map((_, idx) => {
-      const positions = [{ x: 300, y: 170 }, { x: 450, y: 350 }, { x: 600, y: 170 }];
+      const positions = [{ x: 260, y: 190 }, { x: 450, y: 350 }, { x: 640, y: 190 }];
       return positions[idx % positions.length];
     })
   };
