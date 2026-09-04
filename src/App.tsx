@@ -35,6 +35,12 @@ import {
 } from 'lucide-react';
 
 // Helper functions to serialize/deserialize Drill steps to avoid nested arrays in Firestore
+// (Firestore rejects arrays-of-arrays, so `steps: [string, string][]` has to be converted to
+// `{ title, content }[]` on the way up and back again on the way down. Every OTHER field on a
+// Drill — including `diagram` (the Tactical Drill Studio's player/arrow/cone/ball layout),
+// `coachingNote`, `drillType`, `focusPoints`, and `equipment` — must be preserved as-is through
+// both directions, or it silently gets dropped before ever reaching Firestore and other devices
+// will never see it.)
 const sanitizeDrillList = (drillsList: any[]) => {
   return (drillsList || []).map((drill: any) => ({
     id: drill.id || '',
@@ -43,6 +49,11 @@ const sanitizeDrillList = (drillsList: any[]) => {
     mins: Number(drill.mins) || 10,
     players: drill.players || 'Custom',
     overview: drill.overview || '',
+    coachingNote: drill.coachingNote || '',
+    drillType: drill.drillType || 'standard',
+    focusPoints: Array.isArray(drill.focusPoints) ? drill.focusPoints : [],
+    equipment: Array.isArray(drill.equipment) ? drill.equipment : [],
+    diagram: drill.diagram || null,
     steps: (drill.steps || []).map((step: any) => {
       if (Array.isArray(step)) {
         return {
@@ -68,6 +79,11 @@ const parseDrillList = (drillsList: any[]) => {
     mins: Number(d.mins) || 10,
     players: d.players || 'Custom',
     overview: d.overview || '',
+    coachingNote: d.coachingNote || undefined,
+    drillType: d.drillType || undefined,
+    focusPoints: Array.isArray(d.focusPoints) ? d.focusPoints : undefined,
+    equipment: Array.isArray(d.equipment) ? d.equipment : undefined,
+    diagram: d.diagram || undefined,
     steps: Array.isArray(d.steps)
       ? d.steps.map((step: any) => {
           if (Array.isArray(step)) {

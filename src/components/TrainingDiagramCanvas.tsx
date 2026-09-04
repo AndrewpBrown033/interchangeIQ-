@@ -37,7 +37,7 @@ export default function TrainingDiagramCanvas({
       : 6;
   const animDur = `${(baseDuration / speed).toFixed(2)}s`;
 
-  const spec: DiagramSpec = drill.diagram || {
+  const baseSpec: DiagramSpec = drill.diagram || {
     players: [
       { label: 'A', x: 250, y: 180 },
       { label: 'B', x: 650, y: 180 },
@@ -46,6 +46,15 @@ export default function TrainingDiagramCanvas({
     arrows: [{ path: 'M 250 180 L 650 180 L 450 380 Z', color: '#F59E0B', dash: '8 6' }],
     ballPositions: [{ x: 250, y: 180 }, { x: 650, y: 180 }, { x: 450, y: 380 }],
   };
+
+  // While a drag is in progress we track the in-progress layout purely in local component
+  // state (draftSpec) instead of pushing it up to the parent on every pointer-move. The parent
+  // update (and the Firestore write it triggers) only fires once, on pointer-up. Without this,
+  // a single drag gesture fired a full-document cloud write on every pixel of movement, which
+  // flooded Firestore and made it likely the very last position of a drag never actually made
+  // it to the server before the write queue backed up or the screen was navigated away from.
+  const [draftSpec, setDraftSpec] = React.useState<DiagramSpec | null>(null);
+  const spec: DiagramSpec = draftSpec || baseSpec;
 
   const isDrillAbc = drill.id === 'drill-abc-loop';
   const isDiamond = drill.id === 'five-person-diamond';
@@ -65,6 +74,16 @@ export default function TrainingDiagramCanvas({
     type: 'player' | 'cone' | 'ball';
     id: string | number;
   } | null>(null);
+
+  // Once the parent's real diagram data (drill.diagram) reflects a new value — e.g. after our
+  // own commit-on-pointer-up round-trips back down, the active drill is switched, or an AI-
+  // generated diagram lands — drop the local draft so we go back to trusting the parent's copy.
+  React.useEffect(() => {
+    if (!dragState) {
+      setDraftSpec(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drill.id, drill.diagram]);
 
   const handlePointerDown = (
     e: React.PointerEvent,
@@ -120,7 +139,9 @@ export default function TrainingDiagramCanvas({
       newSpec.ballPositions = positions;
     }
 
-    onUpdateDiagram(newSpec);
+    // Local-only during the drag — no parent update, no Firestore write yet. The canvas still
+    // re-renders live because `spec` reads from `draftSpec` above.
+    setDraftSpec(newSpec);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
@@ -129,6 +150,10 @@ export default function TrainingDiagramCanvas({
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch (_err) {}
+    // Commit exactly once, with the final position, now that the drag has ended.
+    if (draftSpec && onUpdateDiagram) {
+      onUpdateDiagram(draftSpec);
+    }
     setDragState(null);
   };
 

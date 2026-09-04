@@ -31,7 +31,9 @@ import {
   AlertCircle,
   UserPlus,
   ArrowRightLeft,
-  Compass
+  Compass,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 interface TrainingScreenProps {
@@ -86,6 +88,9 @@ export default function TrainingScreen({
   // Diagram Interactivity and AI Generation States
   const [isGeneratingDiagram, setIsGeneratingDiagram] = useState(false);
   const [diagramAiError, setDiagramAiError] = useState<string | null>(null);
+  // Lets the coach hide the Drill Brief & Coaching Cues sidebar in the Studio view so the
+  // tactical board/canvas can take the full width of the screen.
+  const [isStudioSidebarCollapsed, setIsStudioSidebarCollapsed] = useState(false);
   const [newPlayerLabel, setNewPlayerLabel] = useState('');
   const [newPlayerKind, setNewPlayerKind] = useState<'own' | 'opp' | 'coach'>('own');
   const [arrowFrom, setArrowFrom] = useState('');
@@ -101,7 +106,7 @@ export default function TrainingScreen({
   const [aiProvider, setAiProvider] = useState<'claude' | 'gemini' | 'openrouter'>(() => {
     try {
       const saved = localStorage.getItem('iiq_ai_provider');
-      if (saved === 'gemini' || saved === 'openrouter') return saved;
+      if (saved === 'claude' || saved === 'gemini' || saved === 'openrouter') return saved;
     } catch (_e) {}
     return 'openrouter';
   });
@@ -306,6 +311,12 @@ export default function TrainingScreen({
     const activeStep = activeDrillSteps[stepIndex] || ['Step', 'Describe instruction.'];
 
     try {
+      if (aiProvider === 'openrouter' && !apiKeys?.openrouterApiKey) {
+        throw new Error(
+          "No OpenRouter API key is configured. Add one in Admin > Jarvis Settings > API Keys & Providers (openrouter.ai/keys), or the diagram will fall back to a generic layout."
+        );
+      }
+
       const res = await fetch('/api/generate-diagram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -328,6 +339,17 @@ export default function TrainingScreen({
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.diagram) {
         throw new Error(data.details || data.error || 'Failed to generate tactical diagram.');
+      }
+
+      // The backend falls back to a generic heuristic diagram (provider: "heuristic-fallback")
+      // if every configured AI provider failed. Still apply the diagram (better than nothing),
+      // but surface that it wasn't actually AI-generated so it isn't mistaken for a working call.
+      if (data.provider === 'heuristic-fallback') {
+        setDiagramAiError(
+          'OpenRouter (and any fallback providers) failed to generate a diagram, so a generic placeholder layout was used instead. Check your OpenRouter API key and model in Admin > Jarvis Settings.'
+        );
+      } else {
+        setDiagramAiError(null);
       }
 
       handleUpdateDiagram(data.diagram);
@@ -1043,9 +1065,13 @@ export default function TrainingScreen({
       {/* VIEW 2: INTERACTIVE DRILL STUDIO (VIEWER) */}
       {trainingState.view === 'viewer' && activeDrill && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Tactical Studio Board & Dimension Controls (Left 8 Cols) */}
-            <div className="lg:col-span-8 space-y-4">
+          <div
+            className={`grid grid-cols-1 gap-6 items-start ${
+              isStudioSidebarCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-12'
+            }`}
+          >
+            {/* Tactical Studio Board & Dimension Controls (full width when sidebar collapsed) */}
+            <div className={isStudioSidebarCollapsed ? 'space-y-4' : 'lg:col-span-8 space-y-4'}>
               <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
                 {/* Studio Canvas Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -1165,6 +1191,24 @@ export default function TrainingScreen({
                       title="Edit Drill details"
                     >
                       <FileEdit className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => setIsStudioSidebarCollapsed((prev) => !prev)}
+                      className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-black text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+                      title={isStudioSidebarCollapsed ? 'Show Drill Brief sidebar' : 'Hide Drill Brief sidebar for a full-width board'}
+                    >
+                      {isStudioSidebarCollapsed ? (
+                        <>
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <span>Show Brief</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                          <span>Hide Brief</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1558,7 +1602,8 @@ export default function TrainingScreen({
               />
             </div>
 
-            {/* Drill Brief & Coaching Cues Sidebar (Right 4 Cols) */}
+            {/* Drill Brief & Coaching Cues Sidebar (Right 4 Cols) — hidden entirely when collapsed */}
+            {!isStudioSidebarCollapsed && (
             <div className="lg:col-span-4 space-y-4">
               {/* Core Details Card */}
               <div className="bg-white p-5 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
@@ -1665,6 +1710,7 @@ export default function TrainingScreen({
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}
