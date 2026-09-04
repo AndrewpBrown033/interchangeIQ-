@@ -14,6 +14,11 @@ interface TrainingDiagramCanvasProps {
   scalePlayers?: boolean;
   onUpdateDiagram?: (newSpec: DiagramSpec) => void;
   onRemoveElement?: (type: 'player' | 'cone' | 'arrow', identifier: string | number) => void;
+  // When set, the canvas is in "click to place" mode: the next click on the field drops a new
+  // element of this type at the clicked location, instead of the old behaviour of always
+  // dropping new players/cones dead-center on top of whatever was already there.
+  placementTool?: 'player' | 'cone' | 'ball' | null;
+  onPlaceElement?: (tool: 'player' | 'cone' | 'ball', x: number, y: number) => void;
 }
 
 export default function TrainingDiagramCanvas({
@@ -29,6 +34,8 @@ export default function TrainingDiagramCanvas({
   scalePlayers = true,
   onUpdateDiagram,
   onRemoveElement,
+  placementTool = null,
+  onPlaceElement,
 }: TrainingDiagramCanvasProps) {
   const speed = animSpeed || 1;
   const baseDuration =
@@ -85,6 +92,21 @@ export default function TrainingDiagramCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drill.id, drill.diagram]);
 
+  // Shared screen-coordinate -> field-coordinate conversion, used by both dragging an existing
+  // element and clicking to place a brand new one.
+  const svgPointFromEvent = (e: { clientX: number; clientY: number; currentTarget: EventTarget }) => {
+    const svg = (e.currentTarget as Element).closest('svg') as SVGSVGElement | null;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    let svgX = ((e.clientX - rect.left) / rect.width) * 900;
+    let svgY = ((e.clientY - rect.top) / rect.height) * 520;
+    svgX = Math.round(Math.max(40, Math.min(860, svgX)));
+    svgY = Math.round(Math.max(40, Math.min(480, svgY)));
+    const rawX = scalePlayers ? Math.round(cx0 + (svgX - cx0) / scaleX) : svgX;
+    const rawY = scalePlayers ? Math.round(cy0 + (svgY - cy0) / scaleY) : svgY;
+    return { x: rawX, y: rawY };
+  };
+
   const handlePointerDown = (
     e: React.PointerEvent,
     type: 'player' | 'cone' | 'ball',
@@ -103,21 +125,9 @@ export default function TrainingDiagramCanvas({
     if (!dragState || !onUpdateDiagram) return;
     e.stopPropagation();
 
-    const svg = e.currentTarget.closest('svg') as SVGSVGElement | null;
-    if (!svg) return;
-
-    const rect = svg.getBoundingClientRect();
-    const clientX = e.clientX;
-    const clientY = e.clientY;
-
-    let svgX = ((clientX - rect.left) / rect.width) * 900;
-    let svgY = ((clientY - rect.top) / rect.height) * 520;
-
-    svgX = Math.round(Math.max(40, Math.min(860, svgX)));
-    svgY = Math.round(Math.max(40, Math.min(480, svgY)));
-
-    const rawX = scalePlayers ? Math.round(cx0 + (svgX - cx0) / scaleX) : svgX;
-    const rawY = scalePlayers ? Math.round(cy0 + (svgY - cy0) / scaleY) : svgY;
+    const point = svgPointFromEvent(e);
+    if (!point) return;
+    const { x: rawX, y: rawY } = point;
 
     const newSpec = { ...spec };
 
@@ -155,6 +165,13 @@ export default function TrainingDiagramCanvas({
       onUpdateDiagram(draftSpec);
     }
     setDragState(null);
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!placementTool || !onPlaceElement) return;
+    const point = svgPointFromEvent(e);
+    if (!point) return;
+    onPlaceElement(placementTool, point.x, point.y);
   };
 
   // Transform coordinates around center based on dimension scaling
@@ -496,6 +513,7 @@ export default function TrainingDiagramCanvas({
         onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'player', p.label) : undefined}
         onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
         onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
+        onClick={(e) => e.stopPropagation()}
         onDoubleClick={onRemoveElement ? (e) => { e.stopPropagation(); onRemoveElement('player', p.label); } : undefined}
       >
         {onRemoveElement && <title>{`Player ${p.label} (Double-click to remove)`}</title>}
@@ -726,7 +744,8 @@ export default function TrainingDiagramCanvas({
     <svg
       viewBox="0 0 900 520"
       preserveAspectRatio="xMidYMid meet"
-      className={`w-full h-full select-none ${isPaused ? 'motion-paused' : ''}`}
+      className={`w-full h-full select-none ${isPaused ? 'motion-paused' : ''} ${placementTool ? 'cursor-crosshair' : ''}`}
+      onClick={handleCanvasClick}
     >
       {fieldDefs}
 
@@ -808,6 +827,7 @@ export default function TrainingDiagramCanvas({
             onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'cone', i) : undefined}
             onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
             onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
+            onClick={(e) => e.stopPropagation()}
             onDoubleClick={onRemoveElement ? (e) => { e.stopPropagation(); onRemoveElement('cone', i); } : undefined}
           >
             {onRemoveElement && <title>{`Cone ${i + 1} (Double-click to remove)`}</title>}
@@ -963,6 +983,21 @@ export default function TrainingDiagramCanvas({
           />
         ))}
 
+      {/* Ball Movement Trail: a faint dotted line connecting the ball's position across every
+          step of the drill, so the overall path the ball takes through the sequence is visible
+          at a glance (not just the marker for the currently-viewed step). */}
+      {!isDrillAbc && !isDiamond && (spec.ballPositions || []).length > 1 && (
+        <polyline
+          points={(spec.ballPositions || []).map((b) => `${tx(b.x)},${ty(b.y)}`).join(' ')}
+          fill="none"
+          stroke="#111827"
+          strokeWidth="2"
+          strokeDasharray="1 7"
+          strokeLinecap="round"
+          opacity="0.45"
+        />
+      )}
+
       {/* Standard Ball tracer for traditional step-based drills */}
       {!isDrillAbc && !isDiamond && (
         <g filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}>
@@ -976,6 +1011,7 @@ export default function TrainingDiagramCanvas({
                 onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'ball', stepIndex) : undefined}
                 onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
                 onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
+                onClick={(e) => e.stopPropagation()}
               >
                 <circle r="14" fill="rgba(251, 191, 36, 0.3)" />
                 <ellipse rx="11" ry="6.5" fill={`url(#ballGradClassic-${drill.id})`} stroke="#3A2414" strokeWidth="1.8" />

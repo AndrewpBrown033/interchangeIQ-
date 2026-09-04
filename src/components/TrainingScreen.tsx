@@ -95,8 +95,14 @@ export default function TrainingScreen({
   const [newPlayerKind, setNewPlayerKind] = useState<'own' | 'opp' | 'coach'>('own');
   const [arrowFrom, setArrowFrom] = useState('');
   const [arrowTo, setArrowTo] = useState('');
-  const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'rotation' | 'pressure'>('pass');
+  const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'rotation' | 'pressure' | 'ball'>('pass');
   const [selectedElementToRemove, setSelectedElementToRemove] = useState<string>('');
+  // Which placement tool is armed on the field. When set, the next click on the canvas drops
+  // that element exactly where the coach clicked, instead of the old behaviour where every new
+  // player/cone landed dead-center on top of whatever was already there (which looked broken —
+  // it silently stacked new elements invisibly on top of existing ones).
+  const [activeFieldTool, setActiveFieldTool] = useState<'player' | 'cone' | 'ball' | null>(null);
+  const [activeToolboxTab, setActiveToolboxTab] = useState<'player' | 'cone' | 'ball' | 'arrow' | 'remove'>('player');
 
   // AI provider selection
   const isClaudeEnabled = apiKeys?.claudeEnabled !== false;
@@ -128,7 +134,7 @@ export default function TrainingScreen({
     onUpdateDrills(updated);
   };
 
-  const handleAddPlayer = (label: string, kind: 'own' | 'opp' | 'coach') => {
+  const handleAddPlayer = (label: string, kind: 'own' | 'opp' | 'coach', pos?: { x: number; y: number }) => {
     if (!activeDrill) return;
     const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
     const players = [...(currentDiagram.players || [])];
@@ -140,10 +146,16 @@ export default function TrainingScreen({
       cleanLabel = Array.from(labels).find(l => !existingLabels.has(l)) || 'P';
     }
 
+    // Spread new, un-placed players out instead of always dropping them dead-center — landing
+    // exactly on top of an existing element (or a previous "Add" click) made it look like the
+    // button silently did nothing.
+    const fallbackX = 200 + (players.length % 5) * 130;
+    const fallbackY = 140 + Math.floor(players.length / 5) * 100;
+
     players.push({
       label: cleanLabel,
-      x: 450,
-      y: 260,
+      x: pos?.x ?? fallbackX,
+      y: pos?.y ?? fallbackY,
       kind
     });
 
@@ -153,11 +165,13 @@ export default function TrainingScreen({
     });
   };
 
-  const handleAddCone = () => {
+  const handleAddCone = (pos?: { x: number; y: number }) => {
     if (!activeDrill) return;
     const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
     const cones = [...(currentDiagram.cones || [])];
-    cones.push({ x: 450, y: 260 });
+    const fallbackX = 250 + (cones.length % 5) * 110;
+    const fallbackY = 380 - (cones.length % 3) * 60;
+    cones.push({ x: pos?.x ?? fallbackX, y: pos?.y ?? fallbackY });
 
     handleUpdateDiagram({
       ...currentDiagram,
@@ -165,7 +179,46 @@ export default function TrainingScreen({
     });
   };
 
-  const handleAddArrow = (fromLabel: string, toLabel: string, style: 'pass' | 'run' | 'rotation' | 'pressure') => {
+  const handlePlaceBall = (pos: { x: number; y: number }) => {
+    if (!activeDrill) return;
+    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const positions = [...(currentDiagram.ballPositions || [])];
+    const idx = trainingState.step;
+    while (positions.length <= idx) {
+      positions.push({ x: 450, y: 260 });
+    }
+    positions[idx] = pos;
+    handleUpdateDiagram({
+      ...currentDiagram,
+      ballPositions: positions
+    });
+  };
+
+  // Single entry point the canvas calls when a placement tool is armed and the coach clicks
+  // the field. Keeps the tool armed afterward so several elements can be dropped in a row —
+  // press Escape or click the tool button again to stop placing.
+  const handlePlaceElement = (tool: 'player' | 'cone' | 'ball', x: number, y: number) => {
+    if (tool === 'player') {
+      handleAddPlayer(newPlayerLabel, newPlayerKind, { x, y });
+      setNewPlayerLabel('');
+    } else if (tool === 'cone') {
+      handleAddCone({ x, y });
+    } else if (tool === 'ball') {
+      handlePlaceBall({ x, y });
+    }
+  };
+
+  useEffect(() => {
+    if (!activeFieldTool) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveFieldTool(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeFieldTool]);
+
+
+  const handleAddArrow = (fromLabel: string, toLabel: string, style: 'pass' | 'run' | 'rotation' | 'pressure' | 'ball') => {
     if (!activeDrill) return;
     const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
 
@@ -204,12 +257,13 @@ export default function TrainingScreen({
     if (style === 'pass') color = '#F59E0B';
     else if (style === 'rotation') color = '#84CC16';
     else if (style === 'pressure') color = '#EF4444';
+    else if (style === 'ball') color = '#111827';
 
     const arrows = [...(currentDiagram.arrows || [])];
     arrows.push({
       path,
       color,
-      dash: style === 'pass' ? '8 6' : ''
+      dash: style === 'pass' ? '8 6' : style === 'ball' ? '1 6' : ''
     });
 
     handleUpdateDiagram({
@@ -1215,6 +1269,23 @@ export default function TrainingScreen({
 
                 {/* Main Dynamic SVG Canvas */}
                 <div className="w-full bg-[#1A3418] rounded-2xl overflow-hidden shadow-inner relative aspect-[900/520] max-h-[560px] flex items-center justify-center">
+                  {activeFieldTool && (
+                    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-slate-900/90 text-white text-xs font-black px-3 py-1.5 rounded-full shadow-lg border border-white/10">
+                      <span>
+                        {activeFieldTool === 'player' && '👤 Click the field to place a player'}
+                        {activeFieldTool === 'cone' && '🔸 Click the field to place a cone'}
+                        {activeFieldTool === 'ball' && `⚽ Click the field to set the ball for Step ${trainingState.step + 1}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveFieldTool(null)}
+                        className="p-0.5 hover:bg-white/20 rounded-full cursor-pointer"
+                        title="Stop placing (Esc)"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                   <TrainingDiagramCanvas
                     drill={activeDrill}
                     stepIndex={trainingState.step}
@@ -1227,6 +1298,8 @@ export default function TrainingScreen({
                     scalePlayers={scalePlayers}
                     onUpdateDiagram={handleUpdateDiagram}
                     onRemoveElement={handleRemoveElementCanvas}
+                    placementTool={activeFieldTool}
+                    onPlaceElement={handlePlaceElement}
                   />
                 </div>
 
@@ -1239,7 +1312,7 @@ export default function TrainingScreen({
                         <span>Tactical Diagram Studio</span>
                       </h4>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        Drag elements on field, double-click elements to delete, place items, or generate AI step layouts.
+                        Pick a tool below, click the field to place it, drag anything to reposition, double-click to delete — or let AI design the whole step for you.
                       </p>
                     </div>
 
@@ -1291,186 +1364,221 @@ export default function TrainingScreen({
                     </div>
                   )}
 
-                  {/* Manual Tactical Controls Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                    {/* Panel 1: Add Player */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-150 space-y-2">
-                      <div className="font-bold text-slate-600 flex items-center gap-1">
-                        <UserPlus className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Place Player</span>
-                      </div>
-                      <div className="flex gap-1.5 items-center">
-                        <input
-                          type="text"
-                          maxLength={3}
-                          placeholder="Label (e.g. D)"
-                          value={newPlayerLabel}
-                          onChange={(e) => setNewPlayerLabel(e.target.value)}
-                          className="w-16 px-2 py-1 text-center bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-bold focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs"
-                        />
-                        <select
-                          value={newPlayerKind}
-                          onChange={(e) => setNewPlayerKind(e.target.value as any)}
-                          className="flex-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs cursor-pointer"
-                        >
-                          <option value="own">🔵 Own Team</option>
-                          <option value="opp">🔴 Opponent</option>
-                          <option value="coach">🔘 Coach</option>
-                        </select>
+                  {/* Manual Tactical Controls: a tabbed toolbox instead of four dense panels
+                      shown all at once. Selecting Player/Cone/Ball arms click-to-place on the
+                      field above; Draw Movement / Remove use their own dropdown controls. */}
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {([
+                        { key: 'player', label: 'Add Player', icon: <UserPlus className="w-3.5 h-3.5" /> },
+                        { key: 'cone', label: 'Add Cone', icon: <Compass className="w-3.5 h-3.5" /> },
+                        { key: 'ball', label: 'Set Ball', icon: <span className="text-sm leading-none">⚽</span> },
+                        { key: 'arrow', label: 'Draw Movement', icon: <ArrowRightLeft className="w-3.5 h-3.5" /> },
+                        { key: 'remove', label: 'Remove', icon: <Trash className="w-3.5 h-3.5" /> },
+                      ] as const).map((tab) => (
                         <button
+                          key={tab.key}
+                          type="button"
                           onClick={() => {
-                            handleAddPlayer(newPlayerLabel, newPlayerKind);
-                            setNewPlayerLabel('');
+                            setActiveToolboxTab(tab.key);
+                            setActiveFieldTool(tab.key === 'player' || tab.key === 'cone' || tab.key === 'ball' ? tab.key : null);
                           }}
-                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-black cursor-pointer transition text-xs"
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border ${
+                            activeToolboxTab === tab.key
+                              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                          }`}
                         >
-                          + Add
+                          {tab.icon}
+                          <span>{tab.label}</span>
                         </button>
-                      </div>
+                      ))}
                     </div>
 
-                    {/* Panel 2: Add Arrow / Action Link */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-150 space-y-2">
-                      <div className="font-bold text-slate-600 flex items-center gap-1">
-                        <ArrowRightLeft className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Draw Tactical Link</span>
-                      </div>
-                      <div className="flex gap-1.5 items-center">
-                        <select
-                          value={arrowFrom}
-                          onChange={(e) => setArrowFrom(e.target.value)}
-                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
-                          className="flex-1 px-1.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
-                        >
-                          {(() => {
-                            const pList = activeDrill?.diagram?.players || [];
-                            const cList = activeDrill?.diagram?.cones || [];
-                            const opts = [
-                              ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
-                              ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
-                            ];
-                            return opts.map(o => (
-                              <option key={o.value} value={o.value}>{o.label}</option>
-                            ));
-                          })()}
-                        </select>
-                        <span className="text-slate-400 font-bold">➜</span>
-                        <select
-                          value={arrowTo}
-                          onChange={(e) => setArrowTo(e.target.value)}
-                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
-                          className="flex-1 px-1.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
-                        >
-                          {(() => {
-                            const pList = activeDrill?.diagram?.players || [];
-                            const cList = activeDrill?.diagram?.cones || [];
-                            const opts = [
-                              ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
-                              ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
-                            ];
-                            return opts.map(o => (
-                              <option key={o.value} value={o.value}>{o.label}</option>
-                            ));
-                          })()}
-                        </select>
-                      </div>
-                      <div className="flex gap-1.5 items-center justify-between">
-                        <select
-                          value={arrowStyle}
-                          onChange={(e) => setArrowStyle(e.target.value as any)}
-                          className="flex-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 font-medium text-[11px] cursor-pointer"
-                        >
-                          <option value="pass">🏈 Kick / handball (Amber)</option>
-                          <option value="run">🏃‍♂️ Lead / Run (Blue)</option>
-                          <option value="rotation">🔄 Rotation flow (Green)</option>
-                          <option value="pressure">🛡️ Opp pressure (Red)</option>
-                        </select>
-                        <button
-                          onClick={() => {
-                            const pList = activeDrill?.diagram?.players || [];
-                            const cList = activeDrill?.diagram?.cones || [];
-                            const opts = [
-                              ...pList.map(p => p.label),
-                              ...cList.map((_, i) => `Cone ${i}`)
-                            ];
-                            const fromVal = arrowFrom || opts[0] || '';
-                            const toVal = arrowTo || opts[1] || opts[0] || '';
-                            handleAddArrow(fromVal, toVal, arrowStyle);
-                          }}
-                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
-                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white rounded-lg font-black cursor-pointer transition text-xs whitespace-nowrap"
-                        >
-                          Draw
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Panel 3: Add Cones & Quick Settings */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-150 flex flex-col justify-between">
-                      <div>
-                        <div className="font-bold text-slate-600 flex items-center gap-1 mb-2">
-                          <Compass className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Drill Markers</span>
+                    <div className="bg-white p-3.5 rounded-xl border border-slate-150">
+                      {/* Player Tab */}
+                      {activeToolboxTab === 'player' && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-slate-500">
+                            Click anywhere on the field above to drop a player there. Set the label and team below first if you like.
+                          </p>
+                          <div className="flex gap-1.5 items-center">
+                            <input
+                              type="text"
+                              maxLength={3}
+                              placeholder="Label (e.g. D)"
+                              value={newPlayerLabel}
+                              onChange={(e) => setNewPlayerLabel(e.target.value)}
+                              className="w-20 px-2 py-1.5 text-center bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-bold focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs"
+                            />
+                            <select
+                              value={newPlayerKind}
+                              onChange={(e) => setNewPlayerKind(e.target.value as any)}
+                              className="flex-1 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs cursor-pointer"
+                            >
+                              <option value="own">🔵 Own Team</option>
+                              <option value="opp">🔴 Opponent</option>
+                              <option value="coach">🔘 Coach</option>
+                            </select>
+                            <button
+                              onClick={() => handleAddPlayer(newPlayerLabel, newPlayerKind)}
+                              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-black cursor-pointer transition text-xs whitespace-nowrap"
+                              title="Add without clicking the field — drops into an open spot, drag to reposition"
+                            >
+                              + Add Anyway
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-[10px] text-slate-500 leading-normal">
-                          Cones (🔸) can be placed to mark zones, routes, or pivots on the field.
-                        </p>
-                      </div>
-                      <button
-                        onClick={handleAddCone}
-                        className="w-full mt-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg font-black cursor-pointer transition text-xs"
-                      >
-                        🔸 Add Cone / Marker
-                      </button>
-                    </div>
+                      )}
 
-                    {/* Panel 4: Remove / Delete Elements */}
-                    <div className="bg-white p-3 rounded-xl border border-slate-150 flex flex-col justify-between space-y-2">
-                      <div>
-                        <div className="font-bold text-slate-600 flex items-center gap-1 mb-1">
-                          <Trash className="w-3.5 h-3.5 text-rose-500" />
-                          <span>Remove Element</span>
+                      {/* Cone Tab */}
+                      {activeToolboxTab === 'cone' && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-slate-500 leading-normal">
+                            Cones (🔸) mark zones, routes, or pivots. Click anywhere on the field above to drop one there.
+                          </p>
+                          <button
+                            onClick={() => handleAddCone()}
+                            className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg font-black cursor-pointer transition text-xs"
+                          >
+                            + Add Anyway (drops into an open spot)
+                          </button>
                         </div>
-                        <select
-                          value={selectedElementToRemove}
-                          onChange={(e) => setSelectedElementToRemove(e.target.value)}
-                          disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0) && !(activeDrill?.diagram?.arrows?.length || 0)}
-                          className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer truncate"
-                        >
-                          <option value="">-- Select element --</option>
-                          {activeDrill?.diagram?.players?.map((p) => (
-                            <option key={`rm-p-${p.label}`} value={`player:${p.label}`}>
-                              👤 Player {p.label} ({p.kind === 'opp' ? 'Opponent' : p.kind === 'coach' ? 'Coach' : 'Own'})
-                            </option>
-                          ))}
-                          {activeDrill?.diagram?.cones?.map((_, idx) => (
-                            <option key={`rm-c-${idx}`} value={`cone:${idx}`}>
-                              🔸 Cone {idx + 1}
-                            </option>
-                          ))}
-                          {activeDrill?.diagram?.arrows?.map((_, idx) => (
-                            <option key={`rm-a-${idx}`} value={`arrow:${idx}`}>
-                              ➜ Link {idx + 1}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!selectedElementToRemove) return;
-                          const [type, val] = selectedElementToRemove.split(':');
-                          if (type === 'player') handleRemovePlayer(val);
-                          else if (type === 'cone') handleRemoveCone(parseInt(val, 10));
-                          else if (type === 'arrow') handleRemoveArrow(parseInt(val, 10));
-                          setSelectedElementToRemove('');
-                        }}
-                        disabled={!selectedElementToRemove}
-                        className="w-full py-1 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 rounded-lg font-black cursor-pointer transition text-xs flex items-center justify-center gap-1"
-                      >
-                        <Trash className="w-3.5 h-3.5 text-rose-600" />
-                        <span>Delete Selected</span>
-                      </button>
+                      )}
+
+                      {/* Ball Tab */}
+                      {activeToolboxTab === 'ball' && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-slate-500 leading-normal">
+                            Click anywhere on the field above to set where the ball (⚽) sits for <b>Step {trainingState.step + 1}</b> of this drill.
+                            The faint dotted trail shows the ball's path across every step — flip through steps with the scrubber below and place the ball for each one to map out the whole sequence.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Arrow / Movement Tab */}
+                      {activeToolboxTab === 'arrow' && (
+                        <div className="space-y-2">
+                          <div className="flex gap-1.5 items-center">
+                            <select
+                              value={arrowFrom}
+                              onChange={(e) => setArrowFrom(e.target.value)}
+                              disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                              className="flex-1 px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
+                            >
+                              {(() => {
+                                const pList = activeDrill?.diagram?.players || [];
+                                const cList = activeDrill?.diagram?.cones || [];
+                                const opts = [
+                                  ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
+                                  ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
+                                ];
+                                return opts.map(o => (
+                                  <option key={o.value} value={o.value}>{o.label}</option>
+                                ));
+                              })()}
+                            </select>
+                            <span className="text-slate-400 font-bold">➜</span>
+                            <select
+                              value={arrowTo}
+                              onChange={(e) => setArrowTo(e.target.value)}
+                              disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                              className="flex-1 px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
+                            >
+                              {(() => {
+                                const pList = activeDrill?.diagram?.players || [];
+                                const cList = activeDrill?.diagram?.cones || [];
+                                const opts = [
+                                  ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
+                                  ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
+                                ];
+                                return opts.map(o => (
+                                  <option key={o.value} value={o.value}>{o.label}</option>
+                                ));
+                              })()}
+                            </select>
+                          </div>
+                          <div className="flex gap-1.5 items-center justify-between">
+                            <select
+                              value={arrowStyle}
+                              onChange={(e) => setArrowStyle(e.target.value as any)}
+                              className="flex-1 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 font-medium text-[11px] cursor-pointer"
+                            >
+                              <option value="pass">🏈 Kick / handball (Amber)</option>
+                              <option value="run">🏃‍♂️ Lead / Run (Blue)</option>
+                              <option value="rotation">🔄 Rotation flow (Green)</option>
+                              <option value="pressure">🛡️ Opp pressure (Red)</option>
+                              <option value="ball">⚽ Ball path (Dotted black)</option>
+                            </select>
+                            <button
+                              onClick={() => {
+                                const pList = activeDrill?.diagram?.players || [];
+                                const cList = activeDrill?.diagram?.cones || [];
+                                const opts = [
+                                  ...pList.map(p => p.label),
+                                  ...cList.map((_, i) => `Cone ${i}`)
+                                ];
+                                const fromVal = arrowFrom || opts[0] || '';
+                                const toVal = arrowTo || opts[1] || opts[0] || '';
+                                handleAddArrow(fromVal, toVal, arrowStyle);
+                              }}
+                              disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white rounded-lg font-black cursor-pointer transition text-xs whitespace-nowrap"
+                            >
+                              Draw
+                            </button>
+                          </div>
+                          {!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0) && (
+                            <p className="text-[10px] text-amber-600 font-semibold">Add at least one player or cone first so you have something to connect.</p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Remove Tab */}
+                      {activeToolboxTab === 'remove' && (
+                        <div className="space-y-2">
+                          <select
+                            value={selectedElementToRemove}
+                            onChange={(e) => setSelectedElementToRemove(e.target.value)}
+                            disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0) && !(activeDrill?.diagram?.arrows?.length || 0)}
+                            className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer truncate"
+                          >
+                            <option value="">-- Select element --</option>
+                            {activeDrill?.diagram?.players?.map((p) => (
+                              <option key={`rm-p-${p.label}`} value={`player:${p.label}`}>
+                                👤 Player {p.label} ({p.kind === 'opp' ? 'Opponent' : p.kind === 'coach' ? 'Coach' : 'Own'})
+                              </option>
+                            ))}
+                            {activeDrill?.diagram?.cones?.map((_, idx) => (
+                              <option key={`rm-c-${idx}`} value={`cone:${idx}`}>
+                                🔸 Cone {idx + 1}
+                              </option>
+                            ))}
+                            {activeDrill?.diagram?.arrows?.map((_, idx) => (
+                              <option key={`rm-a-${idx}`} value={`arrow:${idx}`}>
+                                ➜ Link {idx + 1}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!selectedElementToRemove) return;
+                              const [type, val] = selectedElementToRemove.split(':');
+                              if (type === 'player') handleRemovePlayer(val);
+                              else if (type === 'cone') handleRemoveCone(parseInt(val, 10));
+                              else if (type === 'arrow') handleRemoveArrow(parseInt(val, 10));
+                              setSelectedElementToRemove('');
+                            }}
+                            disabled={!selectedElementToRemove}
+                            className="w-full py-1.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 rounded-lg font-black cursor-pointer transition text-xs flex items-center justify-center gap-1"
+                          >
+                            <Trash className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Delete Selected</span>
+                          </button>
+                          <p className="text-[10px] text-slate-400">Tip: double-clicking any player or cone directly on the field also removes it.</p>
+                        </div>
+                      )}
                     </div>
                   </div>
 
