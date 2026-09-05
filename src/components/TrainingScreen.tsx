@@ -36,6 +36,34 @@ import {
   ChevronRight
 } from 'lucide-react';
 
+export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 16" className={className} fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="AFL Football">
+      <defs>
+        <radialGradient id="aflBallUiGrad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#FB923C" />
+          <stop offset="40%" stopColor="#EA580C" />
+          <stop offset="80%" stopColor="#C2410C" />
+          <stop offset="100%" stopColor="#7C2D12" />
+        </radialGradient>
+      </defs>
+      {/* AFL Sherrin Prolate Spheroid Oval */}
+      <ellipse cx="12" cy="8" rx="10.5" ry="6.5" fill="url(#aflBallUiGrad)" stroke="#431407" strokeWidth="1.2" />
+      {/* Seam curves */}
+      <path d="M2.5 8 C5 4.5, 19 4.5, 21.5 8" stroke="#7C2D12" strokeWidth="0.8" fill="none" opacity="0.6" />
+      <path d="M2.5 8 C5 11.5, 19 11.5, 21.5 8" stroke="#431407" strokeWidth="0.8" fill="none" opacity="0.6" />
+      {/* Center spine */}
+      <line x1="3.5" y1="8" x2="20.5" y2="8" stroke="#431407" strokeWidth="0.9" />
+      {/* Crisp White AFL Lacing */}
+      <line x1="8" y1="8" x2="16" y2="8" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+      <line x1="9" y1="6" x2="9" y2="10" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
+      <line x1="11" y1="5.6" x2="11" y2="10.4" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
+      <line x1="13" y1="5.6" x2="13" y2="10.4" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
+      <line x1="15" y1="6" x2="15" y2="10" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 interface TrainingScreenProps {
   drills: Drill[];
   onUpdateDrills: (updated: Drill[]) => void;
@@ -95,7 +123,7 @@ export default function TrainingScreen({
   const [newPlayerKind, setNewPlayerKind] = useState<'own' | 'opp' | 'coach'>('own');
   const [arrowFrom, setArrowFrom] = useState('');
   const [arrowTo, setArrowTo] = useState('');
-  const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'rotation' | 'pressure' | 'ball'>('pass');
+  const [arrowStyle, setArrowStyle] = useState<'pass' | 'run' | 'second_call' | 'rotation' | 'pressure' | 'ball'>('pass');
   const [selectedElementToRemove, setSelectedElementToRemove] = useState<string>('');
   // Which placement tool is armed on the field. When set, the next click on the canvas drops
   // that element exactly where the coach clicked, instead of the old behaviour where every new
@@ -139,7 +167,7 @@ export default function TrainingScreen({
     const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
     const players = [...(currentDiagram.players || [])];
 
-    let cleanLabel = label.trim().toUpperCase();
+    let cleanLabel = label.trim().slice(0, 10).toUpperCase();
     if (!cleanLabel) {
       const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
       const existingLabels = new Set(players.map(p => p.label));
@@ -218,7 +246,7 @@ export default function TrainingScreen({
   }, [activeFieldTool]);
 
 
-  const handleAddArrow = (fromLabel: string, toLabel: string, style: 'pass' | 'run' | 'rotation' | 'pressure' | 'ball') => {
+  const handleAddArrow = (fromLabel: string, toLabel: string, style: 'pass' | 'run' | 'second_call' | 'rotation' | 'pressure' | 'ball') => {
     if (!activeDrill) return;
     const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
 
@@ -255,6 +283,7 @@ export default function TrainingScreen({
 
     let color = '#38BDF8';
     if (style === 'pass') color = '#F59E0B';
+    else if (style === 'second_call') color = '#A855F7';
     else if (style === 'rotation') color = '#84CC16';
     else if (style === 'pressure') color = '#EF4444';
     else if (style === 'ball') color = '#111827';
@@ -1271,10 +1300,15 @@ export default function TrainingScreen({
                 <div className="w-full bg-[#1A3418] rounded-2xl overflow-hidden shadow-inner relative aspect-[900/520] max-h-[560px] flex items-center justify-center">
                   {activeFieldTool && (
                     <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-slate-900/90 text-white text-xs font-black px-3 py-1.5 rounded-full shadow-lg border border-white/10">
-                      <span>
+                      <span className="flex items-center gap-1.5">
                         {activeFieldTool === 'player' && '👤 Click the field to place a player'}
                         {activeFieldTool === 'cone' && '🔸 Click the field to place a cone'}
-                        {activeFieldTool === 'ball' && `⚽ Click the field to set the ball for Step ${trainingState.step + 1}`}
+                        {activeFieldTool === 'ball' && (
+                          <>
+                            <AflBallIcon className="w-4 h-3 shrink-0" />
+                            <span>Click the field to set the AFL ball for Step {trainingState.step + 1}</span>
+                          </>
+                        )}
                       </span>
                       <button
                         type="button"
@@ -1372,7 +1406,7 @@ export default function TrainingScreen({
                       {([
                         { key: 'player', label: 'Add Player', icon: <UserPlus className="w-4 h-4" /> },
                         { key: 'cone', label: 'Add Cone', icon: <Compass className="w-4 h-4" /> },
-                        { key: 'ball', label: 'Set Ball', icon: <span className="text-base leading-none">⚽</span> },
+                        { key: 'ball', label: 'Set Ball', icon: <AflBallIcon className="w-4 h-3 shrink-0" /> },
                         { key: 'arrow', label: 'Draw Movement', icon: <ArrowRightLeft className="w-4 h-4" /> },
                         { key: 'remove', label: 'Remove', icon: <Trash className="w-4 h-4" /> },
                       ] as const).map((tab) => (
@@ -1405,11 +1439,11 @@ export default function TrainingScreen({
                           <div className="flex gap-1.5 items-center">
                             <input
                               type="text"
-                              maxLength={3}
-                              placeholder="Label (e.g. D)"
+                              maxLength={10}
+                              placeholder="Label (e.g. CHF)"
                               value={newPlayerLabel}
                               onChange={(e) => setNewPlayerLabel(e.target.value)}
-                              className="w-20 px-2 py-1.5 text-center bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-bold focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs"
+                              className="w-28 sm:w-32 px-2.5 py-1.5 text-center bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-bold focus:outline-hidden focus:ring-1 focus:ring-indigo-500 text-xs"
                             />
                             <select
                               value={newPlayerKind}
@@ -1449,9 +1483,12 @@ export default function TrainingScreen({
                       {/* Ball Tab */}
                       {activeToolboxTab === 'ball' && (
                         <div className="space-y-2">
-                          <p className="text-[11px] text-slate-500 leading-normal">
-                            Click anywhere on the field above to set where the ball (⚽) sits for <b>Step {trainingState.step + 1}</b> of this drill.
-                            The faint dotted trail shows the ball's path across every step — flip through steps with the scrubber below and place the ball for each one to map out the whole sequence.
+                          <p className="text-[11px] text-slate-500 leading-normal flex items-start gap-1.5">
+                            <AflBallIcon className="w-4 h-3 mt-0.5 shrink-0" />
+                            <span>
+                              Click anywhere on the field above to set where the AFL ball sits for <b>Step {trainingState.step + 1}</b> of this drill.
+                              The faint dotted trail shows the ball's path across every step — flip through steps with the scrubber below and place the ball for each one to map out the whole sequence.
+                            </span>
                           </p>
                         </div>
                       )}
@@ -1505,10 +1542,11 @@ export default function TrainingScreen({
                               className="flex-1 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 font-medium text-[11px] cursor-pointer"
                             >
                               <option value="pass">🏈 Kick / handball (Amber)</option>
-                              <option value="run">🏃‍♂️ Lead / Run (Blue)</option>
+                              <option value="run">🏃‍♂️ Lead / Run - 1st Call (Blue)</option>
+                              <option value="second_call">🟣 Second Call / Direction (Purple)</option>
                               <option value="rotation">🔄 Rotation flow (Green)</option>
                               <option value="pressure">🛡️ Opp pressure (Red)</option>
-                              <option value="ball">⚽ Ball path (Dotted black)</option>
+                              <option value="ball">🏉 AFL ball path (Dotted black)</option>
                             </select>
                             <button
                               onClick={() => {
@@ -1554,9 +1592,9 @@ export default function TrainingScreen({
                                 🔸 Cone {idx + 1}
                               </option>
                             ))}
-                            {activeDrill?.diagram?.arrows?.map((_, idx) => (
+                            {activeDrill?.diagram?.arrows?.map((a, idx) => (
                               <option key={`rm-a-${idx}`} value={`arrow:${idx}`}>
-                                ➜ Link {idx + 1}
+                                ➜ Movement Link {idx + 1} {a.color === '#A855F7' ? '(Second Call - Purple)' : a.color === '#F59E0B' ? '(Kick/Handball - Amber)' : a.color === '#38BDF8' ? '(Lead/Run - Blue)' : a.color === '#EF4444' ? '(Pressure - Red)' : a.color === '#111827' ? '(Ball Path - Black)' : '(Rotation - Green)'}
                               </option>
                             ))}
                           </select>
@@ -1636,22 +1674,38 @@ export default function TrainingScreen({
                           </span>
                         ))}
                         {/* Arrows */}
-                        {activeDrill?.diagram?.arrows?.map((_, idx) => (
-                          <span
-                            key={`a-${idx}`}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black bg-sky-50 text-sky-900 border border-sky-200/80 shadow-2xs group hover:border-rose-300 transition"
-                          >
-                            <span>➜ Link {idx + 1}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveArrow(idx)}
-                              className="ml-0.5 text-sky-500 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
-                              title={`Remove Tactical Link ${idx + 1}`}
+                        {activeDrill?.diagram?.arrows?.map((a, idx) => {
+                          const isSecondCall = a.color === '#A855F7';
+                          const isPass = a.color === '#F59E0B';
+                          const isPressure = a.color === '#EF4444';
+                          const isBall = a.color === '#111827';
+                          const isRotation = a.color === '#84CC16';
+
+                          const styleLabel = isSecondCall ? '2nd Call' : isPass ? 'Pass' : isPressure ? 'Pressure' : isBall ? 'Ball' : isRotation ? 'Rotation' : '1st Lead';
+                          const badgeClass = isSecondCall ? 'bg-purple-50 text-purple-900 border-purple-200/80' :
+                            isPass ? 'bg-amber-50 text-amber-900 border-amber-200/80' :
+                            isPressure ? 'bg-rose-50 text-rose-900 border-rose-200/80' :
+                            isBall ? 'bg-slate-100 text-slate-800 border-slate-300' :
+                            isRotation ? 'bg-lime-50 text-lime-900 border-lime-200/80' :
+                            'bg-sky-50 text-sky-900 border-sky-200/80';
+
+                          return (
+                            <span
+                              key={`a-${idx}`}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black border shadow-2xs group hover:border-rose-300 transition ${badgeClass}`}
                             >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
+                              <span>➜ {styleLabel} {idx + 1}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveArrow(idx)}
+                                className="ml-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
+                                title={`Remove ${styleLabel} Link ${idx + 1}`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

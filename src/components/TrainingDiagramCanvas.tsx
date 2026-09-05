@@ -242,6 +242,12 @@ export default function TrainingDiagramCanvas({
       <marker id={`arrow-lime-${drill.id}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
         <path d="M0,1 L10,5 L0,9 z" fill="#84CC16" />
       </marker>
+      <marker id={`arrow-purple-${drill.id}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+        <path d="M0,1 L10,5 L0,9 z" fill="#A855F7" />
+      </marker>
+      <marker id={`arrow-red-${drill.id}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+        <path d="M0,1 L10,5 L0,9 z" fill="#EF4444" />
+      </marker>
       <marker id={`arrow-dim-${drill.id}`} markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
         <path d="M1,1 L7,4 L1,7 z" fill="#38BDF8" />
       </marker>
@@ -265,10 +271,10 @@ export default function TrainingDiagramCanvas({
       </radialGradient>
 
       <radialGradient id={`ballGradClassic-${drill.id}`} cx="35%" cy="35%" r="65%">
-        <stop offset="0%" stopColor="#FDE047" />
-        <stop offset="45%" stopColor="#D97706" />
-        <stop offset="90%" stopColor="#854D0E" />
-        <stop offset="100%" stopColor="#451A03" />
+        <stop offset="0%" stopColor="#FB923C" />
+        <stop offset="35%" stopColor="#DC2626" />
+        <stop offset="75%" stopColor="#991B1B" />
+        <stop offset="100%" stopColor="#450A0A" />
       </radialGradient>
     </defs>
   );
@@ -550,19 +556,49 @@ export default function TrainingDiagramCanvas({
         <line x1={px - 5} y1={py + 14} x2={px - 9} y2={py + 24} stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
         <line x1={px + 5} y1={py + 14} x2={px + 9} y2={py + 24} stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
 
-        {/* Jersey Number Badge */}
-        <circle cx={px + 15} cy={py - 14} r="11" fill={badgeBg} stroke="#FFFFFF" strokeWidth="2" />
-        <text
-          x={px + 15}
-          y={py - 10}
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="950"
-          fill="#FFFFFF"
-          fontFamily="Inter, system-ui, sans-serif"
-        >
-          {p.label}
-        </text>
+        {/* Jersey Number / Position Badge (adapts dynamically up to 10 characters) */}
+        {(() => {
+          const labelStr = String(p.label || '');
+          const isLong = labelStr.length > 2;
+          const badgeWidth = isLong ? Math.max(22, Math.min(76, labelStr.length * 6.5 + 10)) : 22;
+          const badgeHeight = 22;
+          const badgeCenterX = px + 15;
+          const badgeCenterY = py - 14;
+          const badgeX = badgeCenterX - badgeWidth / 2;
+          const badgeY = badgeCenterY - badgeHeight / 2;
+          const fontSize = labelStr.length > 7 ? 8 : labelStr.length > 4 ? 9.5 : labelStr.length > 2 ? 10.5 : 12;
+
+          return (
+            <g>
+              {isLong ? (
+                <rect
+                  x={badgeX}
+                  y={badgeY}
+                  width={badgeWidth}
+                  height={badgeHeight}
+                  rx="11"
+                  fill={badgeBg}
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                />
+              ) : (
+                <circle cx={badgeCenterX} cy={badgeCenterY} r="11" fill={badgeBg} stroke="#FFFFFF" strokeWidth="2" />
+              )}
+              <text
+                x={badgeCenterX}
+                y={badgeCenterY + (fontSize >= 12 ? 4 : 3.5)}
+                textAnchor="middle"
+                fontSize={fontSize}
+                fontWeight="950"
+                fill="#FFFFFF"
+                fontFamily="Inter, system-ui, sans-serif"
+                letterSpacing={labelStr.length > 6 ? '-0.5px' : 'normal'}
+              >
+                {labelStr}
+              </text>
+            </g>
+          );
+        })()}
       </g>
     );
   };
@@ -968,20 +1004,28 @@ export default function TrainingDiagramCanvas({
       {/* CASE 3: Standard Arrows from Spec for other drills */}
       {!isDrillAbc &&
         !isDiamond &&
-        (spec.arrows || []).map((a, i) => (
-          <path
-            key={`arrow-${i}`}
-            d={a.path}
-            fill="none"
-            stroke={a.color || '#A3E635'}
-            strokeWidth="5.5"
-            strokeDasharray={a.dash || '9 7'}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={isPaused ? '' : 'iiq-route'}
-            markerEnd={`url(#arrow-lime-${drill.id})`}
-          />
-        ))}
+        (spec.arrows || []).map((a, i) => {
+          const markerId =
+            a.color === '#F59E0B' ? `arrow-gold-${drill.id}` :
+            a.color === '#38BDF8' ? `arrow-blue-${drill.id}` :
+            a.color === '#A855F7' || a.color === '#8B5CF6' || a.color === '#9333EA' ? `arrow-purple-${drill.id}` :
+            a.color === '#EF4444' ? `arrow-red-${drill.id}` :
+            `arrow-lime-${drill.id}`;
+          return (
+            <path
+              key={`arrow-${i}`}
+              d={a.path}
+              fill="none"
+              stroke={a.color || '#A3E635'}
+              strokeWidth="5.5"
+              strokeDasharray={a.dash || (a.color === '#111827' ? '1 6' : '')}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={isPaused ? '' : 'iiq-route'}
+              markerEnd={a.color === '#111827' ? undefined : `url(#${markerId})`}
+            />
+          );
+        })}
 
       {/* Ball Movement Trail: a faint dotted line connecting the ball's position across every
           step of the drill, so the overall path the ball takes through the sequence is visible
@@ -1015,7 +1059,7 @@ export default function TrainingDiagramCanvas({
               >
                 <circle r="14" fill="rgba(251, 191, 36, 0.3)" />
                 <ellipse rx="11" ry="6.5" fill={`url(#ballGradClassic-${drill.id})`} stroke="#3A2414" strokeWidth="1.8" />
-                <path d="M-6 0 H6 M0 -3.5 V3.5" stroke="#FFFFFF" strokeWidth="1.2" />
+                <path d="M-6 0 H6 M-4 -2.5 V2.5 M0 -3.5 V3.5 M4 -2.5 V2.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
               </g>
             );
           })()}
