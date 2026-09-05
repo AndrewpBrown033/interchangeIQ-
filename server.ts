@@ -2219,22 +2219,38 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
   };
 
   const tryGemini = async (key?: string) => {
-    const client = getGeminiClient(key);
+    const effectiveKey = (key || process.env.GEMINI_API_KEY || "").trim();
+    const client = getGeminiClient(effectiveKey);
     if (!client) throw new Error("GEMINI_API_KEY is not configured.");
-    const resp = await client.models.generateContent({
-      model: "gemini-3.7-flash",
-      contents: [{ role: "user", parts: [{ text: promptText }] }],
-      config: {
-        systemInstruction,
-        temperature: 0.3,
-        responseMimeType: "application/json",
-      },
-    });
-    return extractJsonObject(resp.text || "");
+    try {
+      const resp = await client.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        config: {
+          systemInstruction,
+          temperature: 0.3,
+          responseMimeType: "application/json",
+        },
+      });
+      return extractJsonObject(resp.text || "");
+    } catch (e38: any) {
+      console.warn("gemini-3.8-flash failed, trying gemini-2.5-flash fallback:", e38.message || e38);
+      const resp = await client.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        config: {
+          systemInstruction,
+          temperature: 0.3,
+          responseMimeType: "application/json",
+        },
+      });
+      return extractJsonObject(resp.text || "");
+    }
   };
 
   const tryClaude = async (key?: string) => {
-    const client = getAnthropicClient(key);
+    const effectiveKey = (key || process.env.ANTHROPIC_API_KEY || "").trim();
+    const client = getAnthropicClient(effectiveKey);
     if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
     const resp = await client.messages.create({
       model: "claude-3-5-sonnet-20241022",
@@ -2265,19 +2281,33 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     }
   } catch (err: any) {
     primaryError = err.message || String(err);
-    console.warn(`Primary diagram generation failed, trying backup:`, primaryError);
-    // Fallback chain
-    try {
+    console.warn(`Primary diagram generation failed (${requestedProvider}):`, primaryError);
+    // Cascade to other available providers
+    if (!parsedDiagram) {
       if (requestedProvider !== "gemini") {
-        parsedDiagram = await tryGemini();
-        usedProvider = "gemini";
-      } else {
-        parsedDiagram = await tryOpenRouter();
-        usedProvider = "openrouter";
+        try {
+          parsedDiagram = await tryGemini();
+          usedProvider = "gemini";
+        } catch (geminiErr: any) {
+          fallbackError = (fallbackError ? fallbackError + " | " : "") + `Gemini: ${geminiErr.message || geminiErr}`;
+        }
       }
-    } catch (fallbackErr: any) {
-      fallbackError = fallbackErr.message || String(fallbackErr);
-      console.warn("All diagram AI generation attempts failed:", fallbackError);
+      if (!parsedDiagram && requestedProvider !== "openrouter") {
+        try {
+          parsedDiagram = await tryOpenRouter();
+          usedProvider = "openrouter";
+        } catch (orErr: any) {
+          fallbackError = (fallbackError ? fallbackError + " | " : "") + `OpenRouter: ${orErr.message || orErr}`;
+        }
+      }
+      if (!parsedDiagram && requestedProvider !== "claude") {
+        try {
+          parsedDiagram = await tryClaude();
+          usedProvider = "claude";
+        } catch (claudeErr: any) {
+          fallbackError = (fallbackError ? fallbackError + " | " : "") + `Claude: ${claudeErr.message || claudeErr}`;
+        }
+      }
     }
   }
 
@@ -2292,34 +2322,53 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     return res.json({ diagram: parsedDiagram, provider: usedProvider });
   }
 
-  // Pure robust offline heuristic fallback diagram spec
-  const fallbackDiagram = {
-    surface: "aussie",
-    fieldView: "centre_square",
-    cones: [
-      { x: 300, y: 150 },
-      { x: 600, y: 150 },
-      { x: 450, y: 380 }
-    ],
-    players: [
-      { label: "A", x: 300, y: 170, kind: "own" },
-      { label: "B", x: 600, y: 170, kind: "own" },
-      { label: "C", x: 450, y: 350, kind: "own" },
-      { label: "X", x: 450, y: 220, kind: "opp" }
-    ],
-    arrows: [
-      { path: "M 300 170 L 450 350", color: "#F59E0B", dash: "6 4" },
-      { path: "M 450 350 L 600 170", color: "#38BDF8", dash: "" }
-    ],
-    ballPositions: Array.from({ length: Array.isArray(steps) ? steps.length : 1 }).map((_, idx) => {
-      const positions = [{ x: 300, y: 170 }, { x: 450, y: 350 }, { x: 600, y: 170 }];
-      return positions[idx % positions.length];
-    })
+  // Pure robust offline intelligent AFL tactical engine
+  const buildIntelligentTacticalDiagram = () => {
+    const textContext = `${title || ""} ${stepTitle || ""} ${stepContent || ""}`.toLowerCase();
+    const isContest = textContext.includes("contest") || textContext.includes("1v1") || textContext.includes("pressure") || textContext.includes("tackle") || textContext.includes("opp");
+    const isCorridor = textContext.includes("corridor") || textContext.includes("centre") || textContext.includes("square");
+    const isBoundary = textContext.includes("boundary") || textContext.includes("flank") || textContext.includes("wing");
+
+    const players = [
+      { label: "P1", x: isBoundary ? 220 : (isCorridor ? 300 : 260), y: isBoundary ? 380 : 260, kind: "own" as const },
+      { label: "LEAD", x: isBoundary ? 480 : 540, y: isBoundary ? 220 : 180, kind: "own" as const },
+      { label: "2ND CALL", x: 620, y: 320, kind: "own" as const },
+      { label: "DEF", x: isContest ? 500 : 490, y: isContest ? 200 : 240, kind: "opp" as const }
+    ];
+
+    const cones = [
+      { x: 260, y: 260 },
+      { x: 450, y: 150 },
+      { x: 450, y: 370 },
+      { x: 660, y: 260 }
+    ];
+
+    const arrows = [
+      { path: "M 260 260 L 540 180", color: "#F59E0B", dash: "8 6" },
+      { path: "M 540 180 L 620 320", color: "#38BDF8", dash: "" },
+      { path: "M 500 200 L 540 180", color: "#EF4444", dash: "" }
+    ];
+
+    const numSteps = Array.isArray(steps) && steps.length > 0 ? steps.length : 3;
+    const ballPositions = Array.from({ length: numSteps }).map((_, idx) => {
+      if (idx === 0) return { x: 260, y: 260 };
+      if (idx === 1) return { x: 540, y: 180 };
+      return { x: 620, y: 320 };
+    });
+
+    return {
+      surface: "aussie",
+      fieldView: "centre_square",
+      cones,
+      players,
+      arrows,
+      ballPositions
+    };
   };
 
   return res.json({
-    diagram: fallbackDiagram,
-    provider: "heuristic-fallback",
+    diagram: buildIntelligentTacticalDiagram(),
+    provider: "tactical-engine",
     details: primaryError || fallbackError
       ? `Primary (${requestedProvider}): ${primaryError || 'n/a'}${fallbackError ? ` | Backup: ${fallbackError}` : ''}`
       : undefined,

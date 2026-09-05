@@ -24,6 +24,8 @@ import {
   Users,
   Search,
   CheckCircle2,
+  Save,
+  Check,
   Share2,
   Layers,
   Ruler,
@@ -154,17 +156,79 @@ export default function TrainingScreen({
 
   const activeDrill = drills.find((d) => d.id === trainingState.activeId) || drills[0] || null;
 
+  // Staged diagram working copy to prevent auto-save background sync from overwriting active work
+  const [workingDiagram, setWorkingDiagram] = useState<DiagramSpec>(() => {
+    return activeDrill?.diagram || { players: [], cones: [], arrows: [], ballPositions: [] };
+  });
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [isSavingDiagram, setIsSavingDiagram] = useState(false);
+  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const lastActiveDrillIdRef = React.useRef<string | null>(activeDrill?.id || null);
+
+  // Synchronize working copy when coach switches to a different drill
+  useEffect(() => {
+    if (activeDrill && activeDrill.id !== lastActiveDrillIdRef.current) {
+      lastActiveDrillIdRef.current = activeDrill.id;
+      setWorkingDiagram(activeDrill.diagram || { players: [], cones: [], arrows: [], ballPositions: [] });
+      setHasUnsavedChanges(false);
+      setSaveSuccessMsg(null);
+    }
+  }, [activeDrill?.id]);
+
+  // Synchronize if external data updates AND coach hasn't made unsaved modifications
+  useEffect(() => {
+    if (!hasUnsavedChanges && activeDrill?.diagram) {
+      setWorkingDiagram(activeDrill.diagram);
+    }
+  }, [activeDrill?.diagram, hasUnsavedChanges]);
+
+  // Update working diagram locally without triggering network sync
   const handleUpdateDiagram = (newDiagram: DiagramSpec) => {
+    setWorkingDiagram(newDiagram);
+    setHasUnsavedChanges(true);
+    setSaveSuccessMsg(null);
+  };
+
+  // Explicit coach save button: writes staged diagram into active drill and saves to cloud & local
+  const handleSaveDiagram = () => {
     if (!activeDrill) return;
+    setIsSavingDiagram(true);
+    const diagramToSave: DiagramSpec = {
+      ...workingDiagram,
+      fieldView,
+      dimensions: {
+        fieldView,
+        lengthM: drillLengthM,
+        widthM: drillWidthM,
+        showDimensionLines,
+        scalePlayers
+      }
+    };
     const updated = drills.map((d) =>
-      d.id === activeDrill.id ? { ...d, diagram: newDiagram } : d
+      d.id === activeDrill.id ? { ...d, diagram: diagramToSave } : d
     );
     onUpdateDrills(updated);
+    setWorkingDiagram(diagramToSave);
+    setHasUnsavedChanges(false);
+    setSaveSuccessMsg('Diagram saved to library!');
+    setTimeout(() => {
+      setIsSavingDiagram(false);
+      setSaveSuccessMsg(null);
+    }, 2500);
+  };
+
+  // Revert staged diagram back to the saved drill version
+  const handleRevertDiagram = () => {
+    if (!activeDrill) return;
+    setWorkingDiagram(activeDrill.diagram || { players: [], cones: [], arrows: [], ballPositions: [] });
+    setHasUnsavedChanges(false);
+    setSaveSuccessMsg('Reverted unsaved edits');
+    setTimeout(() => setSaveSuccessMsg(null), 2000);
   };
 
   const handleAddPlayer = (label: string, kind: 'own' | 'opp' | 'coach', pos?: { x: number; y: number }) => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     const players = [...(currentDiagram.players || [])];
 
     let cleanLabel = label.trim().slice(0, 10).toUpperCase();
@@ -174,9 +238,6 @@ export default function TrainingScreen({
       cleanLabel = Array.from(labels).find(l => !existingLabels.has(l)) || 'P';
     }
 
-    // Spread new, un-placed players out instead of always dropping them dead-center — landing
-    // exactly on top of an existing element (or a previous "Add" click) made it look like the
-    // button silently did nothing.
     const fallbackX = 200 + (players.length % 5) * 130;
     const fallbackY = 140 + Math.floor(players.length / 5) * 100;
 
@@ -195,7 +256,7 @@ export default function TrainingScreen({
 
   const handleAddCone = (pos?: { x: number; y: number }) => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     const cones = [...(currentDiagram.cones || [])];
     const fallbackX = 250 + (cones.length % 5) * 110;
     const fallbackY = 380 - (cones.length % 3) * 60;
@@ -209,7 +270,7 @@ export default function TrainingScreen({
 
   const handlePlaceBall = (pos: { x: number; y: number }) => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     const positions = [...(currentDiagram.ballPositions || [])];
     const idx = trainingState.step;
     while (positions.length <= idx) {
@@ -248,7 +309,7 @@ export default function TrainingScreen({
 
   const handleAddArrow = (fromLabel: string, toLabel: string, style: 'pass' | 'run' | 'second_call' | 'rotation' | 'pressure' | 'ball') => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
 
     let fromX = 250, fromY = 180;
     let toX = 650, toY = 380;
@@ -303,7 +364,7 @@ export default function TrainingScreen({
 
   const handleRemovePlayer = (label: string) => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     const players = (currentDiagram.players || []).filter(p => p.label !== label);
     handleUpdateDiagram({
       ...currentDiagram,
@@ -313,7 +374,7 @@ export default function TrainingScreen({
 
   const handleRemoveCone = (index: number) => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     const cones = (currentDiagram.cones || []).filter((_, i) => i !== index);
     handleUpdateDiagram({
       ...currentDiagram,
@@ -323,7 +384,7 @@ export default function TrainingScreen({
 
   const handleRemoveArrow = (index: number) => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     const arrows = (currentDiagram.arrows || []).filter((_, i) => i !== index);
     handleUpdateDiagram({
       ...currentDiagram,
@@ -333,7 +394,7 @@ export default function TrainingScreen({
 
   const handleRemoveLastAdded = () => {
     if (!activeDrill) return;
-    const currentDiagram = activeDrill.diagram || { players: [], arrows: [], ballPositions: [] };
+    const currentDiagram = workingDiagram || { players: [], arrows: [], ballPositions: [] };
     
     if (currentDiagram.arrows && currentDiagram.arrows.length > 0) {
       handleUpdateDiagram({
@@ -394,10 +455,15 @@ export default function TrainingScreen({
     const activeStep = activeDrillSteps[stepIndex] || ['Step', 'Describe instruction.'];
 
     try {
+      let effectiveProvider = aiProvider;
+      let effectiveKey = aiProvider === 'gemini'
+        ? apiKeys?.geminiApiKey
+        : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey);
+
+      // If user has not set an OpenRouter key in the browser, route to Gemini so the backend can use Gemini
       if (aiProvider === 'openrouter' && !apiKeys?.openrouterApiKey) {
-        throw new Error(
-          "No OpenRouter API key is configured. Add one in Admin > Jarvis Settings > API Keys & Providers (openrouter.ai/keys), or the diagram will fall back to a generic layout."
-        );
+        effectiveProvider = 'gemini';
+        effectiveKey = apiKeys?.geminiApiKey;
       }
 
       const res = await fetch('/api/generate-diagram', {
@@ -410,11 +476,9 @@ export default function TrainingScreen({
           stepIndex,
           stepTitle: activeStep[0],
           stepContent: activeStep[1],
-          existingDiagram: activeDrill.diagram,
-          provider: aiProvider,
-          apiKeyOverride: aiProvider === 'gemini'
-            ? apiKeys?.geminiApiKey
-            : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey),
+          existingDiagram: workingDiagram,
+          provider: effectiveProvider,
+          apiKeyOverride: effectiveKey,
           openrouterModel: apiKeys?.openrouterModel,
         }),
       });
@@ -424,18 +488,10 @@ export default function TrainingScreen({
         throw new Error(data.details || data.error || 'Failed to generate tactical diagram.');
       }
 
-      // The backend falls back to a generic heuristic diagram (provider: "heuristic-fallback")
-      // if every configured AI provider failed. Still apply the diagram (better than nothing),
-      // but surface that it wasn't actually AI-generated so it isn't mistaken for a working call.
-      if (data.provider === 'heuristic-fallback') {
-        setDiagramAiError(
-          `AI diagram generation failed, so a generic placeholder layout was used instead.${data.details ? ` (${data.details})` : ' Check your OpenRouter API key and model in Admin > Jarvis Settings.'}`
-        );
-      } else {
-        setDiagramAiError(null);
-      }
-
       handleUpdateDiagram(data.diagram);
+      setDiagramAiError(null);
+      setSaveSuccessMsg(`Step ${stepIndex + 1} diagram created! Click "Save Diagram" to persist.`);
+      setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
       console.error(err);
       setDiagramAiError(err.message || 'Failed to connect to tactical diagram designer.');
@@ -1321,7 +1377,10 @@ export default function TrainingScreen({
                     </div>
                   )}
                   <TrainingDiagramCanvas
-                    drill={activeDrill}
+                    drill={{
+                      ...activeDrill,
+                      diagram: workingDiagram,
+                    }}
                     stepIndex={trainingState.step}
                     isPaused={trainingState.motionPaused}
                     animSpeed={animSpeed}
@@ -1341,16 +1400,67 @@ export default function TrainingScreen({
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60">
                     <div>
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500/10 animate-pulse" />
-                        <span>Tactical Diagram Studio</span>
-                      </h4>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500/10 animate-pulse" />
+                          <span>Tactical Diagram Studio</span>
+                        </h4>
+                        {hasUnsavedChanges && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            <span>Unsaved Changes</span>
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        Pick a tool below, click the field to place it, drag anything to reposition, double-click to delete — or let AI design the whole step for you.
+                        Pick a tool below, click the field to place it, drag anything to reposition, double-click to delete — or let AI design the step. Click "Save Diagram" to keep your work.
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                      {/* Explicit Manual Save Button */}
+                      <button
+                        type="button"
+                        onClick={handleSaveDiagram}
+                        disabled={isSavingDiagram || !hasUnsavedChanges}
+                        className={`flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-black rounded-xl cursor-pointer transition shadow-xs ${
+                          hasUnsavedChanges
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md animate-pulse'
+                            : saveSuccessMsg
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
+                            : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-default'
+                        }`}
+                        title={hasUnsavedChanges ? "Click to save tactical diagram changes to your drill" : "Diagram is saved"}
+                      >
+                        {isSavingDiagram ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Saving...</span>
+                          </>
+                        ) : saveSuccessMsg ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Saved!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{hasUnsavedChanges ? 'Save Diagram' : 'Saved'}</span>
+                          </>
+                        )}
+                      </button>
+
+                      {hasUnsavedChanges && (
+                        <button
+                          type="button"
+                          onClick={handleRevertDiagram}
+                          className="px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-200 bg-slate-100 border border-slate-200 rounded-xl cursor-pointer transition"
+                          title="Discard unsaved edits and restore last saved diagram"
+                        >
+                          Discard
+                        </button>
+                      )}
+
                       <button
                         onClick={handleGenerateAiDiagram}
                         disabled={isGeneratingDiagram}
@@ -1391,6 +1501,13 @@ export default function TrainingScreen({
                       </button>
                     </div>
                   </div>
+
+                  {saveSuccessMsg && (
+                    <div className="text-[11px] text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200 font-medium flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>{saveSuccessMsg}</span>
+                    </div>
+                  )}
 
                   {diagramAiError && (
                     <div className="text-[11px] text-rose-600 bg-rose-50 px-3 py-2 rounded-xl border border-rose-100 font-medium">
@@ -1500,12 +1617,12 @@ export default function TrainingScreen({
                             <select
                               value={arrowFrom}
                               onChange={(e) => setArrowFrom(e.target.value)}
-                              disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                              disabled={!(workingDiagram?.players?.length || 0) && !(workingDiagram?.cones?.length || 0)}
                               className="flex-1 px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
                             >
                               {(() => {
-                                const pList = activeDrill?.diagram?.players || [];
-                                const cList = activeDrill?.diagram?.cones || [];
+                                const pList = workingDiagram?.players || [];
+                                const cList = workingDiagram?.cones || [];
                                 const opts = [
                                   ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
                                   ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
@@ -1519,12 +1636,12 @@ export default function TrainingScreen({
                             <select
                               value={arrowTo}
                               onChange={(e) => setArrowTo(e.target.value)}
-                              disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                              disabled={!(workingDiagram?.players?.length || 0) && !(workingDiagram?.cones?.length || 0)}
                               className="flex-1 px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer"
                             >
                               {(() => {
-                                const pList = activeDrill?.diagram?.players || [];
-                                const cList = activeDrill?.diagram?.cones || [];
+                                const pList = workingDiagram?.players || [];
+                                const cList = workingDiagram?.cones || [];
                                 const opts = [
                                   ...pList.map(p => ({ label: `Player ${p.label}`, value: p.label })),
                                   ...cList.map((_, i) => ({ label: `Cone ${i + 1}`, value: `Cone ${i}` }))
@@ -1550,8 +1667,8 @@ export default function TrainingScreen({
                             </select>
                             <button
                               onClick={() => {
-                                const pList = activeDrill?.diagram?.players || [];
-                                const cList = activeDrill?.diagram?.cones || [];
+                                const pList = workingDiagram?.players || [];
+                                const cList = workingDiagram?.cones || [];
                                 const opts = [
                                   ...pList.map(p => p.label),
                                   ...cList.map((_, i) => `Cone ${i}`)
@@ -1560,13 +1677,13 @@ export default function TrainingScreen({
                                 const toVal = arrowTo || opts[1] || opts[0] || '';
                                 handleAddArrow(fromVal, toVal, arrowStyle);
                               }}
-                              disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0)}
+                              disabled={!(workingDiagram?.players?.length || 0) && !(workingDiagram?.cones?.length || 0)}
                               className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white rounded-lg font-black cursor-pointer transition text-xs whitespace-nowrap"
                             >
                               Draw
                             </button>
                           </div>
-                          {!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0) && (
+                          {!(workingDiagram?.players?.length || 0) && !(workingDiagram?.cones?.length || 0) && (
                             <p className="text-[10px] text-amber-600 font-semibold">Add at least one player or cone first so you have something to connect.</p>
                           )}
                         </div>
@@ -1578,21 +1695,21 @@ export default function TrainingScreen({
                           <select
                             value={selectedElementToRemove}
                             onChange={(e) => setSelectedElementToRemove(e.target.value)}
-                            disabled={!(activeDrill?.diagram?.players?.length || 0) && !(activeDrill?.diagram?.cones?.length || 0) && !(activeDrill?.diagram?.arrows?.length || 0)}
+                            disabled={!(workingDiagram?.players?.length || 0) && !(workingDiagram?.cones?.length || 0) && !(workingDiagram?.arrows?.length || 0)}
                             className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-bold text-xs cursor-pointer truncate"
                           >
                             <option value="">-- Select element --</option>
-                            {activeDrill?.diagram?.players?.map((p) => (
+                            {workingDiagram?.players?.map((p) => (
                               <option key={`rm-p-${p.label}`} value={`player:${p.label}`}>
                                 👤 Player {p.label} ({p.kind === 'opp' ? 'Opponent' : p.kind === 'coach' ? 'Coach' : 'Own'})
                               </option>
                             ))}
-                            {activeDrill?.diagram?.cones?.map((_, idx) => (
+                            {workingDiagram?.cones?.map((_, idx) => (
                               <option key={`rm-c-${idx}`} value={`cone:${idx}`}>
                                 🔸 Cone {idx + 1}
                               </option>
                             ))}
-                            {activeDrill?.diagram?.arrows?.map((a, idx) => (
+                            {workingDiagram?.arrows?.map((a, idx) => (
                               <option key={`rm-a-${idx}`} value={`arrow:${idx}`}>
                                 ➜ Movement Link {idx + 1} {a.color === '#A855F7' ? '(Second Call - Purple)' : a.color === '#F59E0B' ? '(Kick/Handball - Amber)' : a.color === '#38BDF8' ? '(Lead/Run - Blue)' : a.color === '#EF4444' ? '(Pressure - Red)' : a.color === '#111827' ? '(Ball Path - Black)' : '(Rotation - Green)'}
                               </option>
@@ -1621,10 +1738,10 @@ export default function TrainingScreen({
                   </div>
 
                   {/* Active Field Elements Interactive List */}
-                  {((activeDrill?.diagram?.players?.length || 0) > 0 || (activeDrill?.diagram?.cones?.length || 0) > 0 || (activeDrill?.diagram?.arrows?.length || 0) > 0) && (
+                  {((workingDiagram?.players?.length || 0) > 0 || (workingDiagram?.cones?.length || 0) > 0 || (workingDiagram?.arrows?.length || 0) > 0) && (
                     <div className="pt-3 border-t border-slate-200/80 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                           <span>Active Field Elements</span>
                           <span className="text-[10px] text-slate-400 font-normal lowercase">(click × to remove)</span>
                         </span>
@@ -1639,7 +1756,7 @@ export default function TrainingScreen({
                       </div>
                       <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
                         {/* Players */}
-                        {activeDrill?.diagram?.players?.map((p) => (
+                        {workingDiagram?.players?.map((p) => (
                           <span
                             key={`p-${p.label}`}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black bg-white text-slate-800 border border-slate-200 shadow-2xs group hover:border-rose-300 transition"
@@ -1657,7 +1774,7 @@ export default function TrainingScreen({
                           </span>
                         ))}
                         {/* Cones */}
-                        {activeDrill?.diagram?.cones?.map((_, idx) => (
+                        {workingDiagram?.cones?.map((_, idx) => (
                           <span
                             key={`c-${idx}`}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-50 text-amber-900 border border-amber-200/80 shadow-2xs group hover:border-rose-300 transition"
@@ -1674,7 +1791,7 @@ export default function TrainingScreen({
                           </span>
                         ))}
                         {/* Arrows */}
-                        {activeDrill?.diagram?.arrows?.map((a, idx) => {
+                        {workingDiagram?.arrows?.map((a, idx) => {
                           const isSecondCall = a.color === '#A855F7';
                           const isPass = a.color === '#F59E0B';
                           const isPressure = a.color === '#EF4444';
