@@ -1,8 +1,80 @@
 rules_version = '2';
+
+// -----------------------------------------------------------------------
+// IMPORTANT — read before deploying
+// -----------------------------------------------------------------------
+// The previous version of this file was `allow read, write: if true;` for
+// every document — anyone with a team's document id could read or edit it,
+// including its full player roster. These rules scope `teams/{teamId}`
+// access to users whose own `users/{uid}` profile lists that team in
+// `teamIds` (or who have the 'Admin' role), which is what makes "a player
+// isn't visible if they're not on your team" an actual server-side
+// guarantee instead of just something the UI happens to hide.
+//
+// The `users` collection is left more permissively readable/writable by
+// any signed-in user, because the app currently does client-side account
+// de-duplication and invite-acceptance that read/write other users' docs
+// directly (see App.tsx's onAuthStateChanged handler and
+// handleAcceptInvite). Locking that down further without breaking those
+// flows would need moving that merge logic into a Cloud Function first —
+// happy to help with that as a follow-up.
+//
+// Test this in the Firebase Emulator Suite or the Rules Playground against
+// your real data shapes (including the Demo team and pending invites)
+// before deploying to production — I can't run these against your live
+// project from here, so I can't guarantee no login/invite flow regresses.
+// The previous fully-open rules are saved at firestore.rules.original.bak
+// in case you need to roll back quickly.
+// -----------------------------------------------------------------------
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function myTeamIds() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? myProfile().teamIds
+        : [];
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && myProfile().role == 'Admin';
+    }
+
+    // A team's document holds that team's entire roster (players), lineup,
+    // rotations, history, etc. Only a coach assigned to this team (present
+    // in their own users/{uid}.teamIds) — or an Admin — may read or write
+    // it. This is what keeps a player who isn't on your team out of reach,
+    // even if you somehow got hold of the team's document id.
+    match /teams/{teamId} {
+      allow read, update, delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+      // Allow an authenticated user to create a brand-new team doc for
+      // themselves (e.g. first-time setup) — it won't be readable by them
+      // again afterwards unless their profile is updated to include it.
+      allow create: if isSignedIn();
+    }
+
+    // User profiles: kept broadly readable/writable by any signed-in user
+    // for now — see the note above. Anyone using the app is at minimum
+    // anonymously authenticated, so this is a lower bar than the team-doc
+    // restriction above.
+    match /users/{uid} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Deny everything else by default rather than falling back to open access.
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

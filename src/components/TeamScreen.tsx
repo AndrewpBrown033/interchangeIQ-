@@ -32,6 +32,10 @@ interface TeamScreenProps {
   teams?: TeamProfile[];
   activeTeamId?: string | null;
   onUpdateTeams?: (teams: TeamProfile[]) => void;
+  // Writes a linked copy of a player into every other team doc in
+  // teamIds (besides the currently active one), so a player aligned to
+  // more than one squad has a visible profile on each.
+  onSyncPlayerToTeams?: (player: Player, teamIds: string[]) => void;
 }
 
 export default function TeamScreen({
@@ -51,6 +55,7 @@ export default function TeamScreen({
   teams,
   activeTeamId,
   onUpdateTeams,
+  onSyncPlayerToTeams,
 }: TeamScreenProps) {
   const [filterZone, setFilterZone] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -105,6 +110,10 @@ export default function TeamScreen({
   const [formGender, setFormGender] = useState<'Female' | 'Male'>('Female');
   const [formAgeGroup, setFormAgeGroup] = useState<'U10' | 'U12' | 'U14' | 'U16' | 'U18' | 'Seniors'>('U16');
   const [formHeightGroupOverride, setFormHeightGroupOverride] = useState<'' | 'Small' | 'Medium' | 'Tall'>('');
+  // Other teams (besides the one currently being edited from) this player
+  // should also be aligned to. The active team is implicit and always
+  // included when saving — it isn't shown as a checkbox option here.
+  const [formLinkedTeamIds, setFormLinkedTeamIds] = useState<string[]>([]);
   const [showPositionalRubricModal, setShowPositionalRubricModal] = useState(false);
   const [isSavingPlayer, setIsSavingPlayer] = useState(false);
   const [isPlayerSaved, setIsPlayerSaved] = useState(false);
@@ -366,6 +375,7 @@ export default function TeamScreen({
     setFormGender('Female');
     setFormAgeGroup('U16');
     setFormHeightGroupOverride('');
+    setFormLinkedTeamIds([]);
     setFormError('');
     setShowAddEditModal(true);
   };
@@ -387,6 +397,7 @@ export default function TeamScreen({
     setFormGender((p.gender as any) || 'Female');
     setFormAgeGroup(p.ageGroup || 'U16');
     setFormHeightGroupOverride(p.heightGroupOverride || '');
+    setFormLinkedTeamIds((p.teamIds || []).filter((id) => id && id !== activeTeamId));
     setFormError('');
     setShowAddEditModal(true);
   };
@@ -406,6 +417,12 @@ export default function TeamScreen({
       }
     }
 
+    // The active team is always included; any additional teams checked in
+    // the form are appended so the player's alignment can span squads.
+    const finalTeamIds = Array.from(
+      new Set([activeTeamId, ...formLinkedTeamIds].filter((id): id is string => !!id))
+    );
+
     const data: Partial<Player> = {
       name: formName.trim(),
       nick: formNick.trim(),
@@ -422,12 +439,15 @@ export default function TeamScreen({
       preferredFoot: formPreferredFoot,
       gender: formGender,
       ageGroup: formAgeGroup,
+      teamIds: finalTeamIds,
     };
 
     setIsSavingPlayer(true);
+    let savedPlayer: Player;
     if (editingPlayer) {
+      savedPlayer = { ...editingPlayer, ...data };
       onUpdatePlayers(
-        players.map((p) => (p.id === editingPlayer.id ? { ...p, ...data } : p))
+        players.map((p) => (p.id === editingPlayer.id ? savedPlayer : p))
       );
       // Remove from active lineup if marked absent
       if (formStatus !== 'available') {
@@ -439,7 +459,7 @@ export default function TeamScreen({
         }
       }
     } else {
-      const newPlayer: Player = {
+      savedPlayer = {
         id: `p-${Date.now()}`,
         active: 0,
         bench: 0,
@@ -456,8 +476,15 @@ export default function TeamScreen({
         preferredFoot: formPreferredFoot,
         gender: formGender,
         ageGroup: formAgeGroup,
+        teamIds: finalTeamIds,
       };
-      onUpdatePlayers([...players, newPlayer]);
+      onUpdatePlayers([...players, savedPlayer]);
+    }
+
+    // Push a linked copy of this player into any other team(s) they're now
+    // aligned to, so their profile shows up there too.
+    if (onSyncPlayerToTeams && finalTeamIds.length > 1) {
+      onSyncPlayerToTeams(savedPlayer, finalTeamIds);
     }
 
     setIsSavingPlayer(false);
@@ -908,6 +935,26 @@ export default function TeamScreen({
                           <span>Game Day →</span>
                         </button>
                       )}
+                    </div>
+                  );
+                })()}
+
+                {/* Multi-Team Alignment Badge */}
+                {(() => {
+                  const otherTeamIds = (activePlayer.teamIds || []).filter((id) => id && id !== activeTeamId);
+                  if (otherTeamIds.length === 0 || !teams) return null;
+                  const otherTeamNames = otherTeamIds
+                    .map((id) => teams.find((t) => t.id === id)?.name)
+                    .filter(Boolean);
+                  if (otherTeamNames.length === 0) return null;
+                  return (
+                    <div className="p-3.5 bg-purple-50/70 border border-purple-200/80 rounded-xl">
+                      <span className="text-[10px] font-black uppercase text-purple-800 tracking-wider block">
+                        Also Plays For
+                      </span>
+                      <p className="text-xs text-purple-900 font-bold mt-0.5">
+                        {otherTeamNames.join(', ')}
+                      </p>
                     </div>
                   );
                 })()}
@@ -1922,6 +1969,47 @@ export default function TeamScreen({
                   </select>
                 </div>
               </div>
+
+              {/* Multi-Team Alignment */}
+              {teams && teams.filter((t) => t.id !== activeTeamId).length > 0 && (
+                <div className="space-y-2 bg-purple-50/60 border border-purple-200/80 p-3.5 rounded-2xl">
+                  <span className="block text-[11px] font-black uppercase tracking-wider text-purple-800">
+                    Also Aligned To Other Teams
+                  </span>
+                  <p className="text-[11px] text-purple-700/80 font-semibold -mt-1">
+                    Check any other squads this player also plays for. Their profile will be visible from every team checked here.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {teams
+                      .filter((t) => t.id !== activeTeamId)
+                      .map((t) => {
+                        const checked = formLinkedTeamIds.includes(t.id);
+                        return (
+                          <label
+                            key={t.id}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-purple-600 text-white border-purple-600'
+                                : 'bg-white text-purple-900 border-purple-200 hover:bg-purple-100'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="hidden"
+                              checked={checked}
+                              onChange={() => {
+                                setFormLinkedTeamIds((prev) =>
+                                  checked ? prev.filter((id) => id !== t.id) : [...prev, t.id]
+                                );
+                              }}
+                            />
+                            {t.name}
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
 
               {/* Physical Attributes Section */}
               <div className="space-y-3 bg-slate-50 border border-slate-200 p-3.5 rounded-2xl">

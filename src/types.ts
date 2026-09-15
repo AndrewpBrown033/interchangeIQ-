@@ -5,7 +5,15 @@ export interface Player {
   number: string;
   positions: string[];
   primaryZone: string;
+  /** @deprecated superseded by teamIds — kept only for reading old records */
   teamId?: string;
+  // All teams this player is aligned to. A player who is shared across teams
+  // (e.g. plays up for a higher age group, or turns out for two sides) will
+  // have every team's id here. Each team's own Firestore doc keeps its own
+  // copy of the player row (see App.tsx's syncPlayerAcrossTeams), so this
+  // array is what lets both squads recognise "this is the same player" and
+  // is what the Player Lookup screen uses to decide who a coach can see.
+  teamIds?: string[];
   gender?: 'Male' | 'Female';
   ageGroup?: 'U10' | 'U12' | 'U14' | 'U16' | 'U18' | 'Seniors';
   status: 'available' | 'away' | 'injured' | 'other_team';

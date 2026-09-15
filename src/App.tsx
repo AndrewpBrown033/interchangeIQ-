@@ -16,6 +16,7 @@ import JarvisScreen from './components/JarvisScreen';
 import GameDayScreen from './components/GameDayScreen';
 import RotationsScreen from './components/RotationsScreen';
 import TeamScreen from './components/TeamScreen';
+import PlayerDirectoryScreen from './components/PlayerDirectoryScreen';
 import PlayerGrowthScreen from './components/PlayerGrowthScreen';
 import HistoryScreen from './components/HistoryScreen';
 import ScoringScreen from './components/ScoringScreen';
@@ -31,7 +32,7 @@ import { FirebaseDebugModal } from './components/FirebaseDebug';
 import {
   LayoutDashboard, Play, RefreshCw, Users, History, BarChart3,
   BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
-  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2
+  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2, UserSearch
 } from 'lucide-react';
 
 // Helper functions to serialize/deserialize Drill steps to avoid nested arrays in Firestore
@@ -945,6 +946,86 @@ export default function App() {
   const handleUpdatePlayers = async (nextPlayers: Player[]) => {
     setPlayers(nextPlayers);
     await handleForceSync({ players: nextPlayers }, 'Player roster updated & saved');
+  };
+
+  // Lightweight variant: updates on-screen player state only, with no
+  // Firestore write and no save toast. Used by GameDayScreen's per-second
+  // match clock tick so watching a live game doesn't write the whole team
+  // document to the cloud once a second — see GameDayScreen's clock effect.
+  const handleUpdatePlayersLocal = (nextPlayers: Player[]) => {
+    setPlayers(nextPlayers);
+  };
+
+  // Pushes a linked copy of `player` into every team doc in `teamIds` other
+  // than the currently active one, so a player aligned to more than one
+  // squad has a matching, visible profile row on each team's roster. This
+  // is a best-effort background sync — each target team's doc is fetched,
+  // the player row is inserted/updated by id, and written back. It does not
+  // touch the active team's own players array (that's already handled by
+  // handleUpdatePlayers/onUpdatePlayers in the normal save flow).
+  const syncPlayerAcrossTeams = async (player: Player, teamIds: string[]) => {
+    const otherTeamIds = teamIds.filter((id) => id && id !== activeTeamId);
+    for (const teamId of otherTeamIds) {
+      try {
+        const teamDocRef = doc(db, 'teams', teamId);
+        const snap = await getDoc(teamDocRef);
+        const existingData = snap.exists() ? snap.data() : {};
+        const existingPlayers: Player[] = Array.isArray(existingData.players) ? existingData.players : [];
+        const alreadyThere = existingPlayers.some((p) => p.id === player.id);
+        const linkedPlayer: Player = {
+          ...player,
+          // A shared player starts fresh on-field bookkeeping in the other
+          // team's context — the two squads track their own game time.
+          active: 0,
+          bench: 0,
+        };
+        const nextPlayers = alreadyThere
+          ? existingPlayers.map((p) => (p.id === player.id ? { ...p, ...linkedPlayer, active: p.active, bench: p.bench } : p))
+          : [...existingPlayers, linkedPlayer];
+
+        await setDoc(
+          teamDocRef,
+          { ...existingData, id: teamId, players: nextPlayers, updatedAt: Date.now() },
+          { merge: true }
+        );
+
+        // Keep that team's local cache in step too, so if the coach switches
+        // to it before the next cloud sync they still see the linked player.
+        const cacheKey = `iiq_team_data_${teamId}`;
+        try {
+          const cached = localStorage.getItem(cacheKey);
+          const cacheObj = cached ? JSON.parse(cached) : {};
+          cacheObj.players = nextPlayers;
+          localStorage.setItem(cacheKey, JSON.stringify(cacheObj));
+        } catch (e) {
+          console.warn('Failed updating local cache while linking player to team:', teamId, e);
+        }
+      } catch (err) {
+        console.warn('Failed to sync player to team:', teamId, err);
+      }
+    }
+  };
+
+  // One-off read of another team's roster, used by the Player Lookup screen.
+  // Only ever called for teamIds the signed-in coach is actually assigned
+  // to (see PlayerDirectoryScreen's use of userTeamIds) — a coach never
+  // requests a team they don't belong to in the first place.
+  const fetchPlayersForTeam = async (teamId: string): Promise<Player[]> => {
+    if (teamId === activeTeamId) return players;
+    try {
+      const cached = localStorage.getItem(`iiq_team_data_${teamId}`);
+      const snap = await getDoc(doc(db, 'teams', teamId));
+      const remotePlayers = snap.exists() && Array.isArray(snap.data().players) ? snap.data().players : null;
+      if (remotePlayers) return normalizePlayers(remotePlayers);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed.players)) return normalizePlayers(parsed.players);
+      }
+      return [];
+    } catch (err) {
+      console.warn('Failed to fetch players for team:', teamId, err);
+      return [];
+    }
   };
 
   const handleUpdateLineup = async (nextLineup: Record<string, string>) => {
@@ -2267,7 +2348,8 @@ export default function App() {
     if (activeTab === 'jarvis' && !isJarvisEnabled) setActiveTab('summary');
     if (activeTab === 'growth' && !isGrowthEnabled) setActiveTab('summary');
     if (activeTab === 'training' && !isTrainingEnabled) setActiveTab('summary');
-  }, [activeTab, isJarvisEnabled, isGrowthEnabled, isTrainingEnabled]);
+    if (activeTab === 'directory' && (matchedUserProfile?.teamIds || []).length <= 1) setActiveTab('summary');
+  }, [activeTab, isJarvisEnabled, isGrowthEnabled, isTrainingEnabled, matchedUserProfile]);
 
   // Nav configuration
   const allNavItems = [
@@ -2277,6 +2359,7 @@ export default function App() {
     { id: 'rules', label: 'Junior Rules', icon: <BookOpen className="w-5 h-5 text-amber-500" /> },
     { id: 'jarvis', label: 'JARVIS AI', icon: <Bot className="w-5 h-5 text-purple-600" /> },
     { id: 'team', label: 'Team View', icon: <Users className="w-5 h-5 text-blue-600" /> },
+    { id: 'directory', label: 'Player Lookup', icon: <UserSearch className="w-5 h-5 text-purple-600" /> },
     { id: 'growth', label: 'Player Growth', icon: <TrendingUp className="w-5 h-5 text-emerald-500" /> },
     { id: 'training', label: 'Training', icon: <BookOpen className="w-5 h-5 text-indigo-400" /> },
     { id: 'history', label: 'History', icon: <History className="w-5 h-5" /> },
@@ -2289,6 +2372,9 @@ export default function App() {
     if (item.id === 'jarvis') return isJarvisEnabled;
     if (item.id === 'growth') return isGrowthEnabled;
     if (item.id === 'training') return isTrainingEnabled;
+    // Only worth showing once the coach is actually assigned to more than
+    // one team — with a single team it's just a duplicate of Team View.
+    if (item.id === 'directory') return (matchedUserProfile?.teamIds || []).length > 1;
     return true;
   });
 
@@ -2604,6 +2690,7 @@ export default function App() {
           <GameDayScreen
             players={players}
             onUpdatePlayers={handleUpdatePlayers}
+            onUpdatePlayersLocal={handleUpdatePlayersLocal}
             lineup={lineup}
             onUpdateLineup={handleUpdateLineup}
             apiKeys={apiKeys}
@@ -2686,6 +2773,18 @@ export default function App() {
             teamName={teams.find(t => t.id === activeTeamId)?.name}
             isInactive={teams.find(t => t.id === activeTeamId)?.isInactive}
             onNavigateTab={handleSelectTab}
+            teams={teams}
+            activeTeamId={activeTeamId}
+            onSyncPlayerToTeams={syncPlayerAcrossTeams}
+          />
+        )}
+        {activeTab === 'directory' && (
+          <PlayerDirectoryScreen
+            teams={teams}
+            userTeamIds={matchedUserProfile?.teamIds || []}
+            activeTeamId={activeTeamId}
+            activeTeamPlayers={players}
+            fetchPlayersForTeam={fetchPlayersForTeam}
           />
         )}
         {activeTab === 'growth' && (

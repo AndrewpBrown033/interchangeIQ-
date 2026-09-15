@@ -45,6 +45,12 @@ const POSITION_DESCRIPTIONS: Record<string, string> = {
 interface GameDayScreenProps {
   players: Player[];
   onUpdatePlayers: (players: Player[]) => void;
+  // Optional lightweight variant that updates on-screen state only, with no
+  // Firestore write. Used by the per-second match clock tick so watching
+  // the game doesn't write the whole team document to the cloud every
+  // second — see the clock effect below. Falls back to onUpdatePlayers
+  // (still correct, just less efficient) if not provided.
+  onUpdatePlayersLocal?: (players: Player[]) => void;
   lineup: Record<string, string>;
   onUpdateLineup: (lineup: Record<string, string>) => void;
   apiKeys?: ApiKeySettings;
@@ -103,6 +109,7 @@ export interface RotationSuggestionItem {
 export default function GameDayScreen({
   players,
   onUpdatePlayers,
+  onUpdatePlayersLocal,
   lineup,
   onUpdateLineup,
   apiKeys,
@@ -140,6 +147,23 @@ export default function GameDayScreen({
   const [clockRemaining, setClockRemaining] = useState(15 * 60);
   const [clockRunning, setClockRunning] = useState(false);
   const clockIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Refs mirroring the latest players/lineup so the per-second clock tick
+  // (below) can always read current values without needing to list them
+  // as effect dependencies — doing that used to tear down and rebuild the
+  // interval every single second, since the tick itself changes `players`.
+  const tickPlayersRef = useRef(players);
+  const tickLineupRef = useRef(lineup);
+  useEffect(() => { tickPlayersRef.current = players; }, [players]);
+  useEffect(() => { tickLineupRef.current = lineup; }, [lineup]);
+  // Counts seconds since the running clock last pushed a real Firestore
+  // sync. On-screen player times still update every second (via
+  // onUpdatePlayersLocal below); the full cloud save + toast only fires
+  // every CLOCK_SYNC_INTERVAL_SECONDS, or immediately once the clock stops,
+  // so a running match clock doesn't write the whole team document once a
+  // second for the entire quarter.
+  const clockTicksSinceSyncRef = useRef(0);
+  const CLOCK_SYNC_INTERVAL_SECONDS = 10;
 
   // UI state overlays
   const [showPlanMode, setShowPlanMode] = useState(false);
@@ -526,10 +550,15 @@ export default function GameDayScreen({
           return prev - 1;
         });
 
-        // Update player timers
-        const updatedPlayers = players.map((p) => {
+        // Update player timers, reading current values off refs rather
+        // than the effect's own closure — this is what lets the interval
+        // stay alive for the whole quarter instead of being torn down and
+        // recreated every second.
+        const currentPlayers = tickPlayersRef.current;
+        const currentLineup = tickLineupRef.current;
+        const updatedPlayers = currentPlayers.map((p) => {
           if (p.status !== 'available') return p;
-          const currentSlot = Object.keys(lineup).find((key) => lineup[key] === p.id);
+          const currentSlot = Object.keys(currentLineup).find((key) => currentLineup[key] === p.id);
           if (currentSlot) {
             const nextSlotTimes = { ...(p.slotTimes || {}) };
             nextSlotTimes[currentSlot] = (nextSlotTimes[currentSlot] || 0) + 1;
@@ -542,12 +571,36 @@ export default function GameDayScreen({
             return { ...p, bench: p.bench + 1 };
           }
         });
-        onUpdatePlayers(updatedPlayers);
+        tickPlayersRef.current = updatedPlayers;
+
+        // Update on-screen state every second, with no network call, so
+        // active/bench times still visibly tick up live everywhere in the
+        // app (Team View, bench sidebar, etc).
+        if (onUpdatePlayersLocal) {
+          onUpdatePlayersLocal(updatedPlayers);
+        } else {
+          onUpdatePlayers(updatedPlayers);
+        }
+
+        // Only push a real Firestore save (and its "saved" toast) every
+        // CLOCK_SYNC_INTERVAL_SECONDS, not every tick.
+        clockTicksSinceSyncRef.current += 1;
+        if (clockTicksSinceSyncRef.current >= CLOCK_SYNC_INTERVAL_SECONDS) {
+          clockTicksSinceSyncRef.current = 0;
+          onUpdatePlayers(updatedPlayers);
+        }
       }, 1000);
     } else {
       if (clockIntervalRef.current) {
         clearInterval(clockIntervalRef.current);
         clockIntervalRef.current = null;
+      }
+      // Flush any seconds tracked since the last cloud sync as soon as the
+      // clock stops or is paused, so pausing never silently drops up to
+      // CLOCK_SYNC_INTERVAL_SECONDS of tracked player time.
+      if (clockTicksSinceSyncRef.current > 0) {
+        clockTicksSinceSyncRef.current = 0;
+        onUpdatePlayers(tickPlayersRef.current);
       }
     }
 
@@ -556,7 +609,8 @@ export default function GameDayScreen({
         clearInterval(clockIntervalRef.current);
       }
     };
-  }, [clockRunning, lineup, players]);
+  }, [clockRunning]);
+
 
   // Handle auto alert when rotation is due
   const elapsedMinute = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
