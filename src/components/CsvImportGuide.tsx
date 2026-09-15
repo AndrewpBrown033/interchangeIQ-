@@ -138,6 +138,7 @@ export default function CsvImportGuide({
 
         const imported: Player[] = [];
         const errors: string[] = [];
+        const importedNames = new Set<string>();
 
         for (let r = startIdx; r < rows.length; r++) {
           const cols = rows[r];
@@ -158,12 +159,24 @@ export default function CsvImportGuide({
             continue;
           }
 
+          const nameKey = name.toLowerCase();
+          if (importedNames.has(nameKey)) {
+            errors.push(`Row ${rowNo}: duplicate player name ${name}`);
+            continue;
+          }
+          importedNames.add(nameKey);
+
+          if (!['available', 'away', 'injured'].includes(statusRaw)) {
+            errors.push(`Row ${rowNo}: invalid status "${statusRaw}" for ${name}`);
+            continue;
+          }
+
           const positions = posRaw
             .split(/[;|]/)
             .map((x) => x.trim().toUpperCase())
             .filter(Boolean);
 
-          const status = ['available', 'away', 'injured'].includes(statusRaw) ? (statusRaw as 'available' | 'away' | 'injured') : 'available';
+          const status = statusRaw as 'available' | 'away' | 'injured';
 
           imported.push({
             id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -188,9 +201,10 @@ export default function CsvImportGuide({
           onUpdatePlayers(imported);
           if (onUpdateLineup) onUpdateLineup({});
         } else {
-          const existingNames = new Set(players.map((p) => p.name.toLowerCase()));
+          const existingNames = new Set(players.map((p) => p.name.trim().toLowerCase()));
           const uniqueNew = imported.filter((p) => !existingNames.has(p.name.toLowerCase()));
           onUpdatePlayers([...players, ...uniqueNew]);
+          imported.splice(0, imported.length, ...uniqueNew);
         }
 
         setCsvStatus({

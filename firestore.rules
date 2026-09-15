@@ -64,12 +64,29 @@ service cloud.firestore {
       allow create: if isSignedIn();
     }
 
-    // User profiles: kept broadly readable/writable by any signed-in user
-    // for now — see the note above. Anyone using the app is at minimum
-    // anonymously authenticated, so this is a lower bar than the team-doc
-    // restriction above.
+    // Profiles remain readable for the current client-side directory sync,
+    // but profile writes are restricted. In particular, a signed-in user
+    // cannot promote themselves to Admin or assign themselves to a team.
     match /users/{uid} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (isAdmin() ||
+        (uid == request.auth.uid && request.resource.data.role != 'Admin') ||
+        (uid == request.auth.uid && request.resource.data.role == 'Admin' &&
+         request.resource.data.inviteCode is string &&
+         exists(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)) &&
+         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.status == 'Pending' &&
+         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.email == request.auth.token.email &&
+         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.role == 'Admin' &&
+         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.teamIds == request.resource.data.teamIds));
+      allow update: if isAdmin() ||
+        (isSignedIn() && uid == request.auth.uid &&
+         request.resource.data.role == resource.data.role &&
+         request.resource.data.teamIds == resource.data.teamIds);
+      // Invite acceptance consumes a pending invite owned by the signed-in
+      // email. Admins may also delete profiles from the admin console.
+      allow delete: if isSignedIn() && (isAdmin() ||
+        (resource.data.status == 'Pending' &&
+         resource.data.email == request.auth.token.email));
     }
 
     // Deny everything else by default rather than falling back to open access.

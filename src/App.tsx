@@ -1530,14 +1530,19 @@ export default function App() {
     if (!inviteCode || !Array.isArray(users) || users.length === 0) return;
 
     const matchedInvite = users.find(u => u.inviteCode === inviteCode && u.status === 'Pending');
-    if (matchedInvite && !pendingInviteToAccept) {
+    const signedInEmail = currentUser?.email?.trim().toLowerCase();
+    if (matchedInvite && signedInEmail && matchedInvite.email.trim().toLowerCase() === signedInEmail && !pendingInviteToAccept) {
       setPendingInviteToAccept(matchedInvite);
       setAcceptingInviteName(matchedInvite.name);
     }
-  }, [users, pendingInviteToAccept]);
+  }, [users, pendingInviteToAccept, currentUser]);
 
   const handleAcceptInviteConfirm = async () => {
     if (!pendingInviteToAccept) return;
+    if (!currentUser?.email || currentUser.email.trim().toLowerCase() !== pendingInviteToAccept.email.trim().toLowerCase()) {
+      alert('This invitation is for a different email address. Sign in with the invited account first.');
+      return;
+    }
     if (!acceptingInviteName.trim()) {
       alert('Please enter your full name.');
       return;
@@ -1554,6 +1559,7 @@ export default function App() {
         name: acceptingInviteName.trim(),
         role: pendingInviteToAccept.role,
         teamIds: pendingInviteToAccept.teamIds || [],
+        inviteCode: pendingInviteToAccept.inviteCode,
         status: 'Active',
       });
 

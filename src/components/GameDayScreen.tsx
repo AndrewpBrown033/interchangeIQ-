@@ -1024,8 +1024,8 @@ export default function GameDayScreen({
 
     // Execute swap
     const nextLineup = { ...lineup };
-    const outSlot = Object.keys(lineup).find((k) => lineup[k] === rot.outId) || rot.outSlot;
-    const inSlot = Object.keys(lineup).find((k) => lineup[k] === rot.inId) || rot.inSlot;
+    const outSlot = rot.outSlot || Object.keys(lineup).find((k) => lineup[k] === rot.outId);
+    const inSlot = rot.inSlot || Object.keys(lineup).find((k) => lineup[k] === rot.inId);
 
     if (rot.outId && rot.inId) {
       if (outSlot && inSlot) {

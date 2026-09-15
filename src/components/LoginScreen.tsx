@@ -12,7 +12,7 @@ import {
   UserPlus,
   Terminal
 } from 'lucide-react';
-import { auth, db, signInAnonymously, ensureFirebaseAuthSession, sendEmailVerificationToCurrentUser, sendPasswordReset, checkPasswordResetCode, completePasswordReset } from '../lib/firebase';
+import { auth, db, signInAnonymously, signInWithEmailAndPassword, ensureFirebaseAuthSession, sendEmailVerificationToCurrentUser, sendPasswordReset, checkPasswordResetCode, completePasswordReset } from '../lib/firebase';
 import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { FirebaseDebugModal } from './FirebaseDebug';
 
@@ -213,123 +213,20 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
       return;
     }
 
-    // 1. Default fallback demo credentials or coach simulation
-    if (
-      (enteredEmail === 'coach@interchangeiq.com' && (enteredPassword === 'coach123' || enteredPassword.length > 0)) ||
-      (enteredEmail === 'admin@interchangeiq.app')
-    ) {
-      localStorage.setItem('iiq_user_email', enteredEmail);
-      setIsLoading(false);
-      onLoginSuccess('Coach', enteredEmail);
-      return;
-    }
-
-    // Safety timeout to prevent infinite spinner in simulator network drops
-    const authTimeout = setTimeout(() => {
-      setIsLoading(false);
-    }, 6000);
-
     try {
-      // Ensure Auth session tied to user email
-      try {
-        await ensureFirebaseAuthSession(enteredEmail, enteredPassword);
-      } catch (authErr) {
-        console.warn('Firebase Auth session notice:', authErr);
-      }
-
-      // Special Admin Auto-Login & Enrollment (e.g. for andrewpbrown@me.com and andrewpbrown33@gmail.com)
-      const isAdminEmail = enteredEmail === 'andrewpbrown@me.com' || enteredEmail === 'andrewpbrown33@gmail.com' || enteredEmail.startsWith('admin@');
-      if (isAdminEmail) {
-        clearTimeout(authTimeout);
-        const nameForAdmin = 'Coach Andrew';
-        const recordId = `pass_${enteredEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-        const record = {
-          id: recordId,
-          email: enteredEmail,
-          userName: nameForAdmin,
-          registeredAt: Date.now(),
-        };
-        
-        // Save locally
-        const saved = localStorage.getItem('iiq_registered_passkeys');
-        const parsed = saved ? JSON.parse(saved) : [];
-        const next = [...parsed.filter((k: any) => k.email.toLowerCase() !== enteredEmail), record];
-        localStorage.setItem('iiq_registered_passkeys', JSON.stringify(next));
-        localStorage.setItem('iiq_user_email', enteredEmail);
-
-        try {
-          await setDoc(doc(db, 'passkeys', record.id), record);
-        } catch (_fsErr) {
-          // Saved locally, Firestore optional cloud backup skipped
-        }
-
+      const credential = await signInWithEmailAndPassword(auth, enteredEmail, enteredPassword);
+      if (!credential.user.emailVerified) {
+        setErrorMessage('Please verify your email address before signing in.');
         setIsLoading(false);
-        onLoginSuccess(nameForAdmin, enteredEmail);
         return;
       }
-
-      // 2. Query Firestore 'passkeys' collection
-      let querySnapshot: any = null;
-      try {
-        const q = query(collection(db, 'passkeys'), where('email', '==', enteredEmail));
-        querySnapshot = await getDocs(q);
-      } catch (_qErr) {
-        // Quiet fallback to local cache check
-      }
-
-      if (querySnapshot && !querySnapshot.empty) {
-        clearTimeout(authTimeout);
-        const docData = querySnapshot.docs[0].data();
-        localStorage.setItem('iiq_user_email', docData.email || enteredEmail);
-
-        // In development or simulation environments, allow immediate login
-        setIsLoading(false);
-        onLoginSuccess(docData.userName || 'Coach', docData.email || enteredEmail);
-        return;
-      }
-
-      // 3. Fallback check inside local storage
-      const saved = localStorage.getItem('iiq_registered_passkeys');
-      const parsed = saved ? JSON.parse(saved) : [];
-      const found = parsed.find((k: any) => k.email.toLowerCase() === enteredEmail);
-      if (found) {
-        clearTimeout(authTimeout);
-        localStorage.setItem('iiq_user_email', found.email || enteredEmail);
-        setIsLoading(false);
-        onLoginSuccess(found.userName, found.email || enteredEmail);
-        return;
-      }
-
-      // 4. Auto-enroll fallback if valid email format and password provided
-      clearTimeout(authTimeout);
-      const fallbackName = enteredEmail.split('@')[0].replace('.', ' ').replace(/^./, str => str.toUpperCase());
-      const recordId = `pass_${enteredEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-      const newRecord = {
-        id: recordId,
-        email: enteredEmail,
-        userName: fallbackName,
-        registeredAt: Date.now(),
-      };
-      
-      const nextList = [...parsed.filter((k: any) => k.email.toLowerCase() !== enteredEmail), newRecord];
-      localStorage.setItem('iiq_registered_passkeys', JSON.stringify(nextList));
       localStorage.setItem('iiq_user_email', enteredEmail);
-
-      try {
-        await setDoc(doc(db, 'passkeys', newRecord.id), newRecord);
-      } catch (_fsErr) {
-        // Optional cloud backup
-      }
-
       setIsLoading(false);
-      onLoginSuccess(fallbackName, enteredEmail);
+      onLoginSuccess(credential.user.displayName || enteredEmail.split('@')[0], enteredEmail);
     } catch (err: any) {
-      clearTimeout(authTimeout);
       console.error('Login error:', err);
-      const fallbackName = enteredEmail.split('@')[0];
-      localStorage.setItem('iiq_user_email', enteredEmail);
+      setErrorMessage('Sign-in failed. Check your email and password, then try again.');
       setIsLoading(false);
-      onLoginSuccess(fallbackName || 'Coach', enteredEmail);
     }
   };
 
