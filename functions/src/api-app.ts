@@ -922,7 +922,8 @@ app.post("/api/import-lineup", async (req, res) => {
       openrouterApiKey,
       openrouterImageApiKey,
       openrouterModel,
-      openrouterImageModel
+      openrouterImageModel,
+      documentType
     } = req.body;
     const provider: "claude" | "gemini" | "openrouter" =
       req.body.provider === "claude" ? "claude" : req.body.provider === "gemini" ? "gemini" : "openrouter";
@@ -947,7 +948,22 @@ app.post("/api/import-lineup", async (req, res) => {
       });
     }
 
-    const systemInstruction = `You read a photo of a physical AFL (Australian Rules Football) team-sheet / interchange whiteboard and extract the starting lineup as structured JSON.
+    const isScorecard = documentType === 'scorecard';
+    const systemInstruction = isScorecard ? `You read an AFL player assessment scorecard image and extract only clearly printed values as structured JSON.
+
+Return ONLY valid JSON matching exactly this shape:
+{
+  "player": { "name": string, "number": string, "gender": string, "ageGroup": string, "heightCm": number|null },
+  "skills": { "kicking": number|null, "cleanHands": number|null, "contest": number|null, "footyIq": number|null },
+  "testing": { "agilityTime": string|null, "sprint20m": string|null, "standingVerticalCm": number|null, "timeTrial2km": string|null },
+  "comments": string[]
+}
+
+Rules:
+- Do not guess missing values. Use null when a scorecard cell is blank or unreadable.
+- Scores are normally numeric ratings, preserving the printed 1-5 or 1-10 scale.
+- Keep time units in the returned strings, for example "9.67 sec" or "8:51 min".
+- Return ONLY the JSON object.` : `You read a photo of a physical AFL (Australian Rules Football) team-sheet / interchange whiteboard and extract the starting lineup as structured JSON.
 
 The board has player name+number tags arranged into standard AFL position zones. Use ANY visible reference marks (half-lines, "50" arcs, zone labels like "CHB", the centre square, the interchange/bench box, a "ruck rotation" grid) to work out which end is attacking/forward and which is defensive — do not assume forward is always at the top of the photo, the board may be rotated.
 
@@ -1008,7 +1024,7 @@ Rules:
               {
                 role: "user",
                 content: [
-                  { type: "text", text: "Extract the starting lineup from this physical AFL magnetic whiteboard photo. Return ONLY valid JSON." },
+                  { type: "text", text: isScorecard ? "Extract this AFL player assessment scorecard. Return ONLY valid JSON." : "Extract the starting lineup from this physical AFL magnetic whiteboard photo. Return ONLY valid JSON." },
                   {
                     type: "image_url",
                     image_url: {
@@ -1039,7 +1055,7 @@ Rules:
           role: "user",
           parts: [
             { inlineData: { mimeType: effectiveMime, data: cleanBase64 } },
-            { text: "Extract the lineup from this team-sheet photo." },
+            { text: isScorecard ? "Extract this AFL player assessment scorecard." : "Extract the lineup from this team-sheet photo." },
           ],
         }],
         config: {
@@ -1061,7 +1077,7 @@ Rules:
           role: "user",
           content: [
             { type: "image", source: { type: "base64", media_type: effectiveMime, data: cleanBase64 } },
-            { type: "text", text: "Extract the lineup from this team-sheet photo." },
+            { type: "text", text: isScorecard ? "Extract this AFL player assessment scorecard." : "Extract the lineup from this team-sheet photo." },
           ],
         }],
       });
@@ -1081,6 +1097,16 @@ Rules:
         error: "Could not parse AI response",
         details: "The AI did not return valid JSON. Try again with a clearer, well-lit photo.",
       });
+    }
+
+    if (isScorecard) {
+      if (!parsed.player || !parsed.skills || !parsed.testing) {
+        return res.status(502).json({
+          error: "Incomplete scorecard extracted",
+          details: "The AI response was missing scorecard sections. Try a clearer, well-lit photo.",
+        });
+      }
+      return res.json({ scorecard: parsed, provider });
     }
 
     if (!Array.isArray(parsed.onField)) {

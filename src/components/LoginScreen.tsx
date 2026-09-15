@@ -12,7 +12,7 @@ import {
   UserPlus,
   Terminal
 } from 'lucide-react';
-import { auth, db, signInAnonymously, signInWithEmailAndPassword, ensureFirebaseAuthSession, sendEmailVerificationToCurrentUser, sendPasswordReset, checkPasswordResetCode, completePasswordReset } from '../lib/firebase';
+import { auth, db, signInWithEmailAndPassword, ensureFirebaseAuthSession, sendEmailVerificationToCurrentUser, sendPasswordReset, checkPasswordResetCode, completePasswordReset } from '../lib/firebase';
 import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { FirebaseDebugModal } from './FirebaseDebug';
 
@@ -43,6 +43,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const [showVerificationHelp, setShowVerificationHelp] = useState(false);
 
   const [isSendingReset, setIsSendingReset] = useState(false);
 
@@ -118,6 +119,35 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
       setSuccessMessage(`Password reset link sent to ${trimmedEmail}. Please check your inbox or spam folder.`);
     } else {
       setErrorMessage(`Could not send reset email: ${result.error}${result.details ? ` (${result.details})` : ''}`);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedPassword = password.trim();
+    if (!trimmedEmail || !trimmedPassword) {
+      setErrorMessage('Enter your email and password first, then resend verification.');
+      return;
+    }
+
+    setIsResending(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const credential = await signInWithEmailAndPassword(auth, trimmedEmail, trimmedPassword);
+      if (credential.user.emailVerified) {
+        setShowVerificationHelp(false);
+        setSuccessMessage('Your email is already verified. You can sign in now.');
+      } else {
+        const sent = await sendEmailVerificationToCurrentUser();
+        if (!sent) throw new Error('Could not send the verification email.');
+        setSuccessMessage(`Verification email resent to ${trimmedEmail}.`);
+      }
+    } catch (err: any) {
+      console.error('Resend verification error:', err);
+      setErrorMessage('Could not resend verification. Check your email and password, then try again.');
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -216,15 +246,18 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
     try {
       const credential = await signInWithEmailAndPassword(auth, enteredEmail, enteredPassword);
       if (!credential.user.emailVerified) {
+        setShowVerificationHelp(true);
         setErrorMessage('Please verify your email address before signing in.');
         setIsLoading(false);
         return;
       }
+      setShowVerificationHelp(false);
       localStorage.setItem('iiq_user_email', enteredEmail);
       setIsLoading(false);
       onLoginSuccess(credential.user.displayName || enteredEmail.split('@')[0], enteredEmail);
     } catch (err: any) {
       console.error('Login error:', err);
+      setShowVerificationHelp(false);
       setErrorMessage('Sign-in failed. Check your email and password, then try again.');
       setIsLoading(false);
     }
@@ -432,40 +465,17 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               <span>{isLoading ? 'Verifying...' : 'Sign In'}</span>
             </button>
 
-            {/* Quick Simulator / Dev Logins */}
-            <div className="pt-2 border-t border-gray-100 space-y-1.5">
-              <span className="text-[9px] font-black uppercase text-gray-400 tracking-wider block text-center">
-                Quick Simulator & Dev Access
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('coach@interchangeiq.com');
-                    setPassword('coach123');
-                    localStorage.setItem('iiq_user_email', 'coach@interchangeiq.com');
-                    onLoginSuccess('Coach Demo', 'coach@interchangeiq.com');
-                  }}
-                  className="px-2.5 py-2 bg-slate-50 hover:bg-blue-50 hover:text-blue-700 text-slate-700 border border-slate-200 rounded-xl text-[10px] font-bold text-center transition-all cursor-pointer truncate"
-                  title="Simulate Coach Login (1-Tap)"
-                >
-                  ⚡ Coach Demo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('andrewpbrown33@gmail.com');
-                    setPassword('admin123');
-                    localStorage.setItem('iiq_user_email', 'andrewpbrown33@gmail.com');
-                    onLoginSuccess('Coach Andrew', 'andrewpbrown33@gmail.com');
-                  }}
-                  className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 border border-slate-200 rounded-xl text-[10px] font-bold text-center transition-all cursor-pointer truncate"
-                  title="Simulate Admin Login (1-Tap)"
-                >
-                  ⚡ Admin Andrew
-                </button>
-              </div>
-            </div>
+            {showVerificationHelp && (
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={isResending}
+                className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-black transition-all disabled:opacity-50"
+              >
+                {isResending ? 'Resending verification...' : 'Resend verification email'}
+              </button>
+            )}
+
           </form>
         ) : (
           /* REGISTRATION FORM */
@@ -595,18 +605,6 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                     disabled={isResending}
                   >
                     {isResending ? 'Resending...' : 'Resend verification email'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const displayName = regName || 'Coach';
-                      localStorage.setItem('iiq_user_email', pendingVerificationEmail || regEmail);
-                      onLoginSuccess(displayName, pendingVerificationEmail || regEmail);
-                    }}
-                    className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold"
-                    title="Bypass email verification in Simulator"
-                  >
-                    ⚡ Skip (Simulator)
                   </button>
                 </div>
               </div>

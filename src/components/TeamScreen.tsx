@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Player, LineupTemplate, GameHistory, SkillAssessment, TeamProfile } from '../types';
+import { Player, LineupTemplate, GameHistory, SkillAssessment, TeamProfile, ApiKeySettings } from '../types';
 import TeamEditModal from './TeamEditModal';
 import { POSITION_GROUPS, POSITIONS, DEFAULT_PLAYERS, normalizePosition, getZoneForPosition, POSITION_FULL_NAMES, POSITION_HEIGHT_FACTOR } from '../constants';
 import { evaluatePlayerPositionalRubric } from '../utils/aflPositionalRubric';
@@ -14,6 +14,7 @@ import {
   Award, Target, Zap, Dumbbell, Ruler, Sliders, PanelRightClose, PanelRightOpen
 } from 'lucide-react';
 import CsvImportGuide from './CsvImportGuide';
+import ScorecardPhotoImport from './ScorecardPhotoImport';
 
 interface TeamScreenProps {
   players: Player[];
@@ -26,16 +27,18 @@ interface TeamScreenProps {
   history?: GameHistory[];
   growthRecords?: SkillAssessment[];
   onUpdateGrowthRecords?: (records: SkillAssessment[]) => void;
+  apiKeys?: ApiKeySettings;
   teamName?: string;
   isInactive?: boolean;
   onNavigateTab?: (tab: string) => void;
   teams?: TeamProfile[];
   activeTeamId?: string | null;
   onUpdateTeams?: (teams: TeamProfile[]) => void;
+  userTeamIds?: string[];
   // Writes a linked copy of a player into every other team doc in
   // teamIds (besides the currently active one), so a player aligned to
   // more than one squad has a visible profile on each.
-  onSyncPlayerToTeams?: (player: Player, teamIds: string[]) => void;
+  onSyncPlayerToTeams?: (player: Player, teamIds: string[], previousTeamIds?: string[]) => void;
 }
 
 export default function TeamScreen({
@@ -49,12 +52,14 @@ export default function TeamScreen({
   history = [],
   growthRecords = [],
   onUpdateGrowthRecords,
+  apiKeys,
   teamName,
   isInactive,
   onNavigateTab,
   teams,
   activeTeamId,
   onUpdateTeams,
+  userTeamIds,
   onSyncPlayerToTeams,
 }: TeamScreenProps) {
   const [filterZone, setFilterZone] = useState<string>('All');
@@ -90,6 +95,7 @@ export default function TeamScreen({
 
   // Combine Test Snapshot Modal State
   const [showCombineModal, setShowCombineModal] = useState(false);
+  const [showScorecardImport, setShowScorecardImport] = useState(false);
   const [combineSprint, setCombineSprint] = useState('3.15s');
   const [combineAgility, setCombineAgility] = useState('8.40s');
   const [combineVertical, setCombineVertical] = useState('55');
@@ -483,8 +489,8 @@ export default function TeamScreen({
 
     // Push a linked copy of this player into any other team(s) they're now
     // aligned to, so their profile shows up there too.
-    if (onSyncPlayerToTeams && finalTeamIds.length > 1) {
-      onSyncPlayerToTeams(savedPlayer, finalTeamIds);
+    if (onSyncPlayerToTeams) {
+      onSyncPlayerToTeams(savedPlayer, finalTeamIds, editingPlayer?.teamIds || []);
     }
 
     setIsSavingPlayer(false);
@@ -1304,7 +1310,7 @@ export default function TeamScreen({
 
                 {/* Actions: Load sample combine benchmarks or log new combine snapshot */}
                 <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                  <button
+                    <button
                     type="button"
                     onClick={handleLoadSampleCombine}
                     className="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1312,6 +1318,14 @@ export default function TeamScreen({
                     <Zap className="w-3.5 h-3.5" />
                     Load Combine Test Results
                   </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowScorecardImport(true)}
+                      className="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Import Scorecard Photo
+                    </button>
                   <button
                     type="button"
                     onClick={handleOpenCombineModal}
@@ -1971,7 +1985,7 @@ export default function TeamScreen({
               </div>
 
               {/* Multi-Team Alignment */}
-              {teams && teams.filter((t) => t.id !== activeTeamId).length > 0 && (
+              {teams && teams.filter((t) => t.id !== activeTeamId && (!userTeamIds || userTeamIds.includes(t.id))).length > 0 && (
                 <div className="space-y-2 bg-purple-50/60 border border-purple-200/80 p-3.5 rounded-2xl">
                   <span className="block text-[11px] font-black uppercase tracking-wider text-purple-800">
                     Also Aligned To Other Teams
@@ -1981,7 +1995,7 @@ export default function TeamScreen({
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     {teams
-                      .filter((t) => t.id !== activeTeamId)
+                      .filter((t) => t.id !== activeTeamId && (!userTeamIds || userTeamIds.includes(t.id)))
                       .map((t) => {
                         const checked = formLinkedTeamIds.includes(t.id);
                         return (
@@ -2539,6 +2553,16 @@ export default function TeamScreen({
             </div>
           </div>
         </div>
+      )}
+
+      {showScorecardImport && activePlayer && onUpdateGrowthRecords && (
+        <ScorecardPhotoImport
+          player={activePlayer}
+          apiKeys={apiKeys}
+          onUpdatePlayer={(nextPlayer) => onUpdatePlayers(players.map((player) => player.id === nextPlayer.id ? nextPlayer : player))}
+          onAddAssessment={(assessment) => onUpdateGrowthRecords([assessment, ...growthRecords])}
+          onClose={() => setShowScorecardImport(false)}
+        />
       )}
 
       {/* COMBINE TEST SNAPSHOT MODAL */}

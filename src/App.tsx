@@ -937,8 +937,8 @@ export default function App() {
       localStorage.setItem('iiq_last_synced_at', now.toString());
       setCloudConnected(false);
       setIsManualSyncing(false);
-      showSaveToast(label || 'Record saved', 'Saved locally to device storage', 'saved');
-      return true;
+      showSaveToast(label || 'Cloud save failed', 'Saved locally only; other users will not see this yet', 'error');
+      return false;
     }
   };
 
@@ -963,15 +963,32 @@ export default function App() {
   // the player row is inserted/updated by id, and written back. It does not
   // touch the active team's own players array (that's already handled by
   // handleUpdatePlayers/onUpdatePlayers in the normal save flow).
-  const syncPlayerAcrossTeams = async (player: Player, teamIds: string[]) => {
-    const otherTeamIds = teamIds.filter((id) => id && id !== activeTeamId);
-    for (const teamId of otherTeamIds) {
+  const syncPlayerAcrossTeams = async (player: Player, teamIds: string[], previousTeamIds: string[] = []) => {
+    const targetTeamIds = new Set(teamIds.filter((id) => id && id !== activeTeamId));
+    const staleTeamIds = previousTeamIds.filter((id) => id && id !== activeTeamId && !targetTeamIds.has(id));
+    const teamIdsToSync = Array.from(new Set([...targetTeamIds, ...staleTeamIds]));
+
+    for (const teamId of teamIdsToSync) {
       try {
         const teamDocRef = doc(db, 'teams', teamId);
         const snap = await getDoc(teamDocRef);
         const existingData = snap.exists() ? snap.data() : {};
         const existingPlayers: Player[] = Array.isArray(existingData.players) ? existingData.players : [];
         const alreadyThere = existingPlayers.some((p) => p.id === player.id);
+        if (!targetTeamIds.has(teamId)) {
+          if (!alreadyThere) continue;
+          const nextPlayers = existingPlayers.filter((p) => p.id !== player.id);
+          await setDoc(teamDocRef, { ...existingData, id: teamId, players: nextPlayers, updatedAt: Date.now() }, { merge: true });
+          try {
+            const cached = localStorage.getItem(`iiq_team_data_${teamId}`);
+            const cacheObj = cached ? JSON.parse(cached) : {};
+            cacheObj.players = nextPlayers;
+            localStorage.setItem(`iiq_team_data_${teamId}`, JSON.stringify(cacheObj));
+          } catch (e) {
+            console.warn('Failed updating local cache while unlinking player from team:', teamId, e);
+          }
+          continue;
+        }
         const linkedPlayer: Player = {
           ...player,
           // A shared player starts fresh on-field bookkeeping in the other
@@ -1006,26 +1023,24 @@ export default function App() {
     }
   };
 
-  // One-off read of another team's roster, used by the Player Lookup screen.
-  // Only ever called for teamIds the signed-in coach is actually assigned
-  // to (see PlayerDirectoryScreen's use of userTeamIds) — a coach never
-  // requests a team they don't belong to in the first place.
-  const fetchPlayersForTeam = async (teamId: string): Promise<Player[]> => {
-    if (teamId === activeTeamId) return players;
-    try {
-      const cached = localStorage.getItem(`iiq_team_data_${teamId}`);
-      const snap = await getDoc(doc(db, 'teams', teamId));
-      const remotePlayers = snap.exists() && Array.isArray(snap.data().players) ? snap.data().players : null;
-      if (remotePlayers) return normalizePlayers(remotePlayers);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed.players)) return normalizePlayers(parsed.players);
-      }
-      return [];
-    } catch (err) {
-      console.warn('Failed to fetch players for team:', teamId, err);
-      return [];
+  // Live roster subscription for Player Lookup. Firestore rules still enforce
+  // the team access check server-side; this callback only receives assigned
+  // team ids selected by the directory.
+  const subscribePlayersForTeam = (teamId: string, onPlayers: (nextPlayers: Player[]) => void) => {
+    if (teamId === activeTeamId) {
+      onPlayers(players);
+      return () => {};
     }
+
+    return onSnapshot(doc(db, 'teams', teamId), (snap) => {
+      const remotePlayers = snap.exists() && Array.isArray(snap.data().players)
+        ? snap.data().players
+        : [];
+      onPlayers(normalizePlayers(remotePlayers));
+    }, (err) => {
+      console.warn('Failed to subscribe to team roster:', teamId, err);
+      onPlayers([]);
+    });
   };
 
   const handleUpdateLineup = async (nextLineup: Record<string, string>) => {
@@ -2067,6 +2082,7 @@ export default function App() {
     rules: { label: 'Junior AFL Rules Reference', icon: '📖' },
     jarvis: { label: 'JARVIS AI Assistant', icon: '🤖' },
     team: { label: 'Team Roster & Squad', icon: '👥' },
+    directory: { label: 'Player Lookup', icon: '🔎' },
     growth: { label: 'Player Growth & Testing', icon: '📈' },
     training: { label: 'Training & Tactical Drills', icon: '📘' },
     history: { label: 'Saved Game History', icon: '📜' },
@@ -2354,7 +2370,7 @@ export default function App() {
     if (activeTab === 'jarvis' && !isJarvisEnabled) setActiveTab('summary');
     if (activeTab === 'growth' && !isGrowthEnabled) setActiveTab('summary');
     if (activeTab === 'training' && !isTrainingEnabled) setActiveTab('summary');
-    if (activeTab === 'directory' && (matchedUserProfile?.teamIds || []).length <= 1) setActiveTab('summary');
+    if (activeTab === 'directory' && (matchedUserProfile?.teamIds || []).length === 0) setActiveTab('summary');
   }, [activeTab, isJarvisEnabled, isGrowthEnabled, isTrainingEnabled, matchedUserProfile]);
 
   // Nav configuration
@@ -2380,7 +2396,7 @@ export default function App() {
     if (item.id === 'training') return isTrainingEnabled;
     // Only worth showing once the coach is actually assigned to more than
     // one team — with a single team it's just a duplicate of Team View.
-    if (item.id === 'directory') return (matchedUserProfile?.teamIds || []).length > 1;
+    if (item.id === 'directory') return (matchedUserProfile?.teamIds || []).length > 0;
     return true;
   });
 
@@ -2776,11 +2792,13 @@ export default function App() {
             history={history}
             growthRecords={growthRecords}
             onUpdateGrowthRecords={handleUpdateGrowthRecords}
+            apiKeys={apiKeys}
             teamName={teams.find(t => t.id === activeTeamId)?.name}
             isInactive={teams.find(t => t.id === activeTeamId)?.isInactive}
             onNavigateTab={handleSelectTab}
             teams={teams}
             activeTeamId={activeTeamId}
+            userTeamIds={matchedUserProfile?.teamIds || []}
             onSyncPlayerToTeams={syncPlayerAcrossTeams}
           />
         )}
@@ -2790,7 +2808,7 @@ export default function App() {
             userTeamIds={matchedUserProfile?.teamIds || []}
             activeTeamId={activeTeamId}
             activeTeamPlayers={players}
-            fetchPlayersForTeam={fetchPlayersForTeam}
+            subscribePlayersForTeam={subscribePlayersForTeam}
           />
         )}
         {activeTab === 'growth' && (
