@@ -32,6 +32,42 @@
         "teamIds": { "type": "array" }
       },
       "required": ["uid", "email"]
+    },
+    "ChatChannel": {
+      "title": "ChatChannel",
+      "description": "A public or coach-only chat channel for a team",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "teamId": { "type": "string" },
+        "type": { "type": "string", "enum": ["public", "coach_only"] },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "assignedUserIds": { "type": "array" },
+        "isDefault": { "type": "boolean" }
+      },
+      "required": ["id", "name", "teamId", "type", "createdBy"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A chat message posted inside a team channel",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "channelId": { "type": "string" },
+        "teamId": { "type": "string" },
+        "text": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "reactions": { "type": "object" },
+        "isPinned": { "type": "boolean" }
+      },
+      "required": ["id", "channelId", "teamId", "text", "authorUid", "authorName"]
     }
   },
   "firestore": {
@@ -42,6 +78,14 @@
     "/users/{uid}": {
       "schema": "UserProfile",
       "description": "Stores user roles and assigned team memberships"
+    },
+    "/portalTeams/{teamId}/channels/{channelId}": {
+      "schema": "ChatChannel",
+      "description": "Stores public and coach-only channels for a squad"
+    },
+    "/portalTeams/{teamId}/channels/{channelId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Stores live real-time messages within a chat channel"
     }
   }
 }

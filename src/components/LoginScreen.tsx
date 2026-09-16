@@ -20,9 +20,10 @@ interface LoginScreenProps {
   onLoginSuccess: (userName: string, email: string) => void;
   defaultUserName: string;
   isDebugEnabled?: boolean;
+  onBackToChooser?: () => void;
 }
 
-export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEnabled = false }: LoginScreenProps) {
+export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEnabled = false, onBackToChooser }: LoginScreenProps) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isDebugOpen, setIsDebugOpen] = useState(false);
@@ -362,6 +363,19 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
 
       <div className="w-full max-w-md bg-white border border-gray-200 rounded-3xl shadow-xl shadow-gray-200/40 p-6 relative z-10 space-y-6">
         
+        {onBackToChooser && (
+          <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+            <button
+              type="button"
+              onClick={onBackToChooser}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-800 transition cursor-pointer"
+            >
+              <span>&larr; Apps Selection</span>
+            </button>
+            <span className="text-[10px] uppercase font-black tracking-wider text-gray-400">InterchangeIQ Suite</span>
+          </div>
+        )}
+
         {/* Brand logo & header */}
         <div className="text-center space-y-2 pt-2 flex flex-col items-center">
           <div className="w-14 h-14 rounded-2xl bg-white border border-gray-150 flex items-center justify-center text-blue-600 shadow-sm">

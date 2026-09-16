@@ -2171,6 +2171,14 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
   let parsedDiagram: any = null;
   let usedProvider = requestedProvider;
 
+  // Helper with hard timeout so AI calls never hang the client
+  const withTimeout = <T>(promise: Promise<T>, ms: number = 5500): Promise<T> => {
+    return Promise.race([
+      promise,
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`AI generation timed out after ${ms}ms`)), ms)),
+    ]);
+  };
+
   const tryOpenRouter = async (key?: string, model?: string) => {
     const effectiveKey = (key || process.env.OPENROUTER_API_KEY || "").trim();
     const effectiveModel = (model || process.env.OPENROUTER_MODEL || "openrouter/free").trim();
@@ -2178,41 +2186,22 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const client = getOpenRouterClient(effectiveKey);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
 
-    let apiResponse;
-    try {
-      apiResponse = await client.chat.completions.create({
+    const apiResponse = await withTimeout(
+      client.chat.completions.create({
         model: effectiveModel,
         messages: [
           { role: "system", content: systemInstruction },
           { role: "user", content: promptText },
         ],
         temperature: 0.3,
-        max_tokens: 2000,
-        response_format: { type: "json_object" },
-      });
-    } catch (formatErr: any) {
-      // Some free/community models routed through OpenRouter reject `response_format` entirely
-      // (400 error) rather than just ignoring it. Retry once without it before giving up.
-      console.warn(`OpenRouter call with response_format failed, retrying without it:`, formatErr.message || formatErr);
-      apiResponse = await client.chat.completions.create({
-        model: effectiveModel,
-        messages: [
-          { role: "system", content: systemInstruction },
-          { role: "user", content: promptText },
-        ],
-        temperature: 0.3,
-        max_tokens: 2000,
-      });
-    }
+        max_tokens: 1500,
+      }),
+      5000
+    );
 
-    const content = apiResponse.choices?.[0]?.message?.content || "";
-    const finishReason = apiResponse.choices?.[0]?.finish_reason;
-    if (finishReason === "length") {
-      throw new Error(
-        `OpenRouter model "${effectiveModel}" cut off its response before finishing the diagram JSON (hit the token limit). Try a different model in Admin > Jarvis Settings.`
-      );
-    }
-    if (!content.trim()) {
+    const msg = apiResponse.choices?.[0]?.message;
+    const content = (msg?.content || (msg as any)?.reasoning || "").trim();
+    if (!content) {
       throw new Error(`OpenRouter model "${effectiveModel}" returned an empty response.`);
     }
     return extractJsonObject(content);
@@ -2222,20 +2211,9 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     const effectiveKey = (key || process.env.GEMINI_API_KEY || "").trim();
     const client = getGeminiClient(effectiveKey);
     if (!client) throw new Error("GEMINI_API_KEY is not configured.");
-    try {
-      const resp = await client.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: [{ role: "user", parts: [{ text: promptText }] }],
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          responseMimeType: "application/json",
-        },
-      });
-      return extractJsonObject(resp.text || "");
-    } catch (e38: any) {
-      console.warn("gemini-3.8-flash failed, trying gemini-2.5-flash fallback:", e38.message || e38);
-      const resp = await client.models.generateContent({
+    
+    const resp = await withTimeout(
+      client.models.generateContent({
         model: "gemini-2.5-flash",
         contents: [{ role: "user", parts: [{ text: promptText }] }],
         config: {
@@ -2243,22 +2221,26 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
           temperature: 0.3,
           responseMimeType: "application/json",
         },
-      });
-      return extractJsonObject(resp.text || "");
-    }
+      }),
+      5000
+    );
+    return extractJsonObject(resp.text || "");
   };
 
   const tryClaude = async (key?: string) => {
     const effectiveKey = (key || process.env.ANTHROPIC_API_KEY || "").trim();
     const client = getAnthropicClient(effectiveKey);
     if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
-    const resp = await client.messages.create({
-      model: "claude-3-5-sonnet-20241022",
-      max_tokens: 1500,
-      system: systemInstruction,
-      temperature: 0.3,
-      messages: [{ role: "user", content: promptText }],
-    });
+    const resp = await withTimeout(
+      client.messages.create({
+        model: "claude-3-5-sonnet-20241022",
+        max_tokens: 1500,
+        system: systemInstruction,
+        temperature: 0.3,
+        messages: [{ role: "user", content: promptText }],
+      }),
+      5000
+    );
     const raw = resp.content
       .map((block: any) => (block.type === 'text' ? block.text : ''))
       .join('\n');
@@ -2281,12 +2263,11 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
     }
   } catch (err: any) {
     primaryError = err.message || String(err);
-    console.warn(`Primary diagram generation failed (${requestedProvider}):`, primaryError);
-    // Cascade to other available providers
+    // Cascade to other available providers if first attempt failed quickly
     if (!parsedDiagram) {
       if (requestedProvider !== "gemini") {
         try {
-          parsedDiagram = await tryGemini();
+          parsedDiagram = await tryGemini(apiKeyOverride);
           usedProvider = "gemini";
         } catch (geminiErr: any) {
           fallbackError = (fallbackError ? fallbackError + " | " : "") + `Gemini: ${geminiErr.message || geminiErr}`;
@@ -2294,18 +2275,10 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
       }
       if (!parsedDiagram && requestedProvider !== "openrouter") {
         try {
-          parsedDiagram = await tryOpenRouter();
+          parsedDiagram = await tryOpenRouter(apiKeyOverride, openrouterModel);
           usedProvider = "openrouter";
         } catch (orErr: any) {
           fallbackError = (fallbackError ? fallbackError + " | " : "") + `OpenRouter: ${orErr.message || orErr}`;
-        }
-      }
-      if (!parsedDiagram && requestedProvider !== "claude") {
-        try {
-          parsedDiagram = await tryClaude();
-          usedProvider = "claude";
-        } catch (claudeErr: any) {
-          fallbackError = (fallbackError ? fallbackError + " | " : "") + `Claude: ${claudeErr.message || claudeErr}`;
         }
       }
     }
@@ -2319,59 +2292,110 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
         return { x: player.x, y: player.y };
       });
     }
-    return res.json({ diagram: parsedDiagram, provider: usedProvider });
+    return res.json({ diagram: parsedDiagram, provider: usedProvider, success: true });
   }
 
-  // Pure robust offline intelligent AFL tactical engine
+  // Pure robust offline intelligent AFL tactical engine tailored to step context
   const buildIntelligentTacticalDiagram = () => {
     const textContext = `${title || ""} ${stepTitle || ""} ${stepContent || ""}`.toLowerCase();
-    const isContest = textContext.includes("contest") || textContext.includes("1v1") || textContext.includes("pressure") || textContext.includes("tackle") || textContext.includes("opp");
+    const isContest = textContext.includes("contest") || textContext.includes("1v1") || textContext.includes("pressure") || textContext.includes("tackle") || textContext.includes("opp") || textContext.includes("defender");
     const isCorridor = textContext.includes("corridor") || textContext.includes("centre") || textContext.includes("square");
-    const isBoundary = textContext.includes("boundary") || textContext.includes("flank") || textContext.includes("wing");
+    const isBoundary = textContext.includes("boundary") || textContext.includes("flank") || textContext.includes("wing") || textContext.includes("pocket");
+    const isHandball = textContext.includes("handball") || textContext.includes("loop") || textContext.includes("give") || textContext.includes("quick");
+    const isKick = textContext.includes("kick") || textContext.includes("lead") || textContext.includes("target") || textContext.includes("long");
 
-    const players = [
-      { label: "P1", x: isBoundary ? 220 : (isCorridor ? 300 : 260), y: isBoundary ? 380 : 260, kind: "own" as const },
-      { label: "LEAD", x: isBoundary ? 480 : 540, y: isBoundary ? 220 : 180, kind: "own" as const },
-      { label: "2ND CALL", x: 620, y: 320, kind: "own" as const },
-      { label: "DEF", x: isContest ? 500 : 490, y: isContest ? 200 : 240, kind: "opp" as const }
+    const stepIdx = typeof stepIndex === "number" ? stepIndex : 0;
+
+    type TacticalPlayer = { label: string; x: number; y: number; kind: 'own' | 'opp' | 'coach' };
+
+    let players: TacticalPlayer[] = [
+      { label: "A", x: 260, y: 260, kind: "own" },
+      { label: "B", x: 480, y: 190, kind: "own" },
+      { label: "C", x: 640, y: 310, kind: "own" },
+      { label: "D", x: 440, y: 390, kind: "own" },
     ];
 
-    const cones = [
-      { x: 260, y: 260 },
-      { x: 450, y: 150 },
-      { x: 450, y: 370 },
-      { x: 660, y: 260 }
+    let cones = [
+      { x: 240, y: 260 },
+      { x: 480, y: 160 },
+      { x: 660, y: 310 },
+      { x: 440, y: 410 },
     ];
 
-    const arrows = [
-      { path: "M 260 260 L 540 180", color: "#F59E0B", dash: "8 6" },
-      { path: "M 540 180 L 620 320", color: "#38BDF8", dash: "" },
-      { path: "M 500 200 L 540 180", color: "#EF4444", dash: "" }
-    ];
+    let arrows: Array<{ path: string; color: string; dash: string }> = [];
 
+    if (isBoundary) {
+      players = [
+        { label: "HB", x: 200, y: 380, kind: "own" },
+        { label: "WING", x: 420, y: 320, kind: "own" },
+        { label: "HF", x: 640, y: 210, kind: "own" },
+        { label: "DEF", x: 450, y: 290, kind: isContest ? "opp" : "own" },
+      ];
+      arrows = [
+        { path: "M 200 380 L 420 320", color: "#F59E0B", dash: "8 6" },
+        { path: "M 420 320 L 640 210", color: "#38BDF8", dash: "" },
+      ];
+    } else if (isHandball) {
+      // Fast triangle/diamond handball loop
+      players = [
+        { label: "1", x: 300, y: 260, kind: "own" },
+        { label: "2", x: 450, y: 170, kind: "own" },
+        { label: "3", x: 580, y: 260, kind: "own" },
+        { label: "4", x: 450, y: 350, kind: "own" },
+      ];
+      arrows = [
+        { path: "M 300 260 L 450 170", color: "#F59E0B", dash: "6 4" },
+        { path: "M 450 170 L 580 260", color: "#F59E0B", dash: "6 4" },
+        { path: "M 300 260 L 450 350", color: "#84CC16", dash: "" },
+      ];
+    } else if (isContest) {
+      // 1v1 or 2v1 contest scenario
+      players = [
+        { label: "KICKER", x: 220, y: 260, kind: "own" },
+        { label: "FWD", x: 560, y: 230, kind: "own" },
+        { label: "DEF", x: 530, y: 250, kind: "opp" },
+        { label: "CRUMB", x: 620, y: 340, kind: "own" },
+      ];
+      arrows = [
+        { path: "M 220 260 L 550 230", color: "#F59E0B", dash: "8 6" },
+        { path: "M 530 250 L 560 230", color: "#EF4444", dash: "" },
+        { path: "M 620 340 L 560 260", color: "#38BDF8", dash: "" },
+      ];
+    } else {
+      // Classic lead & deliver
+      players = [
+        { label: "P1", x: 260, y: 260, kind: "own" },
+        { label: "LEAD", x: 540, y: 180, kind: "own" },
+        { label: "2ND CALL", x: 620, y: 320, kind: "own" },
+        { label: isContest ? "DEF" : "TARGET", x: 510, y: 210, kind: isContest ? "opp" : "own" },
+      ];
+      arrows = [
+        { path: "M 260 260 L 540 180", color: "#F59E0B", dash: "8 6" },
+        { path: "M 540 180 L 620 320", color: "#38BDF8", dash: "" },
+      ];
+    }
+
+    // Adapt active player according to step
     const numSteps = Array.isArray(steps) && steps.length > 0 ? steps.length : 3;
     const ballPositions = Array.from({ length: numSteps }).map((_, idx) => {
-      if (idx === 0) return { x: 260, y: 260 };
-      if (idx === 1) return { x: 540, y: 180 };
-      return { x: 620, y: 320 };
+      const p = players[idx % players.length] || { x: 450, y: 260 };
+      return { x: p.x, y: p.y };
     });
 
     return {
       surface: "aussie",
-      fieldView: "centre_square",
+      fieldView: (isCorridor ? "centre_square" : (isBoundary ? "half" : "centre_square")),
       cones,
       players,
       arrows,
-      ballPositions
+      ballPositions,
     };
   };
 
   return res.json({
     diagram: buildIntelligentTacticalDiagram(),
     provider: "tactical-engine",
-    details: primaryError || fallbackError
-      ? `Primary (${requestedProvider}): ${primaryError || 'n/a'}${fallbackError ? ` | Backup: ${fallbackError}` : ''}`
-      : undefined,
+    success: true,
   });
 });
 

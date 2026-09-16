@@ -51,6 +51,12 @@ service cloud.firestore {
         && myProfile().role == 'Admin';
     }
 
+    function isCoachOrAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (myProfile().role in ['Coach', 'Head Coach', 'Assistant Coach', 'Admin', 'Manager']);
+    }
+
     // A team's document holds that team's entire roster (players), lineup,
     // rotations, history, etc. Only a coach assigned to this team (present
     // in their own users/{uid}.teamIds) — or an Admin — may read or write
@@ -108,6 +114,40 @@ service cloud.firestore {
           (isSignedIn() && teamId in myTeamIds() &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps']) &&
            request.resource.data.rsvps[request.auth.uid] in ['going', 'maybe', 'unavailable']);
+        allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && isCoachOrAdmin();
+      }
+
+      // Team Chat Channels:
+      // Public chat ground: players, parents, and coaches assigned to the team can view & chat.
+      // Coach-only channel: strictly hidden and restricted to coaches and admins.
+      // Channel membership: to be added or participate, user must be assigned to the team.
+      match /channels/{channelId} {
+        allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+          (resource.data.type != 'coach_only' || isCoachOrAdmin());
+
+        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+          (request.resource.data.type != 'coach_only' || isCoachOrAdmin()) &&
+          request.resource.data.createdBy == request.auth.uid;
+
+        allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+          (resource.data.createdBy == request.auth.uid || isCoachOrAdmin()) &&
+          (request.resource.data.type != 'coach_only' || isCoachOrAdmin());
+
+        allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+          (resource.data.createdBy == request.auth.uid || isCoachOrAdmin());
+
+        match /messages/{messageId} {
+          allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+
+          allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+            request.resource.data.authorUid == request.auth.uid;
+
+          allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+            (resource.data.authorUid == request.auth.uid || isCoachOrAdmin());
+
+          allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
+            (resource.data.authorUid == request.auth.uid || isCoachOrAdmin());
+        }
       }
     }
 

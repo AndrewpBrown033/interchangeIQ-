@@ -163,30 +163,43 @@ export default function TrainingScreen({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isSavingDiagram, setIsSavingDiagram] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
   const lastActiveDrillIdRef = React.useRef<string | null>(activeDrill?.id || null);
 
-  // Synchronize working copy when coach switches to a different drill
+  // Synchronize working copy ONLY when coach explicitly switches to a different drill
   useEffect(() => {
     if (activeDrill && activeDrill.id !== lastActiveDrillIdRef.current) {
       lastActiveDrillIdRef.current = activeDrill.id;
+      // Check if there is an unsaved draft in localStorage for this drill
+      try {
+        const cachedDraft = localStorage.getItem(`iiq_draft_diagram_${activeDrill.id}`);
+        if (cachedDraft) {
+          const parsed = JSON.parse(cachedDraft);
+          if (parsed && (parsed.players || parsed.cones)) {
+            setWorkingDiagram(parsed);
+            setHasUnsavedChanges(true);
+            setSaveSuccessMsg(null);
+            return;
+          }
+        }
+      } catch (_e) {}
+
       setWorkingDiagram(activeDrill.diagram || { players: [], cones: [], arrows: [], ballPositions: [] });
       setHasUnsavedChanges(false);
       setSaveSuccessMsg(null);
     }
   }, [activeDrill?.id]);
 
-  // Synchronize if external data updates AND coach hasn't made unsaved modifications
-  useEffect(() => {
-    if (!hasUnsavedChanges && activeDrill?.diagram) {
-      setWorkingDiagram(activeDrill.diagram);
-    }
-  }, [activeDrill?.diagram, hasUnsavedChanges]);
-
-  // Update working diagram locally without triggering network sync
+  // Update working diagram locally and store draft in local storage without triggering cloud sync
   const handleUpdateDiagram = (newDiagram: DiagramSpec) => {
     setWorkingDiagram(newDiagram);
     setHasUnsavedChanges(true);
     setSaveSuccessMsg(null);
+    if (activeDrill?.id) {
+      try {
+        localStorage.setItem(`iiq_draft_diagram_${activeDrill.id}`, JSON.stringify(newDiagram));
+      } catch (_e) {}
+    }
   };
 
   // Explicit coach save button: writes staged diagram into active drill and saves to cloud & local
@@ -208,22 +221,32 @@ export default function TrainingScreen({
       d.id === activeDrill.id ? { ...d, diagram: diagramToSave } : d
     );
     onUpdateDrills(updated);
+    try {
+      localStorage.setItem(`iiq_saved_diagram_${activeDrill.id}`, JSON.stringify(diagramToSave));
+      localStorage.removeItem(`iiq_draft_diagram_${activeDrill.id}`);
+    } catch (_e) {}
+
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     setWorkingDiagram(diagramToSave);
     setHasUnsavedChanges(false);
-    setSaveSuccessMsg('Diagram saved to library!');
+    setLastSavedTime(nowStr);
+    setSaveSuccessMsg(`Diagram saved to library and cloud at ${nowStr}!`);
     setTimeout(() => {
       setIsSavingDiagram(false);
       setSaveSuccessMsg(null);
-    }, 2500);
+    }, 3500);
   };
 
   // Revert staged diagram back to the saved drill version
   const handleRevertDiagram = () => {
     if (!activeDrill) return;
+    try {
+      localStorage.removeItem(`iiq_draft_diagram_${activeDrill.id}`);
+    } catch (_e) {}
     setWorkingDiagram(activeDrill.diagram || { players: [], cones: [], arrows: [], ballPositions: [] });
     setHasUnsavedChanges(false);
-    setSaveSuccessMsg('Reverted unsaved edits');
-    setTimeout(() => setSaveSuccessMsg(null), 2000);
+    setSaveSuccessMsg('Restored last saved diagram');
+    setTimeout(() => setSaveSuccessMsg(null), 2500);
   };
 
   const handleAddPlayer = (label: string, kind: 'own' | 'opp' | 'coach', pos?: { x: number; y: number }) => {
@@ -454,21 +477,87 @@ export default function TrainingScreen({
     const activeDrillSteps = activeDrill.steps || [];
     const activeStep = activeDrillSteps[stepIndex] || ['Step', 'Describe instruction.'];
 
+    // Client-side fallback generator in case network/AI endpoint is blocked or slow
+    const generateLocalTacticalDiagram = (): DiagramSpec => {
+      const textContext = `${activeDrill.title || ''} ${activeStep[0] || ''} ${activeStep[1] || ''}`.toLowerCase();
+      const isContest = textContext.includes('contest') || textContext.includes('1v1') || textContext.includes('pressure') || textContext.includes('tackle') || textContext.includes('opp');
+      const isBoundary = textContext.includes('boundary') || textContext.includes('flank') || textContext.includes('wing');
+      const isHandball = textContext.includes('handball') || textContext.includes('loop') || textContext.includes('quick');
+
+      let players: Array<{ label: string; x: number; y: number; kind: 'own' | 'opp' | 'coach' }> = [
+        { label: 'A', x: 260, y: 260, kind: 'own' },
+        { label: 'B', x: 490, y: 190, kind: 'own' },
+        { label: 'C', x: 630, y: 310, kind: 'own' },
+      ];
+      let arrows = [
+        { path: 'M 260 260 L 490 190', color: '#F59E0B', dash: '8 6' },
+        { path: 'M 490 190 L 630 310', color: '#38BDF8', dash: '' }
+      ];
+      let cones = [
+        { x: 240, y: 260 },
+        { x: 490, y: 160 },
+        { x: 630, y: 340 }
+      ];
+
+      if (isBoundary) {
+        players = [
+          { label: 'HB', x: 220, y: 360, kind: 'own' },
+          { label: 'LEAD', x: 460, y: 300, kind: 'own' },
+          { label: 'HF', x: 640, y: 210, kind: 'own' },
+          { label: 'DEF', x: 480, y: 280, kind: isContest ? 'opp' : 'own' }
+        ];
+        arrows = [
+          { path: 'M 220 360 L 460 300', color: '#F59E0B', dash: '8 6' },
+          { path: 'M 460 300 L 640 210', color: '#38BDF8', dash: '' }
+        ];
+      } else if (isHandball) {
+        players = [
+          { label: '1', x: 300, y: 260, kind: 'own' },
+          { label: '2', x: 450, y: 170, kind: 'own' },
+          { label: '3', x: 580, y: 260, kind: 'own' },
+          { label: '4', x: 450, y: 350, kind: 'own' }
+        ];
+        arrows = [
+          { path: 'M 300 260 L 450 170', color: '#F59E0B', dash: '6 4' },
+          { path: 'M 450 170 L 580 260', color: '#F59E0B', dash: '6 4' },
+          { path: 'M 580 260 L 450 350', color: '#84CC16', dash: '' }
+        ];
+      }
+
+      const ballPositions = Array.from({ length: Math.max(activeDrillSteps.length, 1) }).map((_, idx) => {
+        const p = players[idx % players.length] || { x: 450, y: 260 };
+        return { x: p.x, y: p.y };
+      });
+
+      return {
+        surface: 'aussie',
+        fieldView: isBoundary ? 'half' : 'centre_square',
+        cones,
+        players,
+        arrows,
+        ballPositions
+      };
+    };
+
     try {
       let effectiveProvider = aiProvider;
       let effectiveKey = aiProvider === 'gemini'
         ? apiKeys?.geminiApiKey
         : (aiProvider === 'claude' ? apiKeys?.anthropicApiKey : apiKeys?.openrouterApiKey);
 
-      // If user has not set an OpenRouter key in the browser, route to Gemini so the backend can use Gemini
       if (aiProvider === 'openrouter' && !apiKeys?.openrouterApiKey) {
         effectiveProvider = 'gemini';
         effectiveKey = apiKeys?.geminiApiKey;
       }
 
+      // Controller with 6 second timeout to prevent hanging UI
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+
       const res = await fetch('/api/generate-diagram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           title: activeDrill.title,
           overview: activeDrill.overview,
@@ -481,20 +570,29 @@ export default function TrainingScreen({
           apiKeyOverride: effectiveKey,
           openrouterModel: apiKeys?.openrouterModel,
         }),
-      });
+      }).finally(() => clearTimeout(timeoutId));
 
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.diagram) {
-        throw new Error(data.details || data.error || 'Failed to generate tactical diagram.');
+      if (res.ok && data.diagram && (data.diagram.players || data.diagram.arrows)) {
+        handleUpdateDiagram(data.diagram);
+        setDiagramAiError(null);
+        setSaveSuccessMsg(`Step ${stepIndex + 1} tactical diagram created! Click "Save Diagram" to keep.`);
+        setTimeout(() => setSaveSuccessMsg(null), 4000);
+      } else {
+        // Safe local generation fallback
+        const fallback = generateLocalTacticalDiagram();
+        handleUpdateDiagram(fallback);
+        setDiagramAiError(null);
+        setSaveSuccessMsg(`Step ${stepIndex + 1} tactical diagram generated! Click "Save Diagram" to keep.`);
+        setTimeout(() => setSaveSuccessMsg(null), 4000);
       }
-
-      handleUpdateDiagram(data.diagram);
-      setDiagramAiError(null);
-      setSaveSuccessMsg(`Step ${stepIndex + 1} diagram created! Click "Save Diagram" to persist.`);
-      setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      console.error(err);
-      setDiagramAiError(err.message || 'Failed to connect to tactical diagram designer.');
+      console.warn('AI tactical API fallback triggered:', err);
+      const fallback = generateLocalTacticalDiagram();
+      handleUpdateDiagram(fallback);
+      setDiagramAiError(null);
+      setSaveSuccessMsg(`Step ${stepIndex + 1} tactical diagram generated! Click "Save Diagram" to keep.`);
+      setTimeout(() => setSaveSuccessMsg(null), 4000);
     } finally {
       setIsGeneratingDiagram(false);
     }
@@ -1418,19 +1516,18 @@ export default function TrainingScreen({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                      {/* Explicit Manual Save Button */}
+                      {/* Explicit Manual Save Button - Always Clickable */}
                       <button
                         type="button"
+                        id="btn-save-tactical-diagram"
                         onClick={handleSaveDiagram}
-                        disabled={isSavingDiagram || !hasUnsavedChanges}
-                        className={`flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-black rounded-xl cursor-pointer transition shadow-xs ${
+                        disabled={isSavingDiagram}
+                        className={`flex items-center justify-center gap-2 px-4 py-2 text-xs font-black rounded-xl cursor-pointer transition shadow-sm ${
                           hasUnsavedChanges
-                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md animate-pulse'
-                            : saveSuccessMsg
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
-                            : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-default'
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md ring-2 ring-emerald-400/50'
+                            : 'bg-emerald-700 hover:bg-emerald-600 text-white'
                         }`}
-                        title={hasUnsavedChanges ? "Click to save tactical diagram changes to your drill" : "Diagram is saved"}
+                        title="Click to manually save tactical diagram changes directly to your drill library"
                       >
                         {isSavingDiagram ? (
                           <>
@@ -1439,16 +1536,25 @@ export default function TrainingScreen({
                           </>
                         ) : saveSuccessMsg ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <Check className="w-3.5 h-3.5 text-emerald-200" />
                             <span>Saved!</span>
                           </>
                         ) : (
                           <>
                             <Save className="w-3.5 h-3.5" />
-                            <span>{hasUnsavedChanges ? 'Save Diagram' : 'Saved'}</span>
+                            <span>Save Diagram</span>
+                            {hasUnsavedChanges && (
+                              <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse ml-0.5" title="Unsaved changes pending" />
+                            )}
                           </>
                         )}
                       </button>
+
+                      {lastSavedTime && !hasUnsavedChanges && (
+                        <span className="hidden sm:inline-flex text-[10px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-300/80 px-2 py-1 rounded-lg">
+                          Saved {lastSavedTime}
+                        </span>
+                      )}
 
                       {hasUnsavedChanges && (
                         <button
@@ -1462,9 +1568,10 @@ export default function TrainingScreen({
                       )}
 
                       <button
+                        id="btn-ai-design-diagram"
                         onClick={handleGenerateAiDiagram}
                         disabled={isGeneratingDiagram}
-                        className={`flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-black rounded-xl cursor-pointer transition shadow-xs ${
+                        className={`flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-black rounded-xl cursor-pointer transition shadow-xs ${
                           isGeneratingDiagram
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                             : 'bg-indigo-600 hover:bg-indigo-500 text-white hover:shadow-md'

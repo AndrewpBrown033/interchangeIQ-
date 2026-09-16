@@ -396,3 +396,43 @@ export interface TacticalPrompt {
   createdBy?: string;
   createdAt: number;
 }
+
+export type ChannelType = 'public' | 'coach_only';
+
+export interface ChatChannel {
+  id: string;
+  name: string;
+  description?: string;
+  teamId: string;
+  type: ChannelType; // 'public' for players and parents; 'coach_only' for coaches & admins
+  createdBy: string;
+  createdByName: string;
+  createdAt: number;
+  assignedUserIds?: string[]; // Array of user UIDs assigned to this channel (must be assigned users of the team)
+  isDefault?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  channelId: string;
+  teamId: string;
+  text: string;
+  authorUid: string;
+  authorName: string;
+  authorRole?: string;
+  createdAt: number;
+  reactions?: Record<string, string[]>; // e.g. { '👍': ['uid1', 'uid2'] }
+  isPinned?: boolean;
+}
+
+export function isCoachRole(role?: string): boolean {
+  if (!role) return false;
+  const r = role.toLowerCase().trim();
+  return (
+    r.includes('coach') ||
+    r === 'admin' ||
+    r === 'manager' ||
+    r === 'head coach' ||
+    r === 'assistant coach'
+  );
+}

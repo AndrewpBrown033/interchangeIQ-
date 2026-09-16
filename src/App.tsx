@@ -27,12 +27,13 @@ import LoginScreen from './components/LoginScreen';
 import JuniorRulesScreen from './components/JuniorRulesScreen';
 import TimeoutScreen from './components/TimeoutScreen';
 import { FirebaseDebugModal } from './components/FirebaseDebug';
+import ChatChannelsView from './components/ChatChannelsView';
 
 // Lucide Icons
 import {
   LayoutDashboard, Play, RefreshCw, Users, History, BarChart3,
   BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
-  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2, UserSearch
+  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2, UserSearch, CalendarDays, LayoutGrid, MessageSquare
 } from 'lucide-react';
 
 // Helper functions to serialize/deserialize Drill steps to avoid nested arrays in Firestore
@@ -98,7 +99,7 @@ const parseDrillList = (drillsList: any[]) => {
   }));
 };
 
-export default function App() {
+export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | 'app' | 'portal') => void } = {}) {
   // Navigation active tab
   const [activeTab, setActiveTab] = useState<string>('summary');
   const [previousTab, setPreviousTab] = useState<string | null>(null);
@@ -2082,6 +2083,7 @@ export default function App() {
     rules: { label: 'Junior AFL Rules Reference', icon: '📖' },
     jarvis: { label: 'JARVIS AI Assistant', icon: '🤖' },
     team: { label: 'Team Roster & Squad', icon: '👥' },
+    chat: { label: 'Team Chat & Channels', icon: '💬' },
     directory: { label: 'Player Lookup', icon: '🔎' },
     growth: { label: 'Player Growth & Testing', icon: '📈' },
     training: { label: 'Training & Tactical Drills', icon: '📘' },
@@ -2381,6 +2383,7 @@ export default function App() {
     { id: 'rules', label: 'Junior Rules', icon: <BookOpen className="w-5 h-5 text-amber-500" /> },
     { id: 'jarvis', label: 'JARVIS AI', icon: <Bot className="w-5 h-5 text-purple-600" /> },
     { id: 'team', label: 'Team View', icon: <Users className="w-5 h-5 text-blue-600" /> },
+    { id: 'chat', label: 'Team Chat', icon: <MessageSquare className="w-5 h-5 text-indigo-500" /> },
     { id: 'directory', label: 'Player Lookup', icon: <UserSearch className="w-5 h-5 text-purple-600" /> },
     { id: 'growth', label: 'Player Growth', icon: <TrendingUp className="w-5 h-5 text-emerald-500" /> },
     { id: 'training', label: 'Training', icon: <BookOpen className="w-5 h-5 text-indigo-400" /> },
@@ -2419,6 +2422,7 @@ export default function App() {
       <LoginScreen
         defaultUserName={userName}
         isDebugEnabled={isDebugEnabled}
+        onBackToChooser={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
         onLoginSuccess={(name, email) => {
           setUserName(name);
           setUserEmail(email);
@@ -2471,6 +2475,13 @@ export default function App() {
         </button>
 
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
+            title="Choose App"
+            className="p-2 text-gray-500 hover:text-blue-600 transition shrink-0 cursor-pointer rounded-lg hover:bg-gray-100"
+          >
+            <LayoutGrid className="w-4.5 h-4.5" />
+          </button>
           <button
             onClick={() => handleLogout('Logged out manually via mobile header.')}
             title="Log Out"
@@ -2550,6 +2561,26 @@ export default function App() {
               );
             })}
           </nav>
+
+          {/* Quick App Switcher */}
+          <div className="px-3 pt-2 pb-2 border-t border-[var(--line)] space-y-1">
+            <button
+              onClick={() => onSwitchApp ? onSwitchApp('portal') : window.location.href = '/portal'}
+              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer"
+              title="Open Team Portal"
+            >
+              <CalendarDays className="w-4 h-4 shrink-0 text-emerald-600" />
+              {(!sidebarCollapsed || mobileMenuOpen) && <span>Team Portal</span>}
+            </button>
+            <button
+              onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
+              className="w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-500 hover:bg-slate-100 transition cursor-pointer"
+              title="Choose App"
+            >
+              <LayoutGrid className="w-4 h-4 shrink-0" />
+              {(!sidebarCollapsed || mobileMenuOpen) && <span>All Apps</span>}
+            </button>
+          </div>
         </div>
 
         {/* User Card inside Sidebar */}
@@ -2801,6 +2832,19 @@ export default function App() {
             userTeamIds={matchedUserProfile?.teamIds || []}
             onSyncPlayerToTeams={syncPlayerAcrossTeams}
           />
+        )}
+        {activeTab === 'chat' && (
+          <div className="space-y-4">
+            <ChatChannelsView
+              teamId={activeTeamId}
+              teamName={activeTeamProfile?.name || 'My Squad'}
+              currentUserUid={currentUser?.uid || ''}
+              userName={userName}
+              userEmail={userEmail}
+              userRole={currentUserRole}
+              registeredUsers={users}
+            />
+          </div>
         )}
         {activeTab === 'directory' && (
           <PlayerDirectoryScreen
