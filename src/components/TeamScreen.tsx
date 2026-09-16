@@ -1339,6 +1339,32 @@ export default function TeamScreen({
                 <div className="p-2.5 bg-blue-50/80 rounded-xl border border-blue-200/80 text-[11px] text-blue-900 font-medium leading-tight">
                   📌 <strong>Snapshot Note:</strong> Combine test results are athletic snapshots recorded at a point in time. They do <strong>NOT</strong> alter or overwrite the player's static core attributes or skill ratings.
                 </div>
+
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-700">
+                      What These Tests Mean
+                    </span>
+                    <a
+                      href="https://www.gwsgiants.com.au/news/123546/afl-draft-combine-what-you-need-to-know"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] font-black text-blue-700 hover:underline shrink-0"
+                    >
+                      Read AFL Combine Guide →
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-slate-600 leading-relaxed">
+                    <p><strong className="text-slate-800">20m Sprint:</strong> acceleration and straight-line speed over a short distance.</p>
+                    <p><strong className="text-slate-800">Agility:</strong> change-of-direction speed, balance, and movement efficiency.</p>
+                    <p><strong className="text-slate-800">Vertical Jump:</strong> lower-body explosiveness and take-off power.</p>
+                    <p><strong className="text-slate-800">Yo-Yo Test:</strong> repeat running ability and recovery between high-intensity efforts.</p>
+                    <p><strong className="text-slate-800">2km Time Trial:</strong> aerobic running capacity, competitiveness, and ability to sustain effort.</p>
+                  </div>
+                  <p className="text-[10px] text-slate-400 font-semibold">
+                    Faster times are generally better for sprint, agility, and 2km testing; higher results are generally better for jump and Yo-Yo testing. Compare players by age, gender, conditions, and test protocol.
+                  </p>
+                </div>
               </div>
               </div>
 

@@ -62,6 +62,7 @@ service cloud.firestore {
       // themselves (e.g. first-time setup) — it won't be readable by them
       // again afterwards unless their profile is updated to include it.
       allow create: if isSignedIn();
+
     }
 
     // Profiles remain readable for the current client-side directory sync,
@@ -87,6 +88,27 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (isAdmin() ||
         (resource.data.status == 'Pending' &&
          resource.data.email == request.auth.token.email));
+    }
+
+    // Portal data is intentionally separate from game-management records.
+    // Access still follows the same assigned-team boundary.
+    match /portalTeams/{teamId} {
+      allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+      allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+
+      match /posts/{postId} {
+        allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && request.resource.data.authorUid == request.auth.uid;
+      }
+
+      match /events/{eventId} {
+        allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+        allow update: if isAdmin() ||
+          (isSignedIn() && teamId in myTeamIds() &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps']) &&
+           request.resource.data.rsvps[request.auth.uid] in ['going', 'maybe', 'unavailable']);
+      }
     }
 
     // Deny everything else by default rather than falling back to open access.
