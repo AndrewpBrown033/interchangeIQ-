@@ -117,6 +117,13 @@ service cloud.firestore {
         allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && isCoachOrAdmin();
       }
 
+      match /tasks/{taskId} {
+        allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+        allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+        allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && isCoachOrAdmin();
+      }
+
       // Team Chat Channels:
       // Public chat ground: players, parents, and coaches assigned to the team can view & chat.
       // Coach-only channel: strictly hidden and restricted to coaches and admins.

@@ -17,15 +17,17 @@ import {
   AlertCircle,
   ChevronRight,
   Send,
-  Pin
+  Pin,
+  ListTodo
 } from 'lucide-react';
-import { addDoc, collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { auth, db, ensureFirebaseAuthSession } from './lib/firebase';
 import LoginScreen from './components/LoginScreen';
 import ChatChannelsView from './components/ChatChannelsView';
 import TeamCalendarView from './components/TeamCalendarView';
-import { Player, TeamProfile, UserProfile } from './types';
+import TeamTasksView from './components/TeamTasksView';
+import { Player, TeamProfile, UserProfile, TeamTask, isCoachRole } from './types';
 
 type PortalEvent = { 
   id: string; 
@@ -44,7 +46,7 @@ type PortalPost = {
   body: string; 
   authorName: string; 
   createdAt?: any; 
-  pinned?: boolean;
+  pinned?: boolean; 
   authorUid?: string;
 };
 
@@ -76,9 +78,12 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
   const [players, setPlayers] = useState<Player[]>([]);
   const [posts, setPosts] = useState<PortalPost[]>([]);
   const [events, setEvents] = useState<PortalEvent[]>([]);
+  const [tasks, setTasks] = useState<TeamTask[]>([]);
   const [rsvps, setRsvps] = useState<Record<string, RSVP>>({});
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
-  const [activePortalTab, setActivePortalTab] = useState<'overview' | 'calendar'>('overview');
+  const [activePortalTab, setActivePortalTab] = useState<'overview' | 'tasks' | 'calendar' | 'chat'>('overview');
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [selectedChatChannelId, setSelectedChatChannelId] = useState<string>('');
   const [registeredUsers, setRegisteredUsers] = useState<UserProfile[]>([]);
 
   // Forms
@@ -267,12 +272,118 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
       () => setEvents([])
     );
 
+    const unsubTasks = onSnapshot(
+      query(collection(portalRef, 'tasks'), orderBy('createdAt', 'desc')),
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          teamId: activeTeamId,
+          title: d.data().title || '',
+          description: d.data().description || '',
+          type: d.data().type || 'chat_callout',
+          channelName: d.data().channelName || 'general',
+          channelId: d.data().channelId || '',
+          authorName: d.data().authorName || '',
+          dueDate: d.data().dueDate || '',
+          completed: Boolean(d.data().completed),
+          createdAt: d.data().createdAt || Date.now(),
+          createdBy: d.data().createdBy || ''
+        } as TeamTask));
+        setTasks(list);
+      },
+      () => setTasks([])
+    );
+
     return () => {
       unsubTeam();
       unsubPosts();
       unsubEvents();
+      unsubTasks();
     };
   }, [activeTeamId, currentUser]);
+
+  // Listen for unread messages across all visible channels for active team
+  useEffect(() => {
+    if (!activeTeamId || !currentUser) {
+      setUnreadChatCount(0);
+      return;
+    }
+
+    const channelsColRef = collection(db, 'portalTeams', activeTeamId, 'channels');
+    const unsubscribeChannels = onSnapshot(channelsColRef, (snapshot) => {
+      const channelCounts: Record<string, number> = {};
+      const unsubs: (() => void)[] = [];
+
+      snapshot.docs.forEach((docSnap) => {
+        const chData = docSnap.data();
+        const chId = docSnap.id;
+
+        // Coach-only filtering
+        if (chData.type === 'coach_only' && !isCoachRole(userRole)) {
+          return;
+        }
+        // Assigned users filtering
+        if (chData.assignedUserIds && chData.assignedUserIds.length > 0) {
+          if (!chData.assignedUserIds.includes(currentUser.uid) && !isCoachRole(userRole)) {
+            return;
+          }
+        }
+
+        const lastRead = Number(localStorage.getItem(`iiq_chat_read_${activeTeamId}_${chId}`) || 0);
+        const msgsColRef = collection(db, 'portalTeams', activeTeamId, 'channels', chId, 'messages');
+        const q = query(msgsColRef, orderBy('createdAt', 'desc'), limit(20));
+
+        const unsub = onSnapshot(q, (msgSnap) => {
+          let count = 0;
+          msgSnap.docs.forEach((mDoc) => {
+            const m = mDoc.data();
+            const cTime = typeof m.createdAt === 'number' ? m.createdAt : (m.createdAt?.toMillis ? m.createdAt.toMillis() : 0);
+            if (cTime > lastRead && m.authorUid !== currentUser.uid) {
+              count++;
+            }
+          });
+          channelCounts[chId] = count;
+          const sum = Object.values(channelCounts).reduce((a, b) => a + b, 0);
+          setUnreadChatCount(sum);
+        }, (err) => {
+          console.warn('Channel unread count error:', err);
+        });
+        unsubs.push(unsub);
+      });
+
+      return () => {
+        unsubs.forEach((u) => u());
+      };
+    });
+
+    return () => {
+      unsubscribeChannels();
+    };
+  }, [activeTeamId, currentUser, userRole, activePortalTab]);
+
+  // Calculate pending attendance & call-outs
+  const pendingAttendanceCount = useMemo(() => {
+    const now = Date.now();
+    return events.filter((ev) => {
+      if (!ev.startsAt) return false;
+      const t = new Date(ev.startsAt).getTime();
+      // Only consider upcoming or within last 12h
+      if (t < now - 12 * 60 * 60 * 1000) return false;
+      const myRsvp = rsvps[ev.id];
+      return !myRsvp;
+    }).length;
+  }, [events, rsvps]);
+
+  const pendingTasksCount = useMemo(() => {
+    let ackIds: string[] = [];
+    try {
+      ackIds = JSON.parse(localStorage.getItem(`iiq_ack_tasks_${currentUser?.uid}_${activeTeamId}`) || '[]');
+    } catch {
+      // ignore
+    }
+    const activeCallouts = tasks.filter((t) => !t.completed && !ackIds.includes(t.id)).length;
+    return pendingAttendanceCount + activeCallouts;
+  }, [tasks, pendingAttendanceCount, currentUser, activeTeamId]);
 
   const handleLogout = async () => {
     try {
@@ -490,113 +601,114 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
           </div>
         </section>
 
-        {/* Dedicated Team Buttons Bar */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => onSwitchApp ? onSwitchApp('app') : window.location.href = '/app'}
-            className="px-3.5 py-2 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-2 transition shadow-xs cursor-pointer"
-          >
-            <Trophy className="w-4 h-4 text-amber-300" />
-            <span>Game Day & Lineups</span>
-          </button>
+        {/* Consolidated Portal Screen Navigation & Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Main View Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80">
+            <button
+              onClick={() => setActivePortalTab('overview')}
+              className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
+                activePortalTab === 'overview'
+                  ? 'bg-white text-[var(--navy)] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4 text-blue-600" />
+              <span>Squad Bulletin</span>
+            </button>
 
-          <button
-            onClick={() => setActivePortalTab('calendar')}
-            className={`px-3.5 py-2 rounded-2xl text-xs font-black flex items-center gap-2 transition cursor-pointer border ${
-              activePortalTab === 'calendar'
-                ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
-                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-2xs'
-            }`}
-          >
-            <CalendarDays className={`w-4 h-4 ${activePortalTab === 'calendar' ? 'text-white' : 'text-emerald-600'}`} />
-            <span>Upcoming Calendar</span>
-            {events.length > 0 && (
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
-                activePortalTab === 'calendar' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                {events.length}
-              </span>
+            <button
+              onClick={() => setActivePortalTab('tasks')}
+              className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
+                activePortalTab === 'tasks'
+                  ? 'bg-white text-[var(--navy)] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ListTodo className="w-4 h-4 text-amber-600" />
+              <span>Tasks & Call-Outs</span>
+              {pendingTasksCount > 0 && (
+                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-rose-500 text-white animate-pulse">
+                  {pendingTasksCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActivePortalTab('calendar')}
+              className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
+                activePortalTab === 'calendar'
+                  ? 'bg-white text-[var(--navy)] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4 text-emerald-600" />
+              <span>Upcoming Calendar</span>
+              {events.length > 0 && (
+                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                  {events.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActivePortalTab('chat')}
+              className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
+                activePortalTab === 'chat'
+                  ? 'bg-white text-[var(--navy)] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4 text-indigo-600" />
+              <span>Team Chat</span>
+              {unreadChatCount > 0 ? (
+                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-rose-500 text-white animate-pulse">
+                  {unreadChatCount}
+                </span>
+              ) : (
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              )}
+            </button>
+          </div>
+
+          {/* Quick Actions (Game Day & Coach Notice/Event Triggers) */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => onSwitchApp ? onSwitchApp('app') : window.location.href = '/app'}
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+            >
+              <Trophy className="w-4 h-4 text-amber-300" />
+              <span>Game Day & Lineups</span>
+            </button>
+
+            {canManage && (
+              <>
+                <button
+                  onClick={() => {
+                    if (activePortalTab !== 'overview') setActivePortalTab('overview');
+                    setShowPostForm(true);
+                    window.scrollTo({ top: 340, behavior: 'smooth' });
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-blue-600" />
+                  <span>Notice</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    if (activePortalTab !== 'overview') setActivePortalTab('overview');
+                    setShowEventForm(true);
+                    window.scrollTo({ top: 340, behavior: 'smooth' });
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-emerald-600" />
+                  <span>Event</span>
+                </button>
+              </>
             )}
-          </button>
-
-          <button
-            onClick={() => {
-              if (activePortalTab !== 'overview') {
-                setActivePortalTab('overview');
-              }
-              setTimeout(() => {
-                const el = document.getElementById('team-chat-section');
-                if (el) {
-                  el.scrollIntoView({ behavior: 'smooth' });
-                }
-              }, 120);
-            }}
-            className="px-3.5 py-2 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black flex items-center gap-2 transition shadow-2xs cursor-pointer"
-          >
-            <MessageSquare className="w-4 h-4 text-indigo-600" />
-            <span>Team Chat Ground</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          </button>
-
-          {canManage && (
-            <>
-              <button
-                onClick={() => {
-                  if (activePortalTab !== 'overview') setActivePortalTab('overview');
-                  setShowPostForm(true);
-                  window.scrollTo({ top: 340, behavior: 'smooth' });
-                }}
-                className="px-3.5 py-2 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black flex items-center gap-2 transition shadow-2xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4 text-blue-600" />
-                <span>Post Notice</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  if (activePortalTab !== 'overview') setActivePortalTab('overview');
-                  setShowEventForm(true);
-                  window.scrollTo({ top: 340, behavior: 'smooth' });
-                }}
-                className="px-3.5 py-2 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black flex items-center gap-2 transition shadow-2xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4 text-emerald-600" />
-                <span>Schedule Event</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Portal Screen Switcher: Bulletin, Schedule & Chat vs Calendar Screen */}
-        <div className="flex items-center gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 w-fit">
-          <button
-            onClick={() => setActivePortalTab('overview')}
-            className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
-              activePortalTab === 'overview'
-                ? 'bg-white text-[var(--navy)] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4 text-blue-600" />
-            <span>Bulletin, Schedule & Chat</span>
-          </button>
-
-          <button
-            onClick={() => setActivePortalTab('calendar')}
-            className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
-              activePortalTab === 'calendar'
-                ? 'bg-white text-[var(--navy)] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <CalendarDays className="w-4 h-4 text-emerald-600" />
-            <span>Upcoming Calendar</span>
-            {events.length > 0 && (
-              <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
-                {events.length}
-              </span>
-            )}
-          </button>
+          </div>
         </div>
 
         {activePortalTab === 'calendar' ? (
@@ -611,9 +723,94 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             onRespondRSVP={handleRespondRSVP}
             rsvps={rsvps}
           />
+        ) : activePortalTab === 'tasks' ? (
+          /* TASKS TAB SCREEN: Calendar Game/Training Appointments & Chat Channel Call-Outs */
+          <TeamTasksView
+            teamId={activeTeamId}
+            teamName={activeTeam?.name || 'My Squad'}
+            events={events}
+            tasks={tasks}
+            currentUserUid={currentUser?.uid || ''}
+            userName={userName}
+            userRole={userRole}
+            registeredUsers={registeredUsers}
+            rsvps={rsvps}
+            onRespondRSVP={handleRespondRSVP}
+            onNavigateToChat={(channelId) => {
+              if (channelId) setSelectedChatChannelId(channelId);
+              setActivePortalTab('chat');
+            }}
+          />
+        ) : activePortalTab === 'chat' ? (
+          /* CHAT TAB SCREEN: Dedicated Full-Screen Team Chat Channels */
+          <div className="w-full space-y-4">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-black shadow-2xs">
+                  <MessageSquare className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-[var(--navy)] uppercase tracking-wider">
+                    Team Chat Channels
+                  </h3>
+                  <p className="text-xs text-slate-400 font-semibold">
+                    Public squad grounds for players and parents, plus private coach-only channels
+                  </p>
+                </div>
+              </div>
+
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-black">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Real-Time Active</span>
+              </span>
+            </div>
+
+            <ChatChannelsView
+              teamId={activeTeamId}
+              teamName={activeTeam?.name || 'My Squad'}
+              currentUserUid={currentUser?.uid || ''}
+              userName={userName}
+              userEmail={userEmail}
+              userRole={userRole}
+              registeredUsers={registeredUsers}
+              initialChannelId={selectedChatChannelId}
+              onUnreadCountChange={setUnreadChatCount}
+            />
+          </div>
         ) : (
-          /* OVERVIEW SCREEN: Bulletin & Schedule, with Page-Wide Chat positioned right under them */
+          /* OVERVIEW SCREEN: Bulletin & Schedule, with pending action items strip */
           <div className="space-y-6">
+            {/* Pending Tasks Alert Strip */}
+            {pendingTasksCount > 0 && (
+              <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-black shadow-xs shrink-0">
+                    <ListTodo className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-sm font-black text-amber-950">Action Items Pending ({pendingTasksCount})</h4>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">
+                        Response Needed
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-800 font-medium">
+                      {pendingAttendanceCount > 0
+                        ? `You have ${pendingAttendanceCount} match/training appointments waiting for your attendance confirmation.`
+                        : `You have squad call-outs and action items from your coaches.`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActivePortalTab('tasks')}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer self-start sm:self-auto shrink-0 shadow-xs"
+                >
+                  <span>Review Tasks & RSVPs</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* 2 Column Hub: Left = Announcements, Right = Schedule & Attendance */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Announcements & Bulletin */}
@@ -925,47 +1122,6 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             </div>
           </section>
         </div>
-
-        {/* Page-Wide Team Chat Section (Under Team Buttons & Upcoming Schedule) */}
-        <section id="team-chat-section" className="w-full space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-black shadow-2xs">
-                <MessageSquare className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-black text-[var(--navy)] uppercase tracking-wider">
-                    Team Chat Channels
-                  </h3>
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 normal-case tracking-normal">
-                    Page-Wide Squad Room
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 font-semibold">
-                  Public squad grounds for players and parents, plus private coach-only channels
-                </p>
-              </div>
-            </div>
-
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-black">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Real-Time Active</span>
-            </span>
-          </div>
-
-          <div className="w-full">
-            <ChatChannelsView
-              teamId={activeTeamId}
-              teamName={activeTeam?.name || 'My Squad'}
-              currentUserUid={currentUser?.uid || ''}
-              userName={userName}
-              userEmail={userEmail}
-              userRole={userRole}
-              registeredUsers={registeredUsers}
-            />
-          </div>
-        </section>
       </div>
       )}
       </main>

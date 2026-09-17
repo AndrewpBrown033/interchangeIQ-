@@ -436,3 +436,34 @@ export function isCoachRole(role?: string): boolean {
     r === 'assistant coach'
   );
 }
+
+export type TaskType = 'attendance_match' | 'attendance_training' | 'chat_callout' | 'coach_assignment';
+
+export interface TeamTask {
+  id: string;
+  teamId: string;
+  title: string;
+  description?: string;
+  type: TaskType;
+  // For attendance tasks:
+  eventId?: string;
+  eventDate?: string;
+  eventLocation?: string;
+  currentRsvp?: 'going' | 'maybe' | 'unavailable' | 'none';
+  // For chat callout tasks:
+  channelId?: string;
+  channelName?: string;
+  messageId?: string;
+  messageText?: string;
+  authorName?: string;
+  // Assignment & Resolution:
+  targetType?: 'all' | 'player' | 'coaches';
+  assignedUserIds?: string[];
+  dueDate?: string;
+  completed?: boolean;
+  completedAt?: number;
+  completedBy?: string;
+  createdAt: number;
+  createdBy?: string;
+}
+

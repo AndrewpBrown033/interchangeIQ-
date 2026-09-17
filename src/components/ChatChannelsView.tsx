@@ -46,6 +46,8 @@ interface ChatChannelsViewProps {
   userRole?: string;
   registeredUsers: UserProfile[];
   onRefreshUsers?: () => void;
+  initialChannelId?: string;
+  onUnreadCountChange?: (count: number) => void;
 }
 
 export default function ChatChannelsView({
@@ -56,11 +58,14 @@ export default function ChatChannelsView({
   userEmail = '',
   userRole = 'Member',
   registeredUsers,
+  initialChannelId,
+  onUnreadCountChange
 }: ChatChannelsViewProps) {
   const isCoach = isCoachRole(userRole);
 
   const [channels, setChannels] = useState<ChatChannel[]>([]);
-  const [activeChannelId, setActiveChannelId] = useState<string>('');
+  const [activeChannelId, setActiveChannelId] = useState<string>(initialChannelId || '');
+  const [channelUnreadCounts, setChannelUnreadCounts] = useState<Record<string, number>>({});
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageText, setMessageText] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
@@ -178,19 +183,90 @@ export default function ChatChannelsView({
     });
   }, [channels, isCoach, currentUserUid]);
 
-  // Keep activeChannelId pointing to a valid visible channel
+  // Keep activeChannelId pointing to a valid visible channel or initialChannelId
   useEffect(() => {
+    if (initialChannelId && visibleChannels.some((c) => c.id === initialChannelId)) {
+      setActiveChannelId(initialChannelId);
+      return;
+    }
     if (visibleChannels.length > 0) {
       const currentValid = visibleChannels.some((c) => c.id === activeChannelId);
       if (!currentValid) {
         setActiveChannelId(visibleChannels[0].id);
       }
     }
-  }, [visibleChannels, activeChannelId]);
+  }, [visibleChannels, activeChannelId, initialChannelId]);
 
   const activeChannel = useMemo(() => {
     return visibleChannels.find((c) => c.id === activeChannelId) || visibleChannels[0] || null;
   }, [visibleChannels, activeChannelId]);
+
+  // Mark active channel as read whenever activeChannelId changes or messages load
+  useEffect(() => {
+    if (!teamId || !activeChannelId) return;
+    try {
+      localStorage.setItem(`iiq_chat_read_${teamId}_${activeChannelId}`, String(Date.now()));
+    } catch {
+      // ignore
+    }
+    setChannelUnreadCounts((prev) => {
+      if (!prev[activeChannelId]) return prev;
+      const next = { ...prev, [activeChannelId]: 0 };
+      if (onUnreadCountChange) {
+        const total = Object.values(next).reduce((a, b) => a + b, 0);
+        onUnreadCountChange(total);
+      }
+      return next;
+    });
+  }, [teamId, activeChannelId, messages.length, onUnreadCountChange]);
+
+  // Subscribe to visible channels to calculate unread message counts
+  useEffect(() => {
+    if (!teamId || visibleChannels.length === 0) return;
+    const unsubs: (() => void)[] = [];
+
+    visibleChannels.forEach((ch) => {
+      const msgsColRef = collection(db, 'portalTeams', teamId, 'channels', ch.id, 'messages');
+      const q = query(msgsColRef, orderBy('createdAt', 'desc'));
+      const unsub = onSnapshot(q, (snapshot) => {
+        if (ch.id === activeChannelId) {
+          try {
+            localStorage.setItem(`iiq_chat_read_${teamId}_${ch.id}`, String(Date.now()));
+          } catch {
+            // ignore
+          }
+          setChannelUnreadCounts((prev) => ({ ...prev, [ch.id]: 0 }));
+          return;
+        }
+
+        const lastRead = Number(localStorage.getItem(`iiq_chat_read_${teamId}_${ch.id}`) || 0);
+        let unread = 0;
+        snapshot.docs.forEach((d) => {
+          const mData = d.data();
+          const cTime = typeof mData.createdAt === 'number' ? mData.createdAt : (mData.createdAt?.toMillis ? mData.createdAt.toMillis() : 0);
+          if (cTime > lastRead && mData.authorUid !== currentUserUid) {
+            unread++;
+          }
+        });
+
+        setChannelUnreadCounts((prev) => {
+          const next = { ...prev, [ch.id]: unread };
+          if (onUnreadCountChange) {
+            const total = Object.values(next).reduce((a, b) => a + b, 0);
+            onUnreadCountChange(total);
+          }
+          return next;
+        });
+      }, (err) => {
+        console.warn('Could not listen for unread count in channel', ch.id, err);
+      });
+      unsubs.push(unsub);
+    });
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [teamId, visibleChannels, activeChannelId, currentUserUid, onUnreadCountChange]);
 
   // 2. Subscribe to messages for the active channel
   useEffect(() => {
@@ -321,16 +397,19 @@ export default function ChatChannelsView({
       finalAssignedUsers = Array.from(new Set([currentUserUid, ...selectedUserIds]));
     }
 
-    const payload: Omit<ChatChannel, 'id'> = {
+    const payload: Record<string, any> = {
       name: nameClean,
       description: newChannelDesc.trim() || (newChannelType === 'coach_only' ? 'Private channel for coaches only' : 'Public channel for players and parents'),
       teamId,
       type: newChannelType,
-      createdBy: currentUserUid,
+      createdBy: currentUserUid || 'anonymous',
       createdByName: userName || 'Coach',
       createdAt: Date.now(),
-      assignedUserIds: finalAssignedUsers,
     };
+
+    if (finalAssignedUsers && finalAssignedUsers.length > 0) {
+      payload.assignedUserIds = finalAssignedUsers;
+    }
 
     try {
       const docRef = await addDoc(collection(db, 'portalTeams', teamId, 'channels'), payload);
@@ -504,16 +583,24 @@ export default function ChatChannelsView({
                       <span className="truncate">{channel.name}</span>
                     </div>
 
-                    {channel.assignedUserIds && channel.assignedUserIds.length > 0 && (
-                      <span
-                        className={`text-[9px] font-black px-1.5 py-0.5 rounded shrink-0 ${
-                          isActive ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-200 text-slate-600'
-                        }`}
-                        title={`Assigned to ${channel.assignedUserIds.length} users`}
-                      >
-                        {channel.assignedUserIds.length} users
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {channelUnreadCounts[channel.id] > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+                          {channelUnreadCounts[channel.id]}
+                        </span>
+                      )}
+
+                      {channel.assignedUserIds && channel.assignedUserIds.length > 0 && (
+                        <span
+                          className={`text-[9px] font-black px-1.5 py-0.5 rounded shrink-0 ${
+                            isActive ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-200 text-slate-600'
+                          }`}
+                          title={`Assigned to ${channel.assignedUserIds.length} users`}
+                        >
+                          {channel.assignedUserIds.length} users
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -559,13 +646,21 @@ export default function ChatChannelsView({
                           <span className="truncate">{channel.name}</span>
                         </div>
 
-                        <span
-                          className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
-                            isActive ? 'bg-amber-700 text-amber-100' : 'bg-amber-200/80 text-amber-800'
-                          }`}
-                        >
-                          Private
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {channelUnreadCounts[channel.id] > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+                              {channelUnreadCounts[channel.id]}
+                            </span>
+                          )}
+
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
+                              isActive ? 'bg-amber-700 text-amber-100' : 'bg-amber-200/80 text-amber-800'
+                            }`}
+                          >
+                            Private
+                          </span>
+                        </div>
                       </button>
                     );
                   })
