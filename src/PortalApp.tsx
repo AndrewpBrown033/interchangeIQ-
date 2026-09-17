@@ -18,7 +18,8 @@ import {
   ChevronRight,
   Send,
   Pin,
-  ListTodo
+  ListTodo,
+  BookOpen
 } from 'lucide-react';
 import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
@@ -53,7 +54,7 @@ type PortalPost = {
 type RSVP = 'going' | 'maybe' | 'unavailable';
 
 interface PortalAppProps {
-  onSwitchApp?: (app: 'chooser' | 'app' | 'portal') => void;
+  onSwitchApp?: (app: 'chooser' | 'app' | 'portal' | 'training') => void;
 }
 
 export default function PortalApp({ onSwitchApp }: PortalAppProps) {
@@ -538,6 +539,16 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             >
               <Trophy className="w-3.5 h-3.5 text-blue-600" />
               <span>Game Management</span>
+            </button>
+
+            {/* Quick Switch to Training Planner */}
+            <button
+              onClick={() => onSwitchApp ? onSwitchApp('training') : window.location.href = '/training'}
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-black transition cursor-pointer"
+              title="Open Training Planner"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Training Planner</span>
             </button>
 
             {/* Back to Apps selection */}

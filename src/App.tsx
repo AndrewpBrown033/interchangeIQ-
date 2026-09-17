@@ -99,7 +99,7 @@ const parseDrillList = (drillsList: any[]) => {
   }));
 };
 
-export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | 'app' | 'portal') => void } = {}) {
+export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | 'app' | 'portal' | 'training') => void } = {}) {
   // Navigation active tab
   const [activeTab, setActiveTab] = useState<string>('summary');
   const [previousTab, setPreviousTab] = useState<string | null>(null);
@@ -2386,7 +2386,6 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
     { id: 'chat', label: 'Team Chat', icon: <MessageSquare className="w-5 h-5 text-indigo-500" /> },
     { id: 'directory', label: 'Player Lookup', icon: <UserSearch className="w-5 h-5 text-purple-600" /> },
     { id: 'growth', label: 'Player Growth', icon: <TrendingUp className="w-5 h-5 text-emerald-500" /> },
-    { id: 'training', label: 'Training', icon: <BookOpen className="w-5 h-5 text-indigo-400" /> },
     { id: 'history', label: 'History', icon: <History className="w-5 h-5" /> },
     { id: 'scoring', label: 'Scoring', icon: <BarChart3 className="w-5 h-5" /> },
     { id: 'admin', label: 'Admin', icon: <Shield className="w-5 h-5 text-red-400" /> },
@@ -2564,6 +2563,14 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
 
           {/* Quick App Switcher */}
           <div className="px-3 pt-2 pb-2 border-t border-[var(--line)] space-y-1">
+            <button
+              onClick={() => onSwitchApp ? onSwitchApp('training') : window.location.href = '/training'}
+              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer"
+              title="Open Training Planner"
+            >
+              <BookOpen className="w-4 h-4 shrink-0 text-indigo-600" />
+              {(!sidebarCollapsed || mobileMenuOpen) && <span>Training Planner</span>}
+            </button>
             <button
               onClick={() => onSwitchApp ? onSwitchApp('portal') : window.location.href = '/portal'}
               className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer"
