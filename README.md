@@ -108,19 +108,30 @@ npm start
 │   ├── PortalApp.tsx           # Team Portal
 │   ├── TrainingPlannerApp.tsx  # Training Planner
 │   ├── components/             # Screens & feature UI
+│   ├── features/               # Modularization guide + future feature folders
+│   ├── hooks/                  # Shared React hooks
 │   ├── lib/firebase.ts         # Auth + Firestore client
+│   ├── lib/acceptInvite.ts     # Client helper for /api/accept-invite
 │   ├── utils/
-│   │   ├── accessControl.ts    # Portal / feature permissions
+│   │   ├── accessControl.ts
+│   │   ├── drillSerialization.ts
+│   │   ├── rotationHelpers.ts
 │   │   ├── interchangeIQRubric.ts
 │   │   └── aflPositionalRubric.ts
 │   ├── types.ts
 │   └── constants.ts
-├── functions/                  # Firebase Cloud Functions (Express API)
-├── ios/                        # Capacitor iOS shell
-├── server.ts                   # Node Express entry (dev + prod)
+├── functions/
+│   └── src/
+│       ├── api-app.ts          # Shared Express API routes
+│       ├── acceptInvite.ts     # POST /api/accept-invite (Admin SDK)
+│       └── index.ts            # Cloud Function entry
+├── ios/
+├── server.ts                   # Local Node Express entry
 ├── firestore.rules
 └── firebase.json
 ```
+
+See `src/features/README.md` for the recommended extraction path for large screens.
 
 ---
 
@@ -137,7 +148,20 @@ Access is driven by `UserProfile.role`, optional `allowedPortals` / `allowedFeat
 
 Logic lives in `src/utils/accessControl.ts` and is covered by unit tests.
 
-Firestore rules scope `teams/{teamId}` and portal subcollections to users whose profile lists that team (or Admins). See comments in `firestore.rules` for invite-flow caveats and follow-ups.
+### Invite acceptance (secure path)
+
+- Coaches/Admins create **Pending** invite docs under `users/{inviteId}`.
+- The invitee signs in, then the client should call **`POST /api/accept-invite`** with a Firebase ID token (see `src/lib/acceptInvite.ts`).
+- The Cloud Function assigns `role` and `teamIds` from the invite document only (Admin SDK).
+- Firestore rules **block** clients from self-assigning `role` or `teamIds`.
+
+Wire `App.tsx` `handleAcceptInviteConfirm` to `acceptInvite({ inviteId, name })` instead of direct `setDoc`/`deleteDoc` on the profile.
+
+Deploy updated rules after pull:
+
+```bash
+firebase deploy --only firestore:rules
+```
 
 ---
 
@@ -145,27 +169,31 @@ Firestore rules scope `teams/{teamId}` and portal subcollections to users whose 
 
 Merges to `main` / `master` trigger `.github/workflows/firebase-hosting-merge.yml`:
 
-1. `npm install` + functions install  
-2. Build client and functions  
-3. Deploy Functions and Firebase Hosting (`projectId: interchangeiq`)
+1. Install deps  
+2. **Lint** (`tsc --noEmit`)  
+3. **Unit tests** (`vitest`)  
+4. Build client + functions  
+5. Deploy Functions and Firebase Hosting (`projectId: interchangeiq`)
 
 Requires the `FIREBASE_SERVICE_ACCOUNT_INTERCHANGEIQ` secret.
+
+PR checks run via `.github/workflows/ci.yml` (lint + test only).
 
 ---
 
 ## Testing
 
-Unit tests use **Vitest** and target pure helpers first:
+Unit tests use **Vitest**:
 
 - `src/utils/__tests__/accessControl.test.ts`
 - `src/utils/__tests__/interchangeIQRubric.test.ts`
+- `src/utils/__tests__/rotationHelpers.test.ts`
+- `src/utils/__tests__/drillSerialization.test.ts`
 
 ```bash
 npm test
 npm run test:watch
 ```
-
-Add further coverage for rotation math, drill sanitize/parse, and Firestore rules (emulator) as the next step.
 
 ---
 
