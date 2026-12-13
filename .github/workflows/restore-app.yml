@@ -1,0 +1,36 @@
+name: Restore App.tsx from parts
+on:
+  push:
+    paths:
+      - '.restore/App.part0.txt'
+      - '.restore/App.part1.txt'
+      - '.restore/App.part2.txt'
+      - '.restore/trigger'
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble App.tsx
+        run: |
+          cat .restore/App.part0.txt .restore/App.part1.txt .restore/App.part2.txt > src/App.tsx
+          wc -c src/App.tsx
+          head -1 src/App.tsx
+          grep -n "acceptInvite" src/App.tsx | head -5
+      - name: Commit restored App.tsx
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/App.tsx
+          git commit -m "Restore full App.tsx with acceptInvite wire-up" || echo "No changes"
+          git push
+      - name: Cleanup restore parts
+        run: |
+          rm -rf .restore
+          git add -A
+          git commit -m "Remove temporary App.tsx restore parts" || echo "No cleanup needed"
+          git push
