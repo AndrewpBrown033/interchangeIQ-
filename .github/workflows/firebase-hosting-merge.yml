@@ -25,6 +25,12 @@ jobs:
       - name: Install functions dependencies
         run: npm --prefix functions install
 
+      - name: Typecheck (lint)
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
       - name: Build production applet
         run: npm run build
 
