@@ -324,6 +324,7 @@ export interface TeamProfile {
   iconUrl?: string;
   ageGroup?: string;
   defaultPlayingTemplateId?: string;
+  allowedPortals?: ('app' | 'training' | 'portal')[];
 }
 
 export interface SkillAssessment {
@@ -382,6 +383,7 @@ export interface UserProfile {
   invitedAt?: number;
   inviteCode?: string;
   allowedFeatures?: string[];
+  allowedPortals?: ('app' | 'training' | 'portal')[];
 }
 
 export interface TacticalPrompt {

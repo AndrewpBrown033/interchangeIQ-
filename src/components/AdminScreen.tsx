@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { TeamProfile, UserProfile, TacticalPrompt, Player, LineupTemplate, GameHistory, ApiKeySettings, NotificationSettings } from '../types';
 import { DEFAULT_PLAYERS, DEMO_TEAM_ID } from '../constants';
 import { sendPasswordReset } from '../lib/firebase';
+import { getUserAllowedPortals } from '../utils/accessControl';
 import ConfirmModal from './ConfirmModal';
 import TeamEditModal from './TeamEditModal';
 import {
@@ -665,6 +666,7 @@ export default function AdminScreen({
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<'Provisional' | 'Coach' | 'Assistant Coach' | 'Manager' | 'Admin'>('Provisional');
+  const [inviteAllowedPortals, setInviteAllowedPortals] = useState<('app' | 'training' | 'portal')[]>(['app', 'training', 'portal']);
   const [inviteAllowedFeatures, setInviteAllowedFeatures] = useState<string[]>([]);
   const [inviteSelectedTeams, setInviteSelectedTeams] = useState<string[]>(activeTeamId ? [activeTeamId] : []);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
@@ -869,10 +871,12 @@ export default function AdminScreen({
     setInviteName('');
     if (teamId) {
       setInviteRole('Coach');
+      setInviteAllowedPortals(['app', 'training', 'portal']);
       setInviteAllowedFeatures(['training', 'growth', 'jarvis']);
       setInviteSelectedTeams([teamId]);
     } else {
       setInviteRole('Provisional');
+      setInviteAllowedPortals(['portal']);
       setInviteAllowedFeatures([]);
       setInviteSelectedTeams([DEMO_TEAM_ID]);
     }
@@ -882,15 +886,19 @@ export default function AdminScreen({
   const handleInviteRoleChange = (role: 'Provisional' | 'Coach' | 'Assistant Coach' | 'Manager' | 'Admin') => {
     setInviteRole(role);
     if (role === 'Provisional') {
+      setInviteAllowedPortals(['portal']);
       setInviteAllowedFeatures([]);
       setInviteSelectedTeams([DEMO_TEAM_ID]);
     } else if (role === 'Admin' || role === 'Coach') {
+      setInviteAllowedPortals(['app', 'training', 'portal']);
       setInviteAllowedFeatures(['training', 'growth', 'jarvis']);
       setInviteSelectedTeams((prev) => prev.filter((id) => id !== DEMO_TEAM_ID));
     } else if (role === 'Assistant Coach') {
+      setInviteAllowedPortals(['app', 'training', 'portal']);
       setInviteAllowedFeatures(['training', 'growth']);
       setInviteSelectedTeams((prev) => prev.filter((id) => id !== DEMO_TEAM_ID));
     } else {
+      setInviteAllowedPortals(['app', 'portal']);
       setInviteAllowedFeatures(['training']);
       setInviteSelectedTeams((prev) => prev.filter((id) => id !== DEMO_TEAM_ID));
     }
@@ -920,6 +928,7 @@ export default function AdminScreen({
       name: trimmedName,
       role: inviteRole,
       teamIds: inviteSelectedTeams.length > 0 ? inviteSelectedTeams : [DEMO_TEAM_ID],
+      allowedPortals: inviteAllowedPortals,
       allowedFeatures: inviteAllowedFeatures,
       status: 'Pending',
       invitedBy: 'Administrator',
@@ -1215,6 +1224,36 @@ export default function AdminScreen({
           ? currentFeatures.filter((f) => f !== featureKey)
           : [...currentFeatures, featureKey];
         return { ...u, allowedFeatures: newFeatures };
+      }
+      return u;
+    });
+    onUpdateUsers(updated);
+  };
+
+  const handleToggleUserPortal = (uid: string, portalId: 'app' | 'training' | 'portal') => {
+    const updated = users.map((u) => {
+      if (u.uid === uid) {
+        const currentPortals = getUserAllowedPortals(u);
+        const exists = currentPortals.includes(portalId);
+        const newPortals = exists
+          ? currentPortals.filter((p) => p !== portalId)
+          : [...currentPortals, portalId];
+        return { ...u, allowedPortals: newPortals };
+      }
+      return u;
+    });
+    onUpdateUsers(updated);
+  };
+
+  const handleToggleRolePortal = (role: string, portalId: 'app' | 'training' | 'portal') => {
+    const updated = users.map((u) => {
+      if (u.role === role) {
+        const currentPortals = getUserAllowedPortals(u);
+        const exists = currentPortals.includes(portalId);
+        const newPortals = exists
+          ? currentPortals.filter((p) => p !== portalId)
+          : [...currentPortals, portalId];
+        return { ...u, allowedPortals: newPortals };
       }
       return u;
     });
@@ -1622,10 +1661,10 @@ export default function AdminScreen({
               <div>
                 <h3 className="font-black text-sm text-[var(--navy)] flex items-center gap-2">
                   <Shield className="w-4 h-4 text-emerald-600" />
-                  <span>Turn On / Off Features by Role Group</span>
+                  <span>Access Control & Permissions by Role Group</span>
                 </h3>
                 <p className="text-xs text-gray-500 font-semibold mt-0.5">
-                  Batch toggle module access (Training, Growth, JARVIS) for all coaches assigned to a specific role group across the platform.
+                  Batch configure Portal access (Game Management, Training Planner, Team Portal) and individual feature permissions across all coaches in each role group.
                 </p>
               </div>
             </div>
@@ -1636,54 +1675,102 @@ export default function AdminScreen({
                 { role: 'Assistant Coach', label: 'Assistant Coaches' },
                 { role: 'Manager', label: 'Managers' },
               ].map((roleGroup) => (
-                <div key={`role-group-${roleGroup.role}`} className="p-3.5 bg-gray-50/70 rounded-xl border border-gray-200 space-y-2.5">
+                <div key={`role-group-${roleGroup.role}`} className="p-3.5 bg-gray-50/70 rounded-xl border border-gray-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-gray-900 uppercase tracking-wide">{roleGroup.label}</span>
                     <span className="text-[10px] font-bold text-gray-400">
                       {users.filter((u) => u.role === roleGroup.role).length} user(s)
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { key: 'training', label: 'Train', icon: <BookOpen className="w-3 h-3 text-indigo-600" /> },
-                      { key: 'growth', label: 'Growth', icon: <TrendingUp className="w-3 h-3 text-emerald-600" /> },
-                      { key: 'jarvis', label: 'JARVIS', icon: <Bot className="w-3 h-3 text-purple-600" /> },
-                    ].map((feat) => {
-                      const usersInRole = users.filter((u) => u.role === roleGroup.role);
-                      const enabledCount = usersInRole.filter((u) => {
-                        const current = u.allowedFeatures ?? (
-                          u.role === 'Coach' ? ['training', 'growth', 'jarvis'] : u.role === 'Assistant Coach' ? ['training', 'growth'] : []
-                        );
-                        return current.includes(feat.key);
-                      }).length;
-                      const isAllEnabled = usersInRole.length > 0 && enabledCount === usersInRole.length;
 
-                      return (
-                        <button
-                          key={`role-feat-${roleGroup.role}-${feat.key}`}
-                          type="button"
-                          onClick={() => handleToggleRoleFeature(roleGroup.role, feat.key)}
-                          className={`px-2 py-2 rounded-lg text-xs font-bold border transition flex flex-col items-center justify-center gap-1 cursor-pointer ${
-                            isAllEnabled
-                              ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                              : enabledCount > 0
-                              ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                              : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'
-                          }`}
-                          title={`Toggle ${feat.label} for all ${roleGroup.label}`}
-                        >
-                          <div className="flex items-center gap-1">
-                            {feat.icon}
-                            <span className="text-[11px] font-bold">{feat.label}</span>
-                          </div>
-                          <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
-                            isAllEnabled ? 'bg-emerald-200 text-emerald-900' : enabledCount > 0 ? 'bg-amber-200 text-amber-900' : 'bg-gray-100 text-gray-500'
-                          }`}>
-                            {isAllEnabled ? 'ON' : enabledCount > 0 ? `${enabledCount} ON` : 'OFF'}
-                          </span>
-                        </button>
-                      );
-                    })}
+                  {/* Portal Permissions */}
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
+                      Portal Access
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {[
+                        { key: 'app' as const, label: 'Game App' },
+                        { key: 'training' as const, label: 'Training' },
+                        { key: 'portal' as const, label: 'Team Portal' },
+                      ].map((portal) => {
+                        const usersInRole = users.filter((u) => u.role === roleGroup.role);
+                        const enabledCount = usersInRole.filter((u) => getUserAllowedPortals(u).includes(portal.key)).length;
+                        const isAllEnabled = usersInRole.length > 0 && enabledCount === usersInRole.length;
+
+                        return (
+                          <button
+                            key={`role-portal-${roleGroup.role}-${portal.key}`}
+                            type="button"
+                            onClick={() => handleToggleRolePortal(roleGroup.role, portal.key)}
+                            className={`px-1.5 py-1.5 rounded-lg text-[10px] font-bold border transition flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                              isAllEnabled
+                                ? 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100'
+                                : enabledCount > 0
+                                ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                                : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'
+                            }`}
+                            title={`Toggle ${portal.label} Portal for all ${roleGroup.label}`}
+                          >
+                            <span className="truncate">{portal.label}</span>
+                            <span className={`text-[8px] font-black px-1 py-0.2 rounded ${
+                              isAllEnabled ? 'bg-blue-200 text-blue-900' : enabledCount > 0 ? 'bg-amber-200 text-amber-900' : 'bg-gray-100 text-gray-500'
+                            }`}>
+                              {isAllEnabled ? 'ON' : enabledCount > 0 ? `${enabledCount} ON` : 'OFF'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Module Feature Permissions */}
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
+                      Feature Permissions
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {[
+                        { key: 'training', label: 'Train', icon: <BookOpen className="w-3 h-3 text-indigo-600" /> },
+                        { key: 'growth', label: 'Growth', icon: <TrendingUp className="w-3 h-3 text-emerald-600" /> },
+                        { key: 'jarvis', label: 'JARVIS', icon: <Bot className="w-3 h-3 text-purple-600" /> },
+                      ].map((feat) => {
+                        const usersInRole = users.filter((u) => u.role === roleGroup.role);
+                        const enabledCount = usersInRole.filter((u) => {
+                          const current = u.allowedFeatures ?? (
+                            u.role === 'Coach' ? ['training', 'growth', 'jarvis'] : u.role === 'Assistant Coach' ? ['training', 'growth'] : []
+                          );
+                          return current.includes(feat.key);
+                        }).length;
+                        const isAllEnabled = usersInRole.length > 0 && enabledCount === usersInRole.length;
+
+                        return (
+                          <button
+                            key={`role-feat-${roleGroup.role}-${feat.key}`}
+                            type="button"
+                            onClick={() => handleToggleRoleFeature(roleGroup.role, feat.key)}
+                            className={`px-1.5 py-1.5 rounded-lg text-[10px] font-bold border transition flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                              isAllEnabled
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                                : enabledCount > 0
+                                ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                                : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'
+                            }`}
+                            title={`Toggle ${feat.label} for all ${roleGroup.label}`}
+                          >
+                            <div className="flex items-center gap-0.5">
+                              {feat.icon}
+                              <span className="truncate">{feat.label}</span>
+                            </div>
+                            <span className={`text-[8px] font-black px-1 py-0.2 rounded ${
+                              isAllEnabled ? 'bg-emerald-200 text-emerald-900' : enabledCount > 0 ? 'bg-amber-200 text-amber-900' : 'bg-gray-100 text-gray-500'
+                            }`}>
+                              {isAllEnabled ? 'ON' : enabledCount > 0 ? `${enabledCount} ON` : 'OFF'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -2382,66 +2469,134 @@ export default function AdminScreen({
                         </div>
                       )}
 
-                      {/* Feature Permissions for this user */}
-                      <div className="pt-2 border-t border-dashed border-gray-100">
-                        <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
-                          <span className="text-[10px] font-black uppercase text-gray-500">
-                            Turn On / Off Features for {u.name}
-                          </span>
-                          {u.role === 'Admin' ? (
-                            <span className="text-[9px] font-bold text-red-500 bg-red-50 px-1.5 py-0.5 rounded">
-                              Admin Full Clearance
+                      {/* Portal & Feature Permissions for this user */}
+                      <div className="pt-2 border-t border-dashed border-gray-100 space-y-2">
+                        {/* Portals Access */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
+                            <span className="text-[10px] font-black uppercase text-gray-500">
+                              Portals Permitted
                             </span>
-                          ) : (
-                            <span className="text-[9px] text-gray-400 font-bold">
-                              Click feature to enable or disable
+                            <span className="text-[9px] text-gray-400 font-semibold">
+                              Controls access to suites and their linked features
                             </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { key: 'training', label: 'Training Module', icon: <BookOpen className="w-3.5 h-3.5 text-indigo-600" /> },
-                            { key: 'growth', label: 'Player Growth', icon: <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> },
-                            { key: 'jarvis', label: 'JARVIS AI', icon: <Bot className="w-3.5 h-3.5 text-purple-600" /> },
-                          ].map((feat) => {
-                            const isAllowed = u.role === 'Admin' || (
-                              u.allowedFeatures
-                                ? u.allowedFeatures.includes(feat.key)
-                                : (u.role === 'Coach' ? true : u.role === 'Assistant Coach' ? feat.key !== 'jarvis' : false)
-                            );
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              {
+                                key: 'app' as const,
+                                label: 'Game Management',
+                                desc: 'Match Day Suite'
+                              },
+                              {
+                                key: 'training' as const,
+                                label: 'Training Planner',
+                                desc: 'Tactical Drill Studio & Drills (disabling hides Drills, Growth, & Skill Testing)'
+                              },
+                              {
+                                key: 'portal' as const,
+                                label: 'Team Portal',
+                                desc: 'Squad Hub & Tasks (disabling hides Team Chat in Game App)'
+                              },
+                            ].map((portal) => {
+                              const userPortals = getUserAllowedPortals(u);
+                              const isPermitted = u.role === 'Admin' || userPortals.includes(portal.key);
 
-                            return (
-                              <button
-                                key={`user-feat-${u.uid}-${feat.key}`}
-                                disabled={u.role === 'Admin'}
-                                onClick={() => {
-                                  confirmToggle(
-                                    isAllowed ? `Turn Off ${feat.label} for ${u.name}?` : `Turn On ${feat.label} for ${u.name}?`,
+                              return (
+                                <button
+                                  key={`user-portal-${u.uid}-${portal.key}`}
+                                  disabled={u.role === 'Admin'}
+                                  onClick={() => {
+                                    confirmToggle(
+                                      isPermitted ? `Revoke ${portal.label} for ${u.name}?` : `Grant ${portal.label} for ${u.name}?`,
+                                      isPermitted
+                                        ? `Revoking ${portal.label} will disable associated features (${portal.desc}) for ${u.name}.`
+                                        : `Grant ${u.name} access to ${portal.label} (${portal.desc}).`,
+                                      () => handleToggleUserPortal(u.uid, portal.key),
+                                      !isPermitted,
+                                      'bg-blue-600'
+                                    );
+                                  }}
+                                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                                    isPermitted
+                                      ? 'bg-blue-50 text-blue-950 border-blue-300 shadow-2xs'
+                                      : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600'
+                                  }`}
+                                  title={portal.desc}
+                                >
+                                  <span>{portal.label}</span>
+                                  <span className={`px-1.5 py-0.5 text-[9px] font-black uppercase rounded ${
+                                    isPermitted ? 'bg-blue-200 text-blue-900' : 'bg-gray-200 text-gray-500'
+                                  }`}>
+                                    {isPermitted ? 'ENABLED' : 'DISABLED'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Feature Permissions */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
+                            <span className="text-[10px] font-black uppercase text-gray-500">
+                              Module Features
+                            </span>
+                            {u.role === 'Admin' ? (
+                              <span className="text-[9px] font-bold text-red-500 bg-red-50 px-1.5 py-0.5 rounded">
+                                Admin Full Clearance
+                              </span>
+                            ) : (
+                              <span className="text-[9px] text-gray-400 font-bold">
+                                Individual feature overrides
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { key: 'training', label: 'Training Module', icon: <BookOpen className="w-3.5 h-3.5 text-indigo-600" /> },
+                              { key: 'growth', label: 'Player Growth', icon: <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> },
+                              { key: 'jarvis', label: 'JARVIS AI', icon: <Bot className="w-3.5 h-3.5 text-purple-600" /> },
+                            ].map((feat) => {
+                              const isAllowed = u.role === 'Admin' || (
+                                u.allowedFeatures
+                                  ? u.allowedFeatures.includes(feat.key)
+                                  : (u.role === 'Coach' ? true : u.role === 'Assistant Coach' ? feat.key !== 'jarvis' : false)
+                              );
+
+                              return (
+                                <button
+                                  key={`user-feat-${u.uid}-${feat.key}`}
+                                  disabled={u.role === 'Admin'}
+                                  onClick={() => {
+                                    confirmToggle(
+                                      isAllowed ? `Turn Off ${feat.label} for ${u.name}?` : `Turn On ${feat.label} for ${u.name}?`,
+                                      isAllowed
+                                        ? `Remove ${u.name}'s access to ${feat.label}?`
+                                        : `Grant ${u.name} access to ${feat.label}?`,
+                                      () => handleToggleUserFeature(u.uid, feat.key),
+                                      !isAllowed,
+                                      'bg-indigo-600'
+                                    );
+                                  }}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed ${
                                     isAllowed
-                                      ? `Remove ${u.name}'s access to ${feat.label}?`
-                                      : `Grant ${u.name} access to ${feat.label}?`,
-                                    () => handleToggleUserFeature(u.uid, feat.key),
-                                    !isAllowed,
-                                    'bg-indigo-600'
-                                  );
-                                }}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed ${
-                                  isAllowed
-                                    ? 'bg-emerald-50 text-emerald-950 border-emerald-300 shadow-2xs'
-                                    : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600'
-                                }`}
-                                title={u.role === 'Admin' ? 'Admins have full access' : `Turn ${feat.label} ${isAllowed ? 'OFF' : 'ON'} for ${u.name}`}
-                              >
-                                {feat.icon}
-                                <span>{feat.label}</span>
-                                <span className={`px-1.5 py-0.5 text-[9px] font-black uppercase rounded ${
-                                  isAllowed ? 'bg-emerald-200 text-emerald-900' : 'bg-gray-200 text-gray-500'
-                                }`}>
-                                  {isAllowed ? 'ENABLED' : 'DISABLED'}
-                                </span>
-                              </button>
-                            );
-                          })}
+                                      ? 'bg-emerald-50 text-emerald-950 border-emerald-300 shadow-2xs'
+                                      : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600'
+                                  }`}
+                                  title={u.role === 'Admin' ? 'Admins have full access' : `Turn ${feat.label} ${isAllowed ? 'OFF' : 'ON'} for ${u.name}`}
+                                >
+                                  {feat.icon}
+                                  <span>{feat.label}</span>
+                                  <span className={`px-1.5 py-0.5 text-[9px] font-black uppercase rounded ${
+                                    isAllowed ? 'bg-emerald-200 text-emerald-900' : 'bg-gray-200 text-gray-500'
+                                  }`}>
+                                    {isAllowed ? 'ENABLED' : 'DISABLED'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
 
@@ -4479,45 +4634,86 @@ export default function AdminScreen({
               </div>
 
               {inviteRole !== 'Admin' && inviteRole !== 'Provisional' && (
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400">
-                    Granted Feature Permissions
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { key: 'training', label: 'Training', desc: 'Drills & Plans', icon: <BookOpen className="w-3.5 h-3.5 text-indigo-600" /> },
-                      { key: 'growth', label: 'Player Growth', desc: 'Assessments', icon: <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> },
-                      { key: 'jarvis', label: 'JARVIS AI', desc: 'Tactical AI', icon: <Bot className="w-3.5 h-3.5 text-purple-600" /> },
-                    ].map((feat) => {
-                      const isChecked = inviteAllowedFeatures.includes(feat.key);
-                      return (
-                        <button
-                          key={`invite-feat-${feat.key}`}
-                          type="button"
-                          onClick={() => {
-                            setInviteAllowedFeatures((prev) =>
-                              prev.includes(feat.key)
-                                ? prev.filter((k) => k !== feat.key)
-                                : [...prev, feat.key]
-                            );
-                          }}
-                          className={`p-2.5 border rounded-xl flex flex-col items-start gap-1 transition cursor-pointer text-left ${
-                            isChecked
-                              ? 'border-blue-500 bg-blue-50/40 text-blue-900 shadow-2xs'
-                              : 'border-gray-200 bg-white text-gray-400 hover:bg-gray-50'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between w-full">
-                            <div className="flex items-center gap-1.5">
-                              {feat.icon}
-                              <span className="text-[10px] font-black tracking-wider uppercase">{feat.label}</span>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400">
+                      Permitted Portals
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { key: 'app' as const, label: 'Game App', desc: 'Match Day Suite' },
+                        { key: 'training' as const, label: 'Training Planner', desc: 'Drills & Growth' },
+                        { key: 'portal' as const, label: 'Team Portal', desc: 'Squad & Chat' },
+                      ].map((portal) => {
+                        const isChecked = inviteAllowedPortals.includes(portal.key);
+                        return (
+                          <button
+                            key={`invite-portal-${portal.key}`}
+                            type="button"
+                            onClick={() => {
+                              setInviteAllowedPortals((prev) =>
+                                prev.includes(portal.key)
+                                  ? prev.filter((p) => p !== portal.key)
+                                  : [...prev, portal.key]
+                              );
+                            }}
+                            className={`p-2.5 border rounded-xl flex flex-col items-start gap-1 transition cursor-pointer text-left ${
+                              isChecked
+                                ? 'border-blue-500 bg-blue-50/40 text-blue-900 shadow-2xs'
+                                : 'border-gray-200 bg-white text-gray-400 hover:bg-gray-50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <span className="text-[10px] font-black tracking-wider uppercase">{portal.label}</span>
+                              <span className={`w-2 h-2 rounded-full ${isChecked ? 'bg-blue-600' : 'bg-gray-300'}`} />
                             </div>
-                            <span className={`w-2 h-2 rounded-full ${isChecked ? 'bg-blue-600' : 'bg-gray-300'}`} />
-                          </div>
-                          <span className="text-[9px] text-gray-500 font-semibold">{feat.desc}</span>
-                        </button>
-                      );
-                    })}
+                            <span className="text-[9px] text-gray-500 font-semibold">{portal.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400">
+                      Granted Feature Permissions
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { key: 'training', label: 'Training', desc: 'Drills & Plans', icon: <BookOpen className="w-3.5 h-3.5 text-indigo-600" /> },
+                        { key: 'growth', label: 'Player Growth', desc: 'Assessments', icon: <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> },
+                        { key: 'jarvis', label: 'JARVIS AI', desc: 'Tactical AI', icon: <Bot className="w-3.5 h-3.5 text-purple-600" /> },
+                      ].map((feat) => {
+                        const isChecked = inviteAllowedFeatures.includes(feat.key);
+                        return (
+                          <button
+                            key={`invite-feat-${feat.key}`}
+                            type="button"
+                            onClick={() => {
+                              setInviteAllowedFeatures((prev) =>
+                                prev.includes(feat.key)
+                                  ? prev.filter((k) => k !== feat.key)
+                                  : [...prev, feat.key]
+                              );
+                            }}
+                            className={`p-2.5 border rounded-xl flex flex-col items-start gap-1 transition cursor-pointer text-left ${
+                              isChecked
+                                ? 'border-emerald-500 bg-emerald-50/40 text-emerald-900 shadow-2xs'
+                                : 'border-gray-200 bg-white text-gray-400 hover:bg-gray-50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <div className="flex items-center gap-1.5">
+                                {feat.icon}
+                                <span className="text-[10px] font-black tracking-wider uppercase">{feat.label}</span>
+                              </div>
+                              <span className={`w-2 h-2 rounded-full ${isChecked ? 'bg-emerald-600' : 'bg-gray-300'}`} />
+                            </div>
+                            <span className="text-[9px] text-gray-500 font-semibold">{feat.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}

@@ -7,7 +7,8 @@ import { DEFAULT_PLAYERS, DEFAULT_DRILLS, DEFAULT_GROWTH_RECORDS, APP_VERSION, n
 
 // Firebase Integrations
 import { auth, db, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, ensureFirebaseAuthSession, User } from './lib/firebase';
-import { doc, setDoc, getDoc, onSnapshot, collection, deleteDoc, getDocs } from 'firebase/firestore';
+import { doc, setDoc, getDoc, onSnapshot, collection, deleteDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { hasFeatureAccess, hasPortalAccess } from './utils/accessControl';
 
 // Screens imports
 import SummaryScreen from './components/SummaryScreen';
@@ -33,7 +34,7 @@ import ChatChannelsView from './components/ChatChannelsView';
 import {
   LayoutDashboard, Play, RefreshCw, Users, History, BarChart3,
   BookOpen, Shield, ShieldCheck, Settings, Menu, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, X, Download, Lock, LogOut, TrendingUp, ShieldAlert, Bot, Landmark, Terminal, ArrowLeft,
-  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2, UserSearch, CalendarDays, LayoutGrid, MessageSquare
+  Sparkles, CheckCircle2, Cloud, CloudOff, Loader2, UserSearch, CalendarDays, LayoutGrid, MessageSquare, Search
 } from 'lucide-react';
 
 // Helper functions to serialize/deserialize Drill steps to avoid nested arrays in Firestore
@@ -105,6 +106,8 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
   const [previousTab, setPreviousTab] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuSearch, setMobileMenuSearch] = useState('');
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
 
   // Global Squad / Match stats
   const [players, setPlayers] = useState<Player[]>(() => {
@@ -2104,6 +2107,7 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
       setActiveTab(resolvedTab);
     }
     setMobileMenuOpen(false);
+    setMobileMenuSearch('');
 
     // Auto-minimise left menu for high-density tactical screens (rotations, gameday, training, scoring)
     if (AUTO_MINIMIZE_TABS.has(resolvedTab)) {
@@ -2350,30 +2354,69 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
   const currentUserRole = matchedUserProfile?.role === 'Head Coach' ? 'Coach' : (matchedUserProfile?.role || 'Coach');
 
   // Role & User Feature Access Permissions Check
-  // Admin role has universal clearance; other users/coaches use allowedFeatures or role defaults
-  const userAllowedFeatures = matchedUserProfile?.allowedFeatures ?? (
-    matchedUserProfile?.role === 'Admin' || matchedUserProfile?.role === 'Coach' || matchedUserProfile?.role === 'Head Coach'
-      ? ['training', 'growth', 'jarvis']
-      : matchedUserProfile?.role === 'Assistant Coach'
-      ? ['training', 'growth']
-      : []
-  );
+  // Admins have universal clearance; other users/coaches use allowedPortals and allowedFeatures
+  // If user lacks 'portal' portal access, Team Chat is disabled in Game Management.
+  // If user lacks 'training' portal access, Training Drills, Player Growth, and Skill Testing are disabled.
+  const isChatEnabled = hasFeatureAccess('chat', matchedUserProfile, activeTeamProfile);
+  const isTrainingEnabled = hasFeatureAccess('training', matchedUserProfile, activeTeamProfile) && (activeTeamProfile?.showTraining !== false);
+  const isGrowthEnabled = hasFeatureAccess('growth', matchedUserProfile, activeTeamProfile) && (activeTeamProfile?.showPlayerGrowth !== false);
+  const isJarvisEnabled = hasFeatureAccess('jarvis', matchedUserProfile, activeTeamProfile) && (activeTeamProfile?.showJarvis !== false);
+  const isSkillTestingEnabled = hasFeatureAccess('skill_testing', matchedUserProfile, activeTeamProfile);
 
-  const userHasTraining = currentUserRole === 'Admin' || userAllowedFeatures.includes('training');
-  const userHasGrowth = currentUserRole === 'Admin' || userAllowedFeatures.includes('growth');
-  const userHasJarvis = currentUserRole === 'Admin' || userAllowedFeatures.includes('jarvis');
+  // Background unread chat listener for active team
+  useEffect(() => {
+    if (!activeTeamId || !isChatEnabled) {
+      setUnreadChatCount(0);
+      return;
+    }
 
-  // Feature toggles combined with active team toggles (default to true if active team hasn't explicitly disabled it)
-  const isTrainingEnabled = userHasTraining && (activeTeamProfile?.showTraining !== false);
-  const isGrowthEnabled = userHasGrowth && (activeTeamProfile?.showPlayerGrowth !== false);
-  const isJarvisEnabled = userHasJarvis && (activeTeamProfile?.showJarvis !== false);
+    const channelsRef = collection(db, 'portalTeams', activeTeamId, 'channels');
+    const unsubChannels = onSnapshot(channelsRef, (chanSnap) => {
+      const channelIds: string[] = [];
+      chanSnap.forEach((doc) => channelIds.push(doc.id));
+      if (channelIds.length === 0) {
+        setUnreadChatCount(0);
+        return;
+      }
+
+      let totalUnread = 0;
+      const unsubsMsg: (() => void)[] = [];
+      channelIds.forEach((cId) => {
+        const lastRead = parseInt(localStorage.getItem(`team_chat_last_read_${cId}`) || '0', 10);
+        const msgsRef = collection(db, 'portalTeams', activeTeamId, 'channels', cId, 'messages');
+        const q = query(msgsRef, orderBy('createdAt', 'desc'), limit(20));
+        const uMsg = onSnapshot(q, (mSnap) => {
+          let cUnread = 0;
+          mSnap.forEach((mDoc) => {
+            const data = mDoc.data();
+            const createdAt = typeof data.createdAt === 'number' ? data.createdAt : (data.createdAt?.toMillis ? data.createdAt.toMillis() : 0);
+            if (createdAt > lastRead && data.authorUid !== currentUser?.uid) {
+              cUnread++;
+            }
+          });
+          totalUnread += cUnread;
+          setUnreadChatCount(totalUnread);
+        }, () => {});
+        unsubsMsg.push(uMsg);
+      });
+
+      return () => {
+        unsubsMsg.forEach((u) => u());
+      };
+    }, () => {});
+
+    return () => {
+      unsubChannels();
+    };
+  }, [activeTeamId, isChatEnabled, currentUser?.uid]);
 
   useEffect(() => {
     if (activeTab === 'jarvis' && !isJarvisEnabled) setActiveTab('summary');
     if (activeTab === 'growth' && !isGrowthEnabled) setActiveTab('summary');
     if (activeTab === 'training' && !isTrainingEnabled) setActiveTab('summary');
+    if (activeTab === 'chat' && !isChatEnabled) setActiveTab('summary');
     if (activeTab === 'directory' && (matchedUserProfile?.teamIds || []).length === 0) setActiveTab('summary');
-  }, [activeTab, isJarvisEnabled, isGrowthEnabled, isTrainingEnabled, matchedUserProfile]);
+  }, [activeTab, isJarvisEnabled, isGrowthEnabled, isTrainingEnabled, isChatEnabled, matchedUserProfile]);
 
   // Nav configuration
   const allNavItems = [
@@ -2396,11 +2439,16 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
     if (item.id === 'jarvis') return isJarvisEnabled;
     if (item.id === 'growth') return isGrowthEnabled;
     if (item.id === 'training') return isTrainingEnabled;
+    if (item.id === 'chat') return isChatEnabled;
     // Only worth showing once the coach is actually assigned to more than
     // one team — with a single team it's just a duplicate of Team View.
     if (item.id === 'directory') return (matchedUserProfile?.teamIds || []).length > 0;
     return true;
   });
+
+  const filteredNavItems = mobileMenuSearch.trim()
+    ? navItems.filter((item) => item.label.toLowerCase().includes(mobileMenuSearch.toLowerCase().trim()))
+    : navItems;
 
   if (isTimedOut) {
     return (
@@ -2456,24 +2504,43 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
     <div className={`min-h-screen bg-[var(--bg)] transition-all ps-0 overflow-x-hidden ${sidebarCollapsed ? 'lg:ps-20' : 'lg:ps-60'}`}>
       
       {/* Mobile / Tablet top navigation header */}
-      <header className="flex lg:hidden items-center justify-between px-4 py-3 bg-white border-b border-[var(--line)] sticky top-0 z-40 ios-header shadow-2xs">
-        <button
-          onClick={() => setActiveTab('summary')}
-          className="flex items-center gap-2.5 cursor-pointer focus:outline-none text-left min-w-0"
-        >
-          <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-blue-600 shadow-2xs shrink-0 overflow-hidden p-0.5">
-            {activeTeamProfile?.logoUrl || activeTeamProfile?.iconUrl ? (
-              <img src={activeTeamProfile.logoUrl || activeTeamProfile.iconUrl} alt={activeTeamProfile.name} className="w-full h-full object-contain" />
-            ) : (
-              <TrendingUp className="w-5 h-5" strokeWidth={2.5} />
-            )}
-          </div>
-          <span className="font-black text-sm tracking-tight text-[var(--navy)] truncate max-w-[140px] sm:max-w-[200px]">
-            {activeTeamProfile?.name || 'InterchangeIQ'}
-          </span>
-        </button>
+      <header className="flex lg:hidden items-center justify-between px-3.5 py-2.5 bg-white border-b border-[var(--line)] sticky top-0 z-40 ios-header shadow-2xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            onClick={() => setActiveTab('summary')}
+            className="flex items-center gap-2 cursor-pointer focus:outline-none text-left min-w-0"
+          >
+            <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-blue-600 shadow-2xs shrink-0 overflow-hidden p-0.5">
+              {activeTeamProfile?.logoUrl || activeTeamProfile?.iconUrl ? (
+                <img src={activeTeamProfile.logoUrl || activeTeamProfile.iconUrl} alt={activeTeamProfile.name} className="w-full h-full object-contain" />
+              ) : (
+                <TrendingUp className="w-5 h-5" strokeWidth={2.5} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <span className="font-black text-xs sm:text-sm tracking-tight text-[var(--navy)] block truncate max-w-[110px] sm:max-w-[160px]">
+                {activeTeamProfile?.name || 'InterchangeIQ'}
+              </span>
+              <span className="text-[10px] text-blue-600 font-black block truncate leading-none mt-0.5">
+                {allNavItems.find(i => i.id === activeTab)?.label || 'Dashboard'}
+              </span>
+            </div>
+          </button>
+        </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Quick Tab Switcher Pill on Mobile */}
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-black rounded-lg transition cursor-pointer"
+            title="Switch View"
+          >
+            <span className="truncate max-w-[80px] text-[11px]">
+              {allNavItems.find(i => i.id === activeTab)?.label || 'Menu'}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 text-blue-600" />
+          </button>
+
           <button
             onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
             title="Choose App"
@@ -2490,98 +2557,184 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
           </button>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 text-gray-600 hover:text-gray-900 cursor-pointer rounded-lg hover:bg-gray-100"
+            className="p-2 text-gray-700 hover:text-gray-900 cursor-pointer rounded-lg hover:bg-gray-100 relative"
             title="Open Menu"
+            aria-label="Open navigation menu"
           >
             <Menu className="w-5.5 h-5.5" />
+            {unreadChatCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+            )}
           </button>
         </div>
       </header>
 
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[55] lg:hidden transition-opacity duration-200"
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setMobileMenuSearch('');
+          }}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar navigation */}
-      <aside className={`fixed inset-y-0 left-0 bg-white border-r border-[var(--line)] flex flex-col justify-between z-40 transition-all ios-sidebar ${
-        sidebarCollapsed ? 'w-16 lg:w-20' : 'w-60'
-      } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <div>
-          {/* Logo Brand */}
-          <div className="flex items-center justify-between p-4 border-b border-[var(--line)]">
-            <button
-              onClick={() => {
-                setActiveTab('summary');
-                setMobileMenuOpen(false);
-              }}
-              className="flex items-center gap-3 cursor-pointer text-left focus:outline-none"
-            >
-              <div className="w-9 h-9 rounded-xl bg-white border border-gray-150 flex items-center justify-center text-blue-600 shadow-sm shrink-0">
-                <TrendingUp className="w-5.5 h-5.5" strokeWidth={2.5} />
+      <aside
+        className={`fixed inset-y-0 left-0 bg-white border-r border-[var(--line)] flex flex-col z-[60] lg:z-30 transition-all duration-300 ease-out h-[100dvh] max-h-[100dvh] overflow-hidden ${
+          sidebarCollapsed ? 'w-16 lg:w-20' : 'w-[85vw] max-w-xs sm:w-80 lg:w-60'
+        } ${mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}`}
+      >
+        {/* Header - Fixed/Pinned */}
+        <div className="shrink-0 flex items-center justify-between p-4 border-b border-[var(--line)] bg-white">
+          <button
+            onClick={() => {
+              setActiveTab('summary');
+              setMobileMenuOpen(false);
+              setMobileMenuSearch('');
+            }}
+            className="flex items-center gap-3 cursor-pointer text-left focus:outline-none min-w-0"
+          >
+            <div className="w-9 h-9 rounded-xl bg-white border border-gray-150 flex items-center justify-center text-blue-600 shadow-sm shrink-0">
+              <TrendingUp className="w-5.5 h-5.5" strokeWidth={2.5} />
+            </div>
+            {(!sidebarCollapsed || mobileMenuOpen) && (
+              <div className="min-w-0">
+                <h1 className="text-sm font-black text-[var(--navy)] tracking-tight truncate">InterchangeIQ</h1>
+                <span className="text-[10px] text-[var(--muted)] font-bold block truncate">making coaching easier {APP_VERSION}</span>
               </div>
-              {!sidebarCollapsed && (
-                <div>
-                  <h1 className="text-sm font-black text-[var(--navy)] tracking-tight">InterchangeIQ</h1>
-                  <span className="text-[10px] text-[var(--muted)] font-bold">making coaching easier {APP_VERSION}</span>
-                </div>
-              )}
-            </button>
-            {/* Desktop toggle collapse arrow */}
-            <button
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="hidden lg:flex p-1 hover:bg-gray-100 rounded-lg text-gray-400"
-            >
-              {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-            </button>
-            {/* Mobile / Tablet close toggle */}
-            <button
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex lg:hidden p-1 hover:bg-gray-100 rounded-lg text-gray-400"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+            )}
+          </button>
 
+          {/* Desktop toggle collapse arrow */}
+          <button
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            className="hidden lg:flex p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-600 transition cursor-pointer"
+            title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+          >
+            {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
 
+          {/* Mobile / Tablet close toggle */}
+          <button
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setMobileMenuSearch('');
+            }}
+            className="flex lg:hidden p-2 hover:bg-gray-100 text-gray-500 hover:text-gray-800 rounded-xl transition cursor-pointer"
+            aria-label="Close menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-          {/* Navigation Links */}
-          <nav className="p-3 space-y-1">
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
+        {/* Quick Search Filter on Mobile & Expanded Desktop */}
+        {(!sidebarCollapsed || mobileMenuOpen) && (
+          <div className="shrink-0 px-3 pt-3 pb-1 bg-white">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={mobileMenuSearch}
+                onChange={(e) => setMobileMenuSearch(e.target.value)}
+                placeholder="Find feature (e.g. Scoring, Admin)..."
+                className="w-full bg-gray-50 hover:bg-gray-100/80 focus:bg-white border border-gray-200 focus:border-blue-500 rounded-xl pl-8 pr-8 py-2 text-xs font-semibold text-gray-800 placeholder-gray-400 outline-none transition"
+              />
+              {mobileMenuSearch && (
                 <button
-                  key={item.id}
-                  onClick={() => handleSelectTab(item.id)}
-                  className={`w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl font-black text-xs transition ${
-                    isActive
-                      ? 'bg-blue-50 text-[var(--blue)] shadow-xs'
-                      : 'text-[var(--muted)] hover:bg-gray-50 hover:text-[var(--ink)]'
-                  }`}
+                  onClick={() => setMobileMenuSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-gray-400 hover:text-gray-600 rounded-full"
                 >
-                  <span className="shrink-0">{item.icon}</span>
-                  {(!sidebarCollapsed || mobileMenuOpen) && <span>{item.label}</span>}
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Scrollable Middle Container with smooth touch scrolling */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-2 space-y-4">
+          {/* Navigation Links */}
+          <nav className="space-y-1">
+            {filteredNavItems.length === 0 ? (
+              <div className="py-6 text-center text-xs text-gray-400">
+                No matching features found for "{mobileMenuSearch}"
+              </div>
+            ) : (
+              filteredNavItems.map((item) => {
+                const isActive = activeTab === item.id;
+                const isChat = item.id === 'chat';
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handleSelectTab(item.id)}
+                    className={`w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl font-black text-xs transition relative min-h-[44px] cursor-pointer ${
+                      isActive
+                        ? 'bg-blue-50 text-[var(--blue)] shadow-xs'
+                        : 'text-[var(--muted)] hover:bg-gray-50 hover:text-[var(--ink)] active:bg-gray-100'
+                    }`}
+                  >
+                    <div className="relative shrink-0 flex items-center justify-center">
+                      {item.icon}
+                      {isChat && unreadChatCount > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-xs animate-pulse">
+                          {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                        </span>
+                      )}
+                    </div>
+                    {(!sidebarCollapsed || mobileMenuOpen) && (
+                      <div className="flex items-center justify-between flex-1 min-w-0">
+                        <span className="truncate">{item.label}</span>
+                        {isChat && unreadChatCount > 0 && (
+                          <span className="px-1.5 py-0.5 bg-red-500 text-white text-[10px] font-black rounded-full">
+                            {unreadChatCount}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
           </nav>
 
           {/* Quick App Switcher */}
-          <div className="px-3 pt-2 pb-2 border-t border-[var(--line)] space-y-1">
+          <div className="pt-2 border-t border-[var(--line)] space-y-1.5">
+            {(!sidebarCollapsed || mobileMenuOpen) && (
+              <div className="px-3 pb-0.5 text-[10px] uppercase font-black tracking-wider text-gray-400">
+                Switch Application
+              </div>
+            )}
             <button
-              onClick={() => onSwitchApp ? onSwitchApp('training') : window.location.href = '/training'}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSwitchApp ? onSwitchApp('training') : (window.location.href = '/training');
+              }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-black text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer min-h-[44px]"
               title="Open Training Planner"
             >
               <BookOpen className="w-4 h-4 shrink-0 text-indigo-600" />
               {(!sidebarCollapsed || mobileMenuOpen) && <span>Training Planner</span>}
             </button>
             <button
-              onClick={() => onSwitchApp ? onSwitchApp('portal') : window.location.href = '/portal'}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSwitchApp ? onSwitchApp('portal') : (window.location.href = '/portal');
+              }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer min-h-[44px]"
               title="Open Team Portal"
             >
               <CalendarDays className="w-4 h-4 shrink-0 text-emerald-600" />
               {(!sidebarCollapsed || mobileMenuOpen) && <span>Team Portal</span>}
             </button>
             <button
-              onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
-              className="w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-500 hover:bg-slate-100 transition cursor-pointer"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSwitchApp ? onSwitchApp('chooser') : (window.location.href = '/');
+              }}
+              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[11px] font-bold text-slate-500 hover:bg-slate-100 transition cursor-pointer min-h-[40px]"
               title="Choose App"
             >
               <LayoutGrid className="w-4 h-4 shrink-0" />
@@ -2590,9 +2743,9 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
           </div>
         </div>
 
-        {/* User Card inside Sidebar */}
-        {sidebarCollapsed ? (
-          <div className="p-3 border-t border-[var(--line)] bg-gray-50/50 flex flex-col items-center gap-3 py-4">
+        {/* User Card inside Sidebar - Pinned at bottom */}
+        {sidebarCollapsed && !mobileMenuOpen ? (
+          <div className="shrink-0 p-3 border-t border-[var(--line)] bg-gray-50/80 flex flex-col items-center gap-3 py-4">
             <div className="w-8 h-8 rounded-full bg-blue-100 text-[var(--blue)] flex items-center justify-center font-black text-xs" title={userName}>
               {userName ? userName.slice(0, 2).toUpperCase() : 'CO'}
             </div>
@@ -2605,7 +2758,7 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
             </button>
           </div>
         ) : (
-          <div className="p-4 border-t border-[var(--line)] bg-gray-50/50 flex items-center justify-between gap-2">
+          <div className="shrink-0 p-4 border-t border-[var(--line)] bg-gray-50/95 flex items-center justify-between gap-2 pb-[calc(env(safe-area-inset-bottom)+12px)]">
             <div className="min-w-0">
               <b className="text-xs text-[var(--ink)] font-black block truncate">{userName}</b>
               {userEmail && <span className="text-[10px] text-blue-600 font-semibold block truncate">{userEmail}</span>}
@@ -2617,14 +2770,14 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
               <button
                 onClick={() => handleLogout('Locked screen manually via sidebar.')}
                 title="Lock Screen"
-                className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-gray-700 transition shrink-0 cursor-pointer"
+                className="p-2 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-gray-700 transition shrink-0 cursor-pointer"
               >
                 <Lock className="w-4 h-4" />
               </button>
               <button
                 onClick={() => handleLogout('Logged out manually via sidebar.')}
                 title="Log Out"
-                className="p-1.5 hover:bg-red-50 rounded-lg text-gray-500 hover:text-red-600 transition shrink-0 cursor-pointer"
+                className="p-2 hover:bg-red-50 rounded-lg text-gray-500 hover:text-red-600 transition shrink-0 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -2838,6 +2991,7 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
             activeTeamId={activeTeamId}
             userTeamIds={matchedUserProfile?.teamIds || []}
             onSyncPlayerToTeams={syncPlayerAcrossTeams}
+            hasTrainingAccess={isSkillTestingEnabled}
           />
         )}
         {activeTab === 'chat' && (
@@ -2850,6 +3004,7 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
               userEmail={userEmail}
               userRole={currentUserRole}
               registeredUsers={users}
+              onUnreadCountChange={setUnreadChatCount}
             />
           </div>
         )}
@@ -3211,32 +3366,41 @@ export default function App({ onSwitchApp }: { onSwitchApp?: (app: 'chooser' | '
       )}
 
       {/* Mobile / Tablet Bottom Navigation Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 z-50 flex items-center justify-around px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+8px)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md bg-white/95">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 border-t border-gray-200 z-50 flex items-center justify-around px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+8px)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md">
         {[
           { id: 'summary', label: 'Summary', icon: <LayoutDashboard className="w-5 h-5" /> },
           { id: 'lineup', label: 'Game Day', icon: <Play className="w-5 h-5 text-[var(--green)]" /> },
           { id: 'rotations', label: 'Rotations', icon: <RefreshCw className="w-5 h-5 text-[var(--cyan)]" /> },
-          { id: 'scoring', label: 'Scoring', icon: <BarChart3 className="w-5 h-5 text-amber-500" /> },
+          { id: 'team', label: 'Squad', icon: <Users className="w-5 h-5 text-blue-600" /> },
           { id: 'more', label: 'More', icon: <Menu className="w-5 h-5" />, action: () => setMobileMenuOpen(true) }
         ].map((item) => {
-          const isActive = activeTab === item.id;
           const isMore = item.id === 'more';
+          const isSecondaryTab = !['summary', 'lineup', 'rotations', 'team'].includes(activeTab);
+          const isActive = isMore ? isSecondaryTab : activeTab === item.id;
           
+          // Display the active secondary tab's icon/label on the 5th button if coach navigated to one
+          const activeSecondaryItem = isSecondaryTab && isMore ? allNavItems.find(n => n.id === activeTab) : null;
+          const displayLabel = activeSecondaryItem ? activeSecondaryItem.label : item.label;
+          const displayIcon = activeSecondaryItem ? activeSecondaryItem.icon : item.icon;
+
           return (
             <button
               key={item.id}
               onClick={isMore ? item.action : () => handleSelectTab(item.id)}
               className={`flex-1 flex flex-col items-center justify-center py-1 select-none cursor-pointer transition-all active:scale-95 ${
                 isActive 
-                  ? 'text-blue-600 font-extrabold scale-105' 
+                  ? 'text-blue-600 font-extrabold' 
                   : 'text-gray-400 font-semibold hover:text-gray-600'
               }`}
             >
-              <div className={`transition-transform duration-150 ${isActive ? 'scale-110 text-blue-600' : ''}`}>
-                {item.icon}
+              <div className={`transition-transform duration-150 relative ${isActive ? 'scale-110 text-blue-600' : ''}`}>
+                {displayIcon}
+                {isMore && unreadChatCount > 0 && !isActive && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
+                )}
               </div>
-              <span className="text-[10px] mt-1 tracking-tight leading-none">
-                {item.label}
+              <span className="text-[10px] mt-1 tracking-tight leading-none truncate max-w-[64px]">
+                {displayLabel}
               </span>
             </button>
           );
