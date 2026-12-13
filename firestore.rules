@@ -1,30 +1,17 @@
 rules_version = '2';
 
 // -----------------------------------------------------------------------
-// IMPORTANT — read before deploying
+// InterchangeIQ Firestore security rules
 // -----------------------------------------------------------------------
-// The previous version of this file was `allow read, write: if true;` for
-// every document — anyone with a team's document id could read or edit it,
-// including its full player roster. These rules scope `teams/{teamId}`
-// access to users whose own `users/{uid}` profile lists that team in
-// `teamIds` (or who have the 'Admin' role), which is what makes "a player
-// isn't visible if they're not on your team" an actual server-side
-// guarantee instead of just something the UI happens to hide.
+// teams/* and portalTeams/* are scoped to users whose profile lists that
+// team (or Admins).
 //
-// The `users` collection is left more permissively readable/writable by
-// any signed-in user, because the app currently does client-side account
-// de-duplication and invite-acceptance that read/write other users' docs
-// directly (see App.tsx's onAuthStateChanged handler and
-// handleAcceptInvite). Locking that down further without breaking those
-// flows would need moving that merge logic into a Cloud Function first —
-// happy to help with that as a follow-up.
-//
-// Test this in the Firebase Emulator Suite or the Rules Playground against
-// your real data shapes (including the Demo team and pending invites)
-// before deploying to production — I can't run these against your live
-// project from here, so I can't guarantee no login/invite flow regresses.
-// The previous fully-open rules are saved at firestore.rules.original.bak
-// in case you need to roll back quickly.
+// users/*:
+//   - Invite acceptance (role + teamIds assignment) goes through the
+//     Cloud Function POST /api/accept-invite (Admin SDK — bypasses rules).
+//   - Clients may NOT self-assign role or teamIds.
+//   - Coaches/Admins may create Pending invite documents.
+//   - Self-registration is limited to Provisional/Player/Parent with no teams.
 // -----------------------------------------------------------------------
 
 service cloud.firestore {
@@ -57,63 +44,76 @@ service cloud.firestore {
         && (myProfile().role in ['Coach', 'Head Coach', 'Assistant Coach', 'Admin', 'Manager']);
     }
 
-    // A team's document holds that team's entire roster (players), lineup,
-    // rotations, history, etc. Only a coach assigned to this team (present
-    // in their own users/{uid}.teamIds) — or an Admin — may read or write
-    // it. This is what keeps a player who isn't on your team out of reach,
-    // even if you somehow got hold of the team's document id.
+    function isSelfRegRole() {
+      return request.resource.data.role in ['Provisional', 'Player', 'Parent'];
+    }
+
+    function teamIdsUnchanged() {
+      return request.resource.data.teamIds == resource.data.teamIds;
+    }
+
+    function roleUnchanged() {
+      return request.resource.data.role == resource.data.role;
+    }
+
     match /teams/{teamId} {
       allow read, update, delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
-      // Allow an authenticated user to create a brand-new team doc for
-      // themselves (e.g. first-time setup) — it won't be readable by them
-      // again afterwards unless their profile is updated to include it.
       allow create: if isSignedIn();
-
     }
 
-    // Profiles remain readable for the current client-side directory sync,
-    // but profile writes are restricted. In particular, a signed-in user
-    // cannot promote themselves to Admin or assign themselves to a team.
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && (isAdmin() ||
-        (uid == request.auth.uid && request.resource.data.role != 'Admin') ||
-        (uid == request.auth.uid && request.resource.data.role == 'Admin' &&
-         request.resource.data.inviteCode is string &&
-         exists(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)) &&
-         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.status == 'Pending' &&
-         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.email == request.auth.token.email &&
-         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.role == 'Admin' &&
-         get(/databases/$(database)/documents/users/invite-$(request.resource.data.inviteCode)).data.teamIds == request.resource.data.teamIds));
-      allow update: if isAdmin() ||
-        (isSignedIn() && uid == request.auth.uid &&
-         request.resource.data.role == resource.data.role &&
-         request.resource.data.teamIds == resource.data.teamIds);
-      // Invite acceptance consumes a pending invite owned by the signed-in
-      // email. Admins may also delete profiles from the admin console.
-      allow delete: if isSignedIn() && (isAdmin() ||
-        (resource.data.status == 'Pending' &&
-         resource.data.email == request.auth.token.email));
+
+      // Create:
+      //  - Admins: any profile
+      //  - Coaches/Managers: Pending invite docs only
+      //  - Self: limited roles, no team membership (invite accept is server-side)
+      allow create: if isAdmin()
+        || (isCoachOrAdmin()
+            && request.resource.data.status == 'Pending'
+            && request.resource.data.email is string)
+        || (isSignedIn()
+            && uid == request.auth.uid
+            && isSelfRegRole()
+            && (!('teamIds' in request.resource.data)
+                || request.resource.data.teamIds.size() == 0));
+
+      // Update:
+      //  - Admins: anything
+      //  - Self: may edit profile fields but NOT role or teamIds
+      //    (those change only via /api/accept-invite Admin SDK or Admin console)
+      allow update: if isAdmin()
+        || (isSignedIn()
+            && uid == request.auth.uid
+            && roleUnchanged()
+            && teamIdsUnchanged());
+
+      // Delete:
+      //  - Admins
+      //  - Invitee may remove their own Pending invite doc (cleanup)
+      allow delete: if isAdmin()
+        || (isSignedIn()
+            && resource.data.status == 'Pending'
+            && resource.data.email == request.auth.token.email);
     }
 
-    // Portal data is intentionally separate from game-management records.
-    // Access still follows the same assigned-team boundary.
     match /portalTeams/{teamId} {
       allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
       allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
 
       match /posts/{postId} {
         allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
-        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && request.resource.data.authorUid == request.auth.uid;
+        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+          && request.resource.data.authorUid == request.auth.uid;
       }
 
       match /events/{eventId} {
         allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
         allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
-        allow update: if isAdmin() ||
-          (isSignedIn() && teamId in myTeamIds() &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps']) &&
-           request.resource.data.rsvps[request.auth.uid] in ['going', 'maybe', 'unavailable']);
+        allow update: if isAdmin()
+          || (isSignedIn() && teamId in myTeamIds()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps'])
+              && request.resource.data.rsvps[request.auth.uid] in ['going', 'maybe', 'unavailable']);
         allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && isCoachOrAdmin();
       }
 
@@ -124,41 +124,33 @@ service cloud.firestore {
         allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) && isCoachOrAdmin();
       }
 
-      // Team Chat Channels:
-      // Public chat ground: players, parents, and coaches assigned to the team can view & chat.
-      // Coach-only channel: strictly hidden and restricted to coaches and admins.
-      // Channel membership: to be added or participate, user must be assigned to the team.
       match /channels/{channelId} {
-        allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-          (resource.data.type != 'coach_only' || isCoachOrAdmin());
+        allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+          && (resource.data.type != 'coach_only' || isCoachOrAdmin());
 
-        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-          (request.resource.data.type != 'coach_only' || isCoachOrAdmin()) &&
-          request.resource.data.createdBy == request.auth.uid;
+        allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+          && (request.resource.data.type != 'coach_only' || isCoachOrAdmin())
+          && request.resource.data.createdBy == request.auth.uid;
 
-        allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-          (resource.data.createdBy == request.auth.uid || isCoachOrAdmin()) &&
-          (request.resource.data.type != 'coach_only' || isCoachOrAdmin());
+        allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+          && (resource.data.createdBy == request.auth.uid || isCoachOrAdmin())
+          && (request.resource.data.type != 'coach_only' || isCoachOrAdmin());
 
-        allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-          (resource.data.createdBy == request.auth.uid || isCoachOrAdmin());
+        allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+          && (resource.data.createdBy == request.auth.uid || isCoachOrAdmin());
 
         match /messages/{messageId} {
           allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
-
-          allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-            request.resource.data.authorUid == request.auth.uid;
-
-          allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-            (resource.data.authorUid == request.auth.uid || isCoachOrAdmin());
-
-          allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin()) &&
-            (resource.data.authorUid == request.auth.uid || isCoachOrAdmin());
+          allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+            && request.resource.data.authorUid == request.auth.uid;
+          allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+            && (resource.data.authorUid == request.auth.uid || isCoachOrAdmin());
+          allow delete: if isSignedIn() && (teamId in myTeamIds() || isAdmin())
+            && (resource.data.authorUid == request.auth.uid || isCoachOrAdmin());
         }
       }
     }
 
-    // Deny everything else by default rather than falling back to open access.
     match /{document=**} {
       allow read, write: if false;
     }
