@@ -1,5 +1,9 @@
 import { onRequest } from "firebase-functions/v2/https";
 import { app } from "./api-app";
+import { registerAcceptInviteRoute } from "./acceptInvite";
+
+// Privileged invite acceptance (Admin SDK) — role/teamIds assigned server-side only.
+registerAcceptInviteRoute(app);
 
 // Deployed as the "api" Cloud Function. firebase.json rewrites
 // /api/** on Hosting to this function, so requests like
