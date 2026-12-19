@@ -353,11 +353,11 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             </div>
           </div>
 
-          {/* Center Tabs: Studio / Library / Session Plans */}
+          {/* Center Tabs: Studio / Library / Session Plans / Strength */}
           <div className="hidden lg:flex items-center bg-slate-900/90 border border-slate-800 p-1 rounded-2xl shadow-inner">
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'viewer'
                   ? 'bg-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -369,7 +369,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'library' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'library'
                   ? 'bg-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -381,7 +381,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'plans' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'plans'
                   ? 'bg-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -389,6 +389,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             >
               <Clock className="w-3.5 h-3.5" />
               <span>Session Plans</span>
+            </button>
+
+            <button
+              onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                trainingState.view === 'strength'
+                  ? 'bg-indigo-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              <Dumbbell className="w-3.5 h-3.5" />
+              <span>Strength</span>
             </button>
           </div>
 
@@ -492,20 +504,20 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
         </div>
 
         {/* Mobile Sub-Navigation Bar */}
-        <div className="flex lg:hidden items-center justify-between gap-1 pt-2.5 mt-2 border-t border-slate-800/80">
+        <div className="flex lg:hidden items-center justify-between gap-1 pt-2.5 mt-2 border-t border-slate-800/80 overflow-x-auto scrollbar-none">
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-black text-center transition ${
+            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
               trainingState.view === 'viewer'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-400 hover:bg-slate-800'
             }`}
           >
-            Tactical Studio
+            Studio
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'library' })}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-black text-center transition ${
+            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
               trainingState.view === 'library'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-400 hover:bg-slate-800'
@@ -515,13 +527,23 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'plans' })}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-black text-center transition ${
+            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
               trainingState.view === 'plans'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-400 hover:bg-slate-800'
             }`}
           >
-            Session Plans
+            Plans
+          </button>
+          <button
+            onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
+            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+              trainingState.view === 'strength'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            Strength
           </button>
         </div>
       </header>

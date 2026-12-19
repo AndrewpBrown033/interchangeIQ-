@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Drill, TrainingState, ApiKeySettings, FieldViewMode, DiagramSpec } from '../types';
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import DrillDimensionControls from './DrillDimensionControls';
+import StrengthProgramView from './StrengthProgramView';
 import {
   Play,
   Pause,
@@ -35,7 +36,8 @@ import {
   ArrowRightLeft,
   Compass,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Dumbbell
 } from 'lucide-react';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
@@ -1062,7 +1064,7 @@ export default function TrainingScreen({
   const currentStep = activeDrillSteps[trainingState.step] || activeDrillSteps[0] || ['Step', ''];
 
   return (
-    <div id="training-section" className="space-y-5">
+    <div id="training-section" className="space-y-5 text-slate-900">
       {/* Header Banner aligned with InterchangeIQ Theme */}
       <div className="bg-gradient-to-r from-[#1E293B] via-[#0F172A] to-[#1E222A] p-5 rounded-3xl border border-slate-700/60 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
@@ -1083,6 +1085,8 @@ export default function TrainingScreen({
               <span>
                 {trainingState.view === 'plans'
                   ? 'Training & Session Plans'
+                  : trainingState.view === 'strength'
+                  ? 'Girls U/12–U/16 Speed & Jump Strength'
                   : trainingState.view === 'viewer'
                   ? activeDrill?.title
                   : 'Tactical Drill Studio'}
@@ -1091,6 +1095,8 @@ export default function TrainingScreen({
             <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1 max-w-2xl">
               {trainingState.view === 'plans'
                 ? 'Structure your match-week training blocks and track drill durations.'
+                : trainingState.view === 'strength'
+                ? 'Age-appropriate resistance workouts for sprint acceleration and vertical leap with biomechanical movement diagrams.'
                 : trainingState.view === 'viewer'
                 ? `Dynamic animated drill with customizable pitch framing, real-time AFL dimensions, and continuous handball loops.`
                 : 'Browse Australian Rules tactical formations, multi-ball continuous loops, and coaching blueprints.'}
@@ -1101,7 +1107,7 @@ export default function TrainingScreen({
           <div className="flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-lg flex-wrap sm:flex-nowrap">
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'library'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1113,7 +1119,7 @@ export default function TrainingScreen({
 
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'viewer'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1125,7 +1131,7 @@ export default function TrainingScreen({
 
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'plans'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1133,6 +1139,18 @@ export default function TrainingScreen({
             >
               <FolderHeart className="w-4 h-4" />
               <span>Session Plans</span>
+            </button>
+
+            <button
+              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'strength' })}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                trainingState.view === 'strength'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Dumbbell className="w-4 h-4" />
+              <span>Strength Program</span>
             </button>
           </div>
         </div>
@@ -2276,10 +2294,13 @@ export default function TrainingScreen({
         </div>
       )}
 
+      {/* VIEW 4: GIRLS U/12 - U/16 SPEED & VERTICAL STRENGTH PROGRAM */}
+      {trainingState.view === 'strength' && <StrengthProgramView />}
+
       {/* MODAL: ADD / EDIT DRILL (With Dynamic Dimensions & AI Import) */}
       {showAddEditModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[2000] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-full max-w-2xl border border-slate-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white text-slate-900 rounded-3xl w-full max-w-2xl border border-slate-200 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <h3 className="text-lg font-black text-slate-900">
                 {editingDrill ? `Edit Drill: ${editingDrill.title}` : 'Create Tactical Training Drill'}
@@ -2314,7 +2335,7 @@ export default function TrainingScreen({
                 onChange={(e) => setImportRawText(e.target.value)}
                 placeholder="Paste coaching notes, sequence descriptions, or drill text here..."
                 rows={3}
-                className="w-full p-2.5 text-xs border border-indigo-200 bg-white rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-slate-400"
+                className="w-full p-2.5 text-xs border border-indigo-200 bg-white rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-slate-400"
               />
               {importError && (
                 <div className="p-3 bg-red-50/90 border border-red-200 rounded-xl space-y-2">
@@ -2376,7 +2397,7 @@ export default function TrainingScreen({
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g. 6-Man Continuous Loop Handball"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white font-semibold focus:outline-none"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-400 font-semibold focus:outline-none"
                 />
               </div>
 
@@ -2390,7 +2411,7 @@ export default function TrainingScreen({
                     value={formCat}
                     onChange={(e) => setFormCat(e.target.value)}
                     placeholder="Handball"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-400 font-semibold"
                   />
                 </div>
                 <div>
@@ -2402,7 +2423,7 @@ export default function TrainingScreen({
                     min="1"
                     value={formMins}
                     onChange={(e) => setFormMins(parseInt(e.target.value, 10) || 10)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 font-semibold"
                   />
                 </div>
                 <div>
@@ -2414,7 +2435,7 @@ export default function TrainingScreen({
                     value={formPlayers}
                     onChange={(e) => setFormPlayers(e.target.value)}
                     placeholder="6 players"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-400 font-semibold"
                   />
                 </div>
               </div>
@@ -2431,7 +2452,7 @@ export default function TrainingScreen({
                     <select
                       value={formFieldView}
                       onChange={(e) => setFormFieldView(e.target.value as FieldViewMode)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-900"
                     >
                       <option value="centre_square">🎯 Centre Square (50m × 50m)</option>
                       <option value="half">⚡ Half Field (85m × 120m)</option>
@@ -2447,7 +2468,7 @@ export default function TrainingScreen({
                       max="160"
                       value={formLengthM}
                       onChange={(e) => setFormLengthM(parseInt(e.target.value, 10) || 30)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-900"
                     />
                   </div>
                   <div>
@@ -2458,7 +2479,7 @@ export default function TrainingScreen({
                       max="135"
                       value={formWidthM}
                       onChange={(e) => setFormWidthM(parseInt(e.target.value, 10) || 20)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-900"
                     />
                   </div>
                 </div>
@@ -2472,7 +2493,7 @@ export default function TrainingScreen({
                   value={formOverview}
                   onChange={(e) => setFormOverview(e.target.value)}
                   rows={2}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium bg-white text-slate-900 placeholder:text-slate-400"
                 />
               </div>
 
@@ -2485,7 +2506,7 @@ export default function TrainingScreen({
                   value={formCoachingNote}
                   onChange={(e) => setFormCoachingNote(e.target.value)}
                   placeholder="e.g. Straight legs are reset points between diagonal passes"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-900 placeholder:text-slate-400"
                 />
               </div>
 
@@ -2502,14 +2523,14 @@ export default function TrainingScreen({
                         value={step[0]}
                         onChange={(e) => handleStepChange(idx, 0, e.target.value)}
                         placeholder={`Step ${idx + 1} Title`}
-                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-black"
+                        className="w-full px-2 py-1 bg-white text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-lg text-xs font-black"
                       />
                       <textarea
                         value={step[1]}
                         onChange={(e) => handleStepChange(idx, 1, e.target.value)}
                         placeholder="Description..."
                         rows={1}
-                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium resize-none"
+                        className="w-full px-2 py-1 bg-white text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-lg text-xs font-medium resize-none"
                       />
                     </div>
                     <button

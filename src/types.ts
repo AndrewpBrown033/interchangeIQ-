@@ -291,7 +291,7 @@ export interface Drill {
 }
 
 export interface TrainingState {
-  view: 'library' | 'viewer' | 'plans';
+  view: 'library' | 'viewer' | 'plans' | 'strength';
   filter: string;
   activeId: string;
   step: number;

@@ -12,7 +12,6 @@ import type { UserProfile, TeamProfile } from '../../types';
 const store = new Map<string, string>();
 beforeEach(() => {
   store.clear();
-  // @ts-expect-error test polyfill
   globalThis.localStorage = {
     getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
     setItem: (k: string, v: string) => {

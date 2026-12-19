@@ -18,6 +18,7 @@ function RootApp() {
     if (queryApp === 'game' || queryApp === 'app' || rawPath === '/app') return 'app';
     if (queryApp === 'portal' || rawPath === '/portal') return 'portal';
     if (queryApp === 'training' || queryApp === 'drills' || rawPath === '/training' || rawPath === '/drills') return 'training';
+    if (params.get('invite') || params.get('mode') === 'resetPassword') return 'app';
     return 'chooser';
   };
 
