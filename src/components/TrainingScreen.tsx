@@ -3,6 +3,7 @@ import { Drill, TrainingState, ApiKeySettings, FieldViewMode, DiagramSpec } from
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import DrillDimensionControls from './DrillDimensionControls';
 import StrengthProgramView from './StrengthProgramView';
+import GirlsTrainingTimeline from './GirlsTrainingTimeline';
 import {
   Play,
   Pause,
@@ -37,7 +38,9 @@ import {
   Compass,
   ChevronLeft,
   ChevronRight,
-  Dumbbell
+  Dumbbell,
+  CalendarDays,
+  SlidersHorizontal
 } from 'lucide-react';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
@@ -98,6 +101,10 @@ export default function TrainingScreen({
   const [drillWidthM, setDrillWidthM] = useState<number>(20);
   const [showDimensionLines, setShowDimensionLines] = useState<boolean>(true);
   const [scalePlayers, setScalePlayers] = useState<boolean>(true);
+  const [boardTheme, setBoardTheme] = useState<'blueprint' | 'turf'>('blueprint');
+  const [showStudioToolbox, setShowStudioToolbox] = useState<boolean>(false);
+  const [drillTimerSec, setDrillTimerSec] = useState<number>(0);
+  const [drillTimerRunning, setDrillTimerRunning] = useState<boolean>(false);
 
   // Edit/Add Form states
   const [formTitle, setFormTitle] = useState('');
@@ -191,6 +198,21 @@ export default function TrainingScreen({
       setSaveSuccessMsg(null);
     }
   }, [activeDrill?.id]);
+
+  // Countdown timer for active drill block
+  useEffect(() => {
+    if (!drillTimerRunning || drillTimerSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setDrillTimerSec((prev) => {
+        if (prev <= 1) {
+          setDrillTimerRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [drillTimerRunning, drillTimerSec]);
 
   // Update working diagram locally and store draft in local storage without triggering cloud sync
   const handleUpdateDiagram = (newDiagram: DiagramSpec) => {
@@ -1087,9 +1109,11 @@ export default function TrainingScreen({
                   ? 'Training & Session Plans'
                   : trainingState.view === 'strength'
                   ? 'Girls U/12–U/16 Speed & Jump Strength'
+                  : trainingState.view === 'timeline'
+                  ? 'Girls Weekly Training Plan Timeline'
                   : trainingState.view === 'viewer'
                   ? activeDrill?.title
-                  : 'Tactical Drill Studio'}
+                  : 'Football Drill Library'}
               </span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1 max-w-2xl">
@@ -1097,17 +1121,19 @@ export default function TrainingScreen({
                 ? 'Structure your match-week training blocks and track drill durations.'
                 : trainingState.view === 'strength'
                 ? 'Age-appropriate resistance workouts for sprint acceleration and vertical leap with biomechanical movement diagrams.'
+                : trainingState.view === 'timeline'
+                ? 'Interactive weekly schedule and 6-week progression connecting football field drills, sprint speed, vertical leap, and match recovery.'
                 : trainingState.view === 'viewer'
-                ? `Dynamic animated drill with customizable pitch framing, real-time AFL dimensions, and continuous handball loops.`
+                ? 'Technical blueprint drill stage with live step choreography, scaled AFL pitch dimensions, and field designer.'
                 : 'Browse Australian Rules tactical formations, multi-ball continuous loops, and coaching blueprints.'}
             </p>
           </div>
 
-          {/* Navigation Mode Pill Tabs */}
-          <div className="flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-lg flex-wrap sm:flex-nowrap">
+          {/* Navigation Mode Tabs */}
+          <div className="flex items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-lg flex-wrap sm:flex-nowrap">
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'library'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1119,7 +1145,7 @@ export default function TrainingScreen({
 
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'viewer'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1131,7 +1157,7 @@ export default function TrainingScreen({
 
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'plans'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1143,7 +1169,7 @@ export default function TrainingScreen({
 
             <button
               onClick={() => onUpdateTrainingState({ ...trainingState, view: 'strength' })}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'strength'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -1151,6 +1177,18 @@ export default function TrainingScreen({
             >
               <Dumbbell className="w-4 h-4" />
               <span>Strength Program</span>
+            </button>
+
+            <button
+              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'timeline' })}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                trainingState.view === 'timeline'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+              <span>Girls Timeline</span>
             </button>
           </div>
         </div>
@@ -1220,7 +1258,7 @@ export default function TrainingScreen({
                   key={drill.id}
                   className="bg-white rounded-3xl border border-[var(--line)] overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group"
                 >
-                  {/* Miniature Animated SVG Preview */}
+                  {/* Miniature Animated Blueprint SVG Preview */}
                   <div
                     onClick={() =>
                       onUpdateTrainingState({
@@ -1230,7 +1268,7 @@ export default function TrainingScreen({
                         step: 0,
                       })
                     }
-                    className="h-48 bg-[#1B381A] relative cursor-pointer overflow-hidden border-b border-slate-100"
+                    className="h-48 bg-[#0B1324] relative cursor-pointer overflow-hidden border-b border-slate-800"
                   >
                     <TrainingDiagramCanvas
                       drill={drill}
@@ -1243,11 +1281,12 @@ export default function TrainingScreen({
                       widthM={dWid}
                       showDimensionLines={false}
                       scalePlayers={false}
+                      boardTheme={boardTheme}
                     />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition flex items-center justify-center">
-                      <span className="opacity-0 group-hover:opacity-100 transition duration-200 px-3 py-1.5 bg-slate-900/90 text-amber-400 text-xs font-black rounded-xl shadow-lg flex items-center gap-1.5">
-                        <Play className="w-3.5 h-3.5 fill-amber-400" />
-                        <span>Launch Studio</span>
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition flex items-center justify-center">
+                      <span className="opacity-0 group-hover:opacity-100 transition duration-200 px-3 py-1.5 bg-slate-900/95 text-sky-400 border border-slate-700 text-xs font-black rounded-xl shadow-lg flex items-center gap-1.5">
+                        <Play className="w-3.5 h-3.5 fill-sky-400" />
+                        <span>Launch Blueprint Studio</span>
                       </span>
                     </div>
                   </div>
@@ -1255,23 +1294,16 @@ export default function TrainingScreen({
                   {/* Card Content Body */}
                   <div className="p-5 flex-1 flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 rounded-md">
+                      <div className="flex items-center justify-between gap-2 mb-1.5 text-[11px] font-bold text-slate-500">
+                        <span className="uppercase tracking-wider text-indigo-700 font-black">
                           {drill.cat}
                         </span>
-                        <div className="flex items-center gap-2 text-[11px] font-extrabold text-slate-500">
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-slate-400" />
-                            {drill.mins}m
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Users className="w-3 h-3 text-slate-400" />
-                            {drill.players}
-                          </span>
-                        </div>
+                        <span className="font-mono tabular-nums">
+                          {drill.mins}m · {drill.players}
+                        </span>
                       </div>
 
-                      <h3 className="text-base font-black text-slate-900 leading-snug mb-2 group-hover:text-amber-600 transition">
+                      <h3 className="text-base font-black text-slate-900 leading-snug mb-2 group-hover:text-indigo-700 transition">
                         {drill.title}
                       </h3>
 
@@ -1280,8 +1312,8 @@ export default function TrainingScreen({
                       </p>
 
                       {drill.coachingNote && (
-                        <div className="p-2.5 bg-amber-50/80 border border-amber-200/70 rounded-xl mb-4 text-[11px] font-bold text-amber-900 leading-snug line-clamp-2">
-                          💡 {drill.coachingNote}
+                        <div className="p-2.5 bg-sky-50 border border-sky-200/80 rounded-xl mb-4 text-[11px] font-semibold text-sky-950 leading-snug line-clamp-2">
+                          {drill.coachingNote}
                         </div>
                       )}
                     </div>
@@ -1296,7 +1328,7 @@ export default function TrainingScreen({
                             step: 0,
                           })
                         }
-                        className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-black text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition shadow-xs cursor-pointer"
+                        className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-black text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition shadow-xs cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Open Studio</span>
@@ -1317,141 +1349,64 @@ export default function TrainingScreen({
         </div>
       )}
 
-      {/* VIEW 2: INTERACTIVE DRILL STUDIO (VIEWER) */}
+      {/* VIEW 2: INTERACTIVE DRILL STUDIO (VIEWER) - Unified Blueprint Stage */}
       {trainingState.view === 'viewer' && activeDrill && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div
-            className={`grid grid-cols-1 gap-6 items-start ${
+            className={`grid grid-cols-1 gap-5 items-start ${
               isStudioSidebarCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-12'
             }`}
           >
-            {/* Tactical Studio Board & Dimension Controls (full width when sidebar collapsed) */}
-            <div className={isStudioSidebarCollapsed ? 'space-y-4' : 'lg:col-span-8 space-y-4'}>
-              <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
-                {/* Studio Canvas Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 bg-amber-100 text-amber-800 rounded-xl">
-                      <Layers className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                        Live AFL Board
-                      </span>
-                      <h3 className="text-base font-black text-slate-900 leading-tight">
-                        {activeDrill.title}
-                      </h3>
-                    </div>
+            {/* Left Zone (~60%): Dark Blueprint Pitch Stage + Stepper */}
+            <div className={isStudioSidebarCollapsed ? 'space-y-3' : 'lg:col-span-7 space-y-3'}>
+              <div className="bg-[#0B1324] rounded-2xl border border-slate-800 overflow-hidden shadow-lg">
+                {/* Stage Header Bar (matches StrengthMovementDiagram) */}
+                <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-sky-400 whitespace-nowrap">
+                      Tactical Pitch Stage
+                    </span>
+                    <span className="text-slate-600">·</span>
+                    <span className="text-xs font-bold text-slate-200 truncate">
+                      Step {trainingState.step + 1}: {currentStep[0]}
+                    </span>
                   </div>
 
-                  {/* Field View Switcher & Animation Controls */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Field View Direct Selector */}
-                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 overflow-x-auto scrollbar-none">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[11px] font-mono tabular-nums text-amber-300 font-semibold whitespace-nowrap">
+                      {drillLengthM}m × {drillWidthM}m
+                    </span>
+
+                    {/* Blueprint / Turf Surface Switcher */}
+                    <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
                       <button
                         type="button"
-                        onClick={() => setFieldView('centre_square')}
-                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
-                          fieldView === 'centre_square'
-                            ? 'bg-amber-400 text-slate-950 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                        onClick={() => setBoardTheme('blueprint')}
+                        className={`px-2 py-1 text-[10px] font-black rounded-md transition cursor-pointer whitespace-nowrap ${
+                          boardTheme === 'blueprint'
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-400 hover:text-slate-200'
                         }`}
-                        title="50m × 50m Centre Square"
                       >
-                        🎯 Centre Sq
+                        Blueprint
                       </button>
                       <button
                         type="button"
-                        onClick={() => setFieldView('half')}
-                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
-                          fieldView === 'half'
-                            ? 'bg-sky-500 text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                        onClick={() => setBoardTheme('turf')}
+                        className={`px-2 py-1 text-[10px] font-black rounded-md transition cursor-pointer whitespace-nowrap ${
+                          boardTheme === 'turf'
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'text-slate-400 hover:text-slate-200'
                         }`}
-                        title="85m × 120m Half Ground / Forward 50"
                       >
-                        ⚡ Half Field
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFieldView('full')}
-                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
-                          fieldView === 'full'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                        title="160m × 135m Full Ground Oval"
-                      >
-                        🏟️ Full Ground
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFieldView('grid')}
-                        className={`px-2.5 py-2 lg:py-1 text-[11px] font-black rounded-lg transition cursor-pointer touch-manipulation whitespace-nowrap shrink-0 ${
-                          fieldView === 'grid'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                        title="Tactical Metric Grid"
-                      >
-                        📐 Grid
+                        Turf
                       </button>
                     </div>
 
-                    {/* Speed Controls */}
-                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
-                      {[0.5, 1, 1.5, 2].map((s) => (
-                        <button
-                          key={s}
-                          onClick={() => setAnimSpeed(s)}
-                          className={`px-2.5 py-2 lg:py-1 text-[10px] font-black rounded-lg transition cursor-pointer touch-manipulation ${
-                            animSpeed === s ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {s}x
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Play / Pause Toggle */}
                     <button
-                      onClick={() =>
-                        onUpdateTrainingState({
-                          ...trainingState,
-                          motionPaused: !trainingState.motionPaused,
-                        })
-                      }
-                      className={`flex items-center gap-1.5 px-3.5 py-2.5 lg:py-1.5 text-xs font-black rounded-xl transition cursor-pointer touch-manipulation shadow-xs ${
-                        trainingState.motionPaused
-                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                      }`}
-                    >
-                      {trainingState.motionPaused ? (
-                        <>
-                          <Play className="w-3.5 h-3.5 fill-white" />
-                          <span>Resume</span>
-                        </>
-                      ) : (
-                        <>
-                          <Pause className="w-3.5 h-3.5 fill-slate-950" />
-                          <span>Pause</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      onClick={() => handleOpenEditDrill(activeDrill)}
-                      className="tap-target flex items-center justify-center p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition cursor-pointer touch-manipulation"
-                      title="Edit Drill details"
-                    >
-                      <FileEdit className="w-4 h-4" />
-                    </button>
-
-                    <button
+                      type="button"
                       onClick={() => setIsStudioSidebarCollapsed((prev) => !prev)}
-                      className="hidden md:flex items-center gap-1.5 px-2.5 py-2 lg:py-1.5 text-xs font-black text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer touch-manipulation"
-                      title={isStudioSidebarCollapsed ? 'Show Drill Brief sidebar' : 'Hide Drill Brief sidebar for a full-width board'}
+                      className="hidden md:flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap"
                     >
                       {isStudioSidebarCollapsed ? (
                         <>
@@ -1461,24 +1416,28 @@ export default function TrainingScreen({
                       ) : (
                         <>
                           <ChevronRight className="w-3.5 h-3.5" />
-                          <span>Hide Brief</span>
+                          <span>Expand</span>
                         </>
                       )}
                     </button>
                   </div>
                 </div>
 
-                {/* Main Dynamic SVG Canvas */}
-                <div className="w-full bg-[#1A3418] rounded-2xl overflow-hidden shadow-inner relative aspect-[900/520] max-h-[560px] flex items-center justify-center">
+                {/* Main Pitch SVG Canvas */}
+                <div
+                  className={`w-full relative aspect-[900/520] max-h-[540px] flex items-center justify-center ${
+                    boardTheme === 'blueprint' ? 'bg-[#0B1324]' : 'bg-[#1A3418]'
+                  }`}
+                >
                   {activeFieldTool && (
-                    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-slate-900/90 text-white text-xs font-black px-3 py-1.5 rounded-full shadow-lg border border-white/10">
+                    <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-slate-900/95 text-white text-xs font-black px-3 py-1.5 rounded-full shadow-lg border border-sky-500/40">
                       <span className="flex items-center gap-1.5">
-                        {activeFieldTool === 'player' && '👤 Click the field to place a player'}
-                        {activeFieldTool === 'cone' && '🔸 Click the field to place a cone'}
+                        {activeFieldTool === 'player' && 'Click field to place player'}
+                        {activeFieldTool === 'cone' && 'Click field to place cone'}
                         {activeFieldTool === 'ball' && (
                           <>
                             <AflBallIcon className="w-4 h-3 shrink-0" />
-                            <span>Click the field to set the AFL ball for Step {trainingState.step + 1}</span>
+                            <span>Click field to place ball for Step {trainingState.step + 1}</span>
                           </>
                         )}
                       </span>
@@ -1486,7 +1445,7 @@ export default function TrainingScreen({
                         type="button"
                         onClick={() => setActiveFieldTool(null)}
                         className="p-0.5 hover:bg-white/20 rounded-full cursor-pointer"
-                        title="Stop placing (Esc)"
+                        title="Stop placing"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1509,11 +1468,145 @@ export default function TrainingScreen({
                     onRemoveElement={handleRemoveElementCanvas}
                     placementTool={activeFieldTool}
                     onPlaceElement={handlePlaceElement}
+                    boardTheme={boardTheme}
                   />
                 </div>
 
-                {/* INTERACTIVE DIAGRAM DESIGNER & GENERATOR TOOLBAR */}
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-4">
+                {/* Stage Transport & Inspection Controls (matches StrengthMovementDiagram footer) */}
+                <div className="px-4 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTrainingState({
+                          ...trainingState,
+                          motionPaused: !trainingState.motionPaused,
+                        })
+                      }
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                    >
+                      {trainingState.motionPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                      <span>{trainingState.motionPaused ? 'Animate' : 'Pause'}</span>
+                    </button>
+
+                    {/* Field Framing Selector */}
+                    <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+                      {(
+                        [
+                          { id: 'centre_square', label: 'Centre Sq' },
+                          { id: 'half', label: 'Half' },
+                          { id: 'full', label: 'Full' },
+                          { id: 'grid', label: 'Grid' },
+                        ] as const
+                      ).map((fv) => (
+                        <button
+                          key={fv.id}
+                          type="button"
+                          onClick={() => setFieldView(fv.id)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                            fieldView === fv.id
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                          }`}
+                        >
+                          {fv.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Speed Selector */}
+                    <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+                      {[0.5, 1, 1.5, 2].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setAnimSpeed(s)}
+                          className={`px-2 py-1 text-[10px] font-mono tabular-nums font-bold rounded-md transition cursor-pointer ${
+                            animSpeed === s ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {s}x
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowDimensionLines((d) => !d)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                        showDimensionLines
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Ruler className="w-3.5 h-3.5" />
+                      <span>Dimensions</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowStudioToolbox((t) => !t)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                        showStudioToolbox || hasUnsavedChanges
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>{hasUnsavedChanges ? 'Designer (Unsaved)' : 'Edit Board'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stepper Bar (matches StrengthProgramView stepper) */}
+              <div className="bg-white rounded-2xl border border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const total = activeDrillSteps.length || 1;
+                    onUpdateTrainingState({
+                      ...trainingState,
+                      step: (trainingState.step - 1 + total) % total,
+                    });
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Prev Step</span>
+                </button>
+
+                <div className="text-center min-w-0">
+                  <div className="text-xs font-mono tabular-nums font-bold text-slate-700">
+                    Step {trainingState.step + 1} of {activeDrillSteps.length || 1} · {activeDrill.cat}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {currentStep[0]}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const total = activeDrillSteps.length || 1;
+                    onUpdateTrainingState({
+                      ...trainingState,
+                      step: (trainingState.step + 1) % total,
+                    });
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition cursor-pointer whitespace-nowrap"
+                >
+                  <span>Next Step</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Collapsible Tactical Designer & Dimension Controls Drawer */}
+              {(showStudioToolbox || hasUnsavedChanges) && (
+                <div className="space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 shadow-xs">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60">
                     <div>
                       <div className="flex items-center gap-2">
@@ -1953,168 +2046,275 @@ export default function TrainingScreen({
                   )}
                 </div>
 
-                {/* Step Sequence Scrubber with Dynamic Measurement Cues */}
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <Gauge className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Sequence Step Inspector</span>
-                    </span>
-                    <span className="text-xs font-black text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                      Step {trainingState.step + 1} of {activeDrillSteps.length || 1}
-                    </span>
-                  </div>
-
-                  {/* Step Pills Scrubber */}
-                  <div className="flex flex-wrap gap-2">
-                    {activeDrillSteps.map((s, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => onUpdateTrainingState({ ...trainingState, step: idx })}
-                        className={`px-3 py-2.5 lg:py-1.5 text-xs font-black rounded-xl transition cursor-pointer touch-manipulation flex items-center gap-1.5 ${
-                          trainingState.step === idx
-                            ? 'bg-slate-900 text-amber-300 shadow-md ring-2 ring-amber-400'
-                            : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
-                        }`}
-                      >
-                        <span className="w-4 h-4 rounded-full bg-slate-800 text-[10px] text-white inline-flex items-center justify-center font-black">
-                          {idx + 1}
-                        </span>
-                        <span>{s[0]}</span>
-                      </button>
-                    ))}
-                  </div>
+                  {/* Real-time Dynamic Dimension & Pitch Framing Controls */}
+                  <DrillDimensionControls
+                    fieldView={fieldView}
+                    onFieldViewChange={(v) => setFieldView(v)}
+                    lengthM={drillLengthM}
+                    onLengthChange={(l) => setDrillLengthM(l)}
+                    widthM={drillWidthM}
+                    onWidthChange={(w) => setDrillWidthM(w)}
+                    showDimensionLines={showDimensionLines}
+                    onToggleDimensionLines={(s) => setShowDimensionLines(s)}
+                    scalePlayers={scalePlayers}
+                    onToggleScalePlayers={(sp) => setScalePlayers(sp)}
+                    playerCount={
+                      parseInt(activeDrill.players.replace(/\D/g, ''), 10) ||
+                      (activeDrill.diagram?.players ? activeDrill.diagram.players.length : 6)
+                    }
+                  />
                 </div>
-              </div>
-
-              {/* Real-time Dynamic Dimension & Pitch Framing Controls */}
-              <DrillDimensionControls
-                fieldView={fieldView}
-                onFieldViewChange={(v) => setFieldView(v)}
-                lengthM={drillLengthM}
-                onLengthChange={(l) => setDrillLengthM(l)}
-                widthM={drillWidthM}
-                onWidthChange={(w) => setDrillWidthM(w)}
-                showDimensionLines={showDimensionLines}
-                onToggleDimensionLines={(s) => setShowDimensionLines(s)}
-                scalePlayers={scalePlayers}
-                onToggleScalePlayers={(sp) => setScalePlayers(sp)}
-                playerCount={
-                  parseInt(activeDrill.players.replace(/\D/g, ''), 10) ||
-                  (activeDrill.diagram?.players ? activeDrill.diagram.players.length : 6)
-                }
-              />
+              )}
             </div>
 
-            {/* Drill Brief & Coaching Cues Sidebar (Right 4 Cols) — hidden entirely when collapsed */}
+            {/* Right Zone (~40%): Football Drill Prescription, Countdown Timer & Clickable Step Cards */}
             {!isStudioSidebarCollapsed && (
-            <div className="lg:col-span-4 space-y-4">
-              {/* Core Details Card */}
-              <div className="bg-white p-5 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 rounded-md">
-                      {activeDrill.cat}
-                    </span>
-                    <span className="text-xs font-extrabold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-                      ⏱️ {activeDrill.mins} mins
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-black text-slate-900 leading-tight">
-                    {activeDrill.title}
-                  </h3>
-                  <p className="text-xs text-slate-500 font-bold mt-0.5">
-                    👥 Setup: {activeDrill.players}
-                  </p>
-                </div>
-
-                {/* Overview */}
-                <div className="border-t border-slate-100 pt-3">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-1">
-                    Drill Overview
-                  </h4>
-                  <p className="text-xs text-slate-700 font-medium leading-relaxed">
-                    {activeDrill.overview}
-                  </p>
-                </div>
-
-                {/* Coaching Note Highlight */}
-                {activeDrill.coachingNote && (
-                  <div className="p-4 bg-gradient-to-br from-amber-50 to-amber-100/60 border-2 border-amber-300 rounded-2xl shadow-xs space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-black text-amber-900 uppercase tracking-wide">
-                      <Info className="w-4 h-4 text-amber-700 shrink-0" />
-                      <span>Coaching Note</span>
+              <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                      {activeDrill.cat} · {activeDrill.players}
                     </div>
-                    <p className="text-xs font-bold text-amber-950 leading-relaxed">
-                      {activeDrill.coachingNote}
-                    </p>
-                  </div>
-                )}
-
-                {/* Focus Points */}
-                {activeDrill.focusPoints && activeDrill.focusPoints.length > 0 && (
-                  <div className="border-t border-slate-100 pt-3 space-y-2">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                      Key Focus Points
+                    <h4 className="text-lg font-black text-slate-900 mt-0.5 leading-snug">
+                      {activeDrill.title}
                     </h4>
-                    <ul className="space-y-1.5">
-                      {activeDrill.focusPoints.map((fp, i) => (
-                        <li key={i} className="text-xs font-bold text-slate-800 flex items-start gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                          <span>{fp}</span>
-                        </li>
-                      ))}
-                    </ul>
                   </div>
-                )}
 
-                {/* Active Step Box */}
-                <div className="border-t border-slate-100 pt-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                      Active Step {trainingState.step + 1}
-                    </span>
-                  </div>
-                  <div className="p-3 bg-slate-900 text-white rounded-2xl space-y-1">
-                    <b className="text-xs font-black text-amber-300 block">
-                      {currentStep[0]}
-                    </b>
-                    <p className="text-xs font-medium text-slate-300 leading-relaxed">
-                      {currentStep[1]}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <button
-                    onClick={() => handleAddToPlan(activeDrill.id)}
-                    className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add to Training Session Plan</span>
-                  </button>
-
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
-                      onClick={() => handleOpenEditDrill(activeDrill)}
-                      className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      type="button"
+                      onClick={() => handleAddToPlan(activeDrill.id)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition cursor-pointer whitespace-nowrap"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Plan</span>
                     </button>
                     <button
+                      type="button"
+                      onClick={() => handleOpenEditDrill(activeDrill)}
+                      className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                      title="Edit Drill"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={(e) => handleDeleteDrill(activeDrill.id, e)}
-                      className="p-2 bg-red-50 hover:bg-red-100 text-red-600 font-black text-xs rounded-xl transition flex items-center justify-center cursor-pointer"
+                      className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition cursor-pointer"
                       title="Delete Drill"
                     >
                       <Trash className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
+
+                {/* Numeric Prescription Strip (Tabular Numerals matching StrengthProgramView) */}
+                <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-2xl p-3 border border-slate-200/80">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Duration</div>
+                    <div className="text-base font-black font-mono tabular-nums text-slate-900">
+                      {activeDrill.mins}m
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Squad Size</div>
+                    <div className="text-sm font-black font-mono tabular-nums text-slate-900 truncate">
+                      {activeDrill.players}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Pitch Area</div>
+                    <div className="text-sm font-black font-mono tabular-nums text-slate-900">
+                      {drillLengthM}×{drillWidthM}m
+                    </div>
+                  </div>
+                  <div className="col-span-3 pt-2 border-t border-slate-200/80 text-xs text-slate-700 font-medium leading-relaxed">
+                    {activeDrill.overview}
+                  </div>
+                </div>
+
+                {/* Built-in Drill Block Countdown Timer */}
+                <div className="flex items-center justify-between gap-2 bg-slate-900 text-white rounded-2xl px-3.5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-400" />
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                        Drill Block Timer
+                      </div>
+                      <div className="text-sm font-black font-mono tabular-nums">
+                        {drillTimerSec > 0
+                          ? `${Math.floor(drillTimerSec / 60)}:${String(drillTimerSec % 60).padStart(2, '0')}`
+                          : `${activeDrill.mins}m prescribed`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {drillTimerSec > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setDrillTimerRunning((r) => !r)}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 cursor-pointer"
+                        >
+                          {drillTimerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          <span>{drillTimerRunning ? 'Pause' : 'Resume'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrillTimerRunning(false);
+                            setDrillTimerSec(0);
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                          title="Reset Drill Timer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrillTimerSec((activeDrill.mins || 10) * 60);
+                          setDrillTimerRunning(true);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap"
+                      >
+                        Start {activeDrill.mins}m Block
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clickable Sequence Step Cards (matches Strength Phase 1 / Phase 2 cards) */}
+                <div className="space-y-2 max-h-[290px] overflow-y-auto pr-0.5">
+                  {activeDrillSteps.map((s, idx) => {
+                    const isStepActive = trainingState.step === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => onUpdateTrainingState({ ...trainingState, step: idx })}
+                        className={`w-full text-left p-3 rounded-2xl border transition cursor-pointer ${
+                          isStepActive
+                            ? 'bg-amber-50 border-amber-400'
+                            : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-xs font-black text-slate-900 mb-1">
+                          <span>
+                            {idx + 1} · {s[0]}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold uppercase ${
+                              isStepActive ? 'text-amber-700' : 'text-slate-500'
+                            }`}
+                          >
+                            {isStepActive ? 'Active Step' : 'Inspect Step'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                          {s[1]}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Coaching Note & Focus Points Callout */}
+                {(activeDrill.coachingNote || (activeDrill.focusPoints && activeDrill.focusPoints.length > 0)) && (
+                  <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3.5 space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-sky-900">
+                      <Info className="w-4 h-4 text-sky-700 shrink-0" />
+                      <span>Coaching Note & Key Focus</span>
+                    </div>
+                    {activeDrill.coachingNote && (
+                      <p className="text-xs text-sky-950 font-semibold leading-relaxed">
+                        {activeDrill.coachingNote}
+                      </p>
+                    )}
+                    {activeDrill.focusPoints && activeDrill.focusPoints.length > 0 && (
+                      <ul className="space-y-1 pt-1 border-t border-sky-200/70">
+                        {activeDrill.focusPoints.map((fp, i) => (
+                          <li key={i} className="text-xs font-medium text-sky-950 flex items-start gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{fp}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
-            </div>
             )}
+          </div>
+
+          {/* Football Drills Quick Switcher List (matches Strength schedule table) */}
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h4 className="text-sm font-black text-slate-900">Football Drill Roster</h4>
+                <p className="text-xs text-slate-600 font-medium">
+                  Click any drill row to load its animated pitch blueprint and coaching steps above.
+                </p>
+              </div>
+              <span className="text-xs font-mono tabular-nums font-bold text-slate-600">
+                {drills.length} drills available
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {drills.map((d, idx) => {
+                const isSelected = d.id === activeDrill.id;
+                const dLen = d.diagram?.dimensions?.lengthM || 30;
+                const dWid = d.diagram?.dimensions?.widthM || 20;
+                return (
+                  <div
+                    key={d.id}
+                    onClick={() =>
+                      onUpdateTrainingState({
+                        ...trainingState,
+                        activeId: d.id,
+                        step: 0,
+                      })
+                    }
+                    className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition cursor-pointer ${
+                      isSelected ? 'bg-indigo-50/75' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-mono tabular-nums font-black text-slate-400">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className="text-sm font-black text-slate-900">{d.title}</span>
+                      </div>
+                      <div className="text-xs text-slate-600 font-medium mt-0.5 truncate">
+                        {d.cat} · {d.players} · {d.overview}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 shrink-0">
+                      <div className="text-right">
+                        <div className="text-xs font-black font-mono tabular-nums text-slate-900">
+                          {d.mins} mins
+                        </div>
+                        <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                          {dLen}×{dWid}m · {(d.steps || []).length} steps
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-xs font-black whitespace-nowrap ${
+                          isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {isSelected ? 'Viewing' : 'View Diagram'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
@@ -2296,6 +2496,28 @@ export default function TrainingScreen({
 
       {/* VIEW 4: GIRLS U/12 - U/16 SPEED & VERTICAL STRENGTH PROGRAM */}
       {trainingState.view === 'strength' && <StrengthProgramView />}
+
+      {/* VIEW 5: GIRLS TRAINING PLAN TIMELINE VISUALIZATION */}
+      {trainingState.view === 'timeline' && (
+        <GirlsTrainingTimeline
+          drills={drills}
+          trainingState={trainingState}
+          onOpenFootballDrill={(drillId) =>
+            onUpdateTrainingState({
+              ...trainingState,
+              view: 'viewer',
+              activeId: drillId,
+              step: 0,
+            })
+          }
+          onOpenStrengthView={() =>
+            onUpdateTrainingState({
+              ...trainingState,
+              view: 'strength',
+            })
+          }
+        />
+      )}
 
       {/* MODAL: ADD / EDIT DRILL (With Dynamic Dimensions & AI Import) */}
       {showAddEditModal && (

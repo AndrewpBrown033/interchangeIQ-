@@ -393,7 +393,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'strength'
                   ? 'bg-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -401,6 +401,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             >
               <Dumbbell className="w-3.5 h-3.5" />
               <span>Strength</span>
+            </button>
+
+            <button
+              onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'timeline' })}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                trainingState.view === 'timeline'
+                  ? 'bg-indigo-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Timeline</span>
             </button>
           </div>
 
@@ -544,6 +556,16 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             }`}
           >
             Strength
+          </button>
+          <button
+            onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'timeline' })}
+            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+              trainingState.view === 'timeline'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            Timeline
           </button>
         </div>
       </header>

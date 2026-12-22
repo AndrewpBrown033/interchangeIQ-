@@ -19,6 +19,7 @@ interface TrainingDiagramCanvasProps {
   // dropping new players/cones dead-center on top of whatever was already there.
   placementTool?: 'player' | 'cone' | 'ball' | null;
   onPlaceElement?: (tool: 'player' | 'cone' | 'ball', x: number, y: number) => void;
+  boardTheme?: 'blueprint' | 'turf';
 }
 
 export default function TrainingDiagramCanvas({
@@ -36,7 +37,9 @@ export default function TrainingDiagramCanvas({
   onRemoveElement,
   placementTool = null,
   onPlaceElement,
+  boardTheme = 'blueprint',
 }: TrainingDiagramCanvasProps) {
+  const isBlueprint = boardTheme === 'blueprint';
   const speed = animSpeed || 1;
   const baseDuration =
     drill.diagram?.loopPaths && drill.diagram.loopPaths.length > 0
@@ -215,9 +218,13 @@ export default function TrainingDiagramCanvas({
 
   const fieldDefs = (
     <defs>
+      <pattern id={`iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'}`} width="24" height="24" patternUnits="userSpaceOnUse">
+        <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(148,163,184,0.08)" strokeWidth="1" />
+      </pattern>
+
       {/* Glow and Drop Shadows */}
       <filter id={`iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'}`} x="-20%" y="-20%" width="140%" height="140%">
-        <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#0a1208" floodOpacity="0.45" />
+        <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#020617" floodOpacity="0.6" />
       </filter>
       <filter id={`iiqGlowGold-${drill.id}`} x="-30%" y="-30%" width="160%" height="160%">
         <feGaussianBlur stdDeviation="3" result="blur" />
@@ -282,48 +289,56 @@ export default function TrainingDiagramCanvas({
   // 1. FULL AFL OVAL (160m x 135m)
   const renderFullAussieField = () => {
     const stripes = [];
-    for (let i = -7; i < 16; i++) {
-      stripes.push(
-        <path
-          key={i}
-          d={`M${i * 150} 0 L${i * 150 + 90} 0 L${i * 150 - 170} 520 L${i * 150 - 260} 520 Z`}
-          fill={i % 2 === 0 ? 'rgba(132, 204, 22, 0.08)' : 'rgba(4, 47, 18, 0.16)'}
-        />
-      );
+    if (!isBlueprint) {
+      for (let i = -7; i < 16; i++) {
+        stripes.push(
+          <path
+            key={i}
+            d={`M${i * 150} 0 L${i * 150 + 90} 0 L${i * 150 - 170} 520 L${i * 150 - 260} 520 Z`}
+            fill={i % 2 === 0 ? 'rgba(132, 204, 22, 0.08)' : 'rgba(4, 47, 18, 0.16)'}
+          />
+        );
+      }
     }
+    const lineStroke = isBlueprint ? 'rgba(56, 189, 248, 0.42)' : 'rgba(240, 253, 244, 0.5)';
+    const subStroke = isBlueprint ? 'rgba(148, 163, 184, 0.35)' : 'rgba(240, 253, 244, 0.35)';
     return (
       <g>
-        <rect width="900" height="520" fill="#24581C" />
-        {stripes}
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#24581C'} />
+        {isBlueprint ? (
+          <rect width="900" height="520" fill={`url(#iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'})`} />
+        ) : (
+          stripes
+        )}
 
         {/* Outer Boundary Oval */}
-        <ellipse cx="450" cy="260" rx="420" ry="235" fill="none" stroke="rgba(240, 253, 244, 0.5)" strokeWidth="3.5" />
+        <ellipse cx="450" cy="260" rx="420" ry="235" fill="none" stroke={lineStroke} strokeWidth="3" />
 
         {/* 50m Arcs */}
-        <path d="M 170 120 C 270 200, 270 320, 170 400" fill="none" stroke="rgba(240, 253, 244, 0.35)" strokeWidth="2.5" strokeDasharray="6 6" />
-        <path d="M 730 120 C 630 200, 630 320, 730 400" fill="none" stroke="rgba(240, 253, 244, 0.35)" strokeWidth="2.5" strokeDasharray="6 6" />
+        <path d="M 170 120 C 270 200, 270 320, 170 400" fill="none" stroke={isBlueprint ? 'rgba(251,191,36,0.45)' : subStroke} strokeWidth="2.5" strokeDasharray="6 6" />
+        <path d="M 730 120 C 630 200, 630 320, 730 400" fill="none" stroke={isBlueprint ? 'rgba(251,191,36,0.45)' : subStroke} strokeWidth="2.5" strokeDasharray="6 6" />
 
         {/* 50m Arc Indicators */}
-        <text x="215" y="265" textAnchor="middle" fill="rgba(255,255,255,0.3)" fontSize="11" fontWeight="900" transform="rotate(-90 215 265)">50m ARC</text>
-        <text x="685" y="265" textAnchor="middle" fill="rgba(255,255,255,0.3)" fontSize="11" fontWeight="900" transform="rotate(90 685 265)">50m ARC</text>
+        <text x="215" y="265" textAnchor="middle" fill={isBlueprint ? 'rgba(251,191,36,0.55)' : 'rgba(255,255,255,0.3)'} fontSize="10.5" fontWeight="800" fontFamily="monospace" transform="rotate(-90 215 265)">50m ARC</text>
+        <text x="685" y="265" textAnchor="middle" fill={isBlueprint ? 'rgba(251,191,36,0.55)' : 'rgba(255,255,255,0.3)'} fontSize="10.5" fontWeight="800" fontFamily="monospace" transform="rotate(90 685 265)">50m ARC</text>
 
         {/* Center Square & Circle */}
-        <rect x="320" y="130" width="260" height="260" fill="none" stroke="rgba(240, 253, 244, 0.4)" strokeWidth="2" />
-        <circle cx="450" cy="260" r="48" fill="none" stroke="rgba(240, 253, 244, 0.45)" strokeWidth="2.5" />
-        <line x1="450" y1="212" x2="450" y2="308" stroke="rgba(240, 253, 244, 0.4)" strokeWidth="2" />
+        <rect x="320" y="130" width="260" height="260" fill="none" stroke={subStroke} strokeWidth="2" />
+        <circle cx="450" cy="260" r="48" fill="none" stroke={lineStroke} strokeWidth="2.5" />
+        <line x1="450" y1="212" x2="450" y2="308" stroke={subStroke} strokeWidth="2" />
 
         {/* Center Square Text */}
-        <text x="450" y="148" textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="10" fontWeight="900" letterSpacing="1">50m × 50m CENTRE SQUARE</text>
+        <text x="450" y="148" textAnchor="middle" fill={isBlueprint ? 'rgba(148,163,184,0.55)' : 'rgba(255,255,255,0.35)'} fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="1">50m × 50m CENTRE SQUARE</text>
 
         {/* Left Goal Square & Posts */}
-        <rect x="30" y="225" width="45" height="70" fill="none" stroke="rgba(240, 253, 244, 0.4)" strokeWidth="2" />
+        <rect x="30" y="225" width="45" height="70" fill="none" stroke={subStroke} strokeWidth="2" />
         <circle cx="28" cy="240" r="3" fill="#fff" />
         <circle cx="28" cy="253" r="4.5" fill="#fff" />
         <circle cx="28" cy="267" r="4.5" fill="#fff" />
         <circle cx="28" cy="280" r="3" fill="#fff" />
 
         {/* Right Goal Square & Posts */}
-        <rect x="825" y="225" width="45" height="70" fill="none" stroke="rgba(240, 253, 244, 0.4)" strokeWidth="2" />
+        <rect x="825" y="225" width="45" height="70" fill="none" stroke={subStroke} strokeWidth="2" />
         <circle cx="872" cy="240" r="3" fill="#fff" />
         <circle cx="872" cy="253" r="4.5" fill="#fff" />
         <circle cx="872" cy="267" r="4.5" fill="#fff" />
@@ -332,9 +347,9 @@ export default function TrainingDiagramCanvas({
         {/* Field Perspective Label */}
         {!isThumbnail && (
           <g>
-            <rect x="25" y="20" width="170" height="24" rx="6" fill="rgba(0,0,0,0.5)" />
-            <text x="110" y="36" textAnchor="middle" fill="#A3E635" fontSize="10.5" fontWeight="900" letterSpacing="0.5">
-              🏟️ FULL GROUND (160m × 135m)
+            <rect x="25" y="20" width="196" height="22" rx="6" fill={isBlueprint ? 'rgba(15,23,42,0.85)' : 'rgba(0,0,0,0.5)'} stroke={isBlueprint ? '#334155' : 'none'} strokeWidth="1" />
+            <text x="123" y="34" textAnchor="middle" fill={isBlueprint ? '#38BDF8' : '#A3E635'} fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="0.4">
+              FULL GROUND · 160m × 135m
             </text>
           </g>
         )}
@@ -345,52 +360,60 @@ export default function TrainingDiagramCanvas({
   // 2. HALF FIELD (FORWARD 50 / DEFENSIVE 50 - 85m x 120m)
   const renderHalfField = () => {
     const stripes = [];
-    for (let i = -4; i < 16; i++) {
-      stripes.push(
-        <path
-          key={i}
-          d={`M${i * 150} 0 L${i * 150 + 90} 0 L${i * 150 - 170} 520 L${i * 150 - 260} 520 Z`}
-          fill={i % 2 === 0 ? 'rgba(132, 204, 22, 0.08)' : 'rgba(4, 47, 18, 0.16)'}
-        />
-      );
+    if (!isBlueprint) {
+      for (let i = -4; i < 16; i++) {
+        stripes.push(
+          <path
+            key={i}
+            d={`M${i * 150} 0 L${i * 150 + 90} 0 L${i * 150 - 170} 520 L${i * 150 - 260} 520 Z`}
+            fill={i % 2 === 0 ? 'rgba(132, 204, 22, 0.08)' : 'rgba(4, 47, 18, 0.16)'}
+          />
+        );
+      }
     }
+    const wingLine = isBlueprint ? 'rgba(148,163,184,0.35)' : 'rgba(255,255,255,0.4)';
+    const boundaryLine = isBlueprint ? 'rgba(56,189,248,0.42)' : 'rgba(240, 253, 244, 0.45)';
     return (
       <g>
-        <rect width="900" height="520" fill="#24581C" />
-        {stripes}
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#24581C'} />
+        {isBlueprint ? (
+          <rect width="900" height="520" fill={`url(#iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'})`} />
+        ) : (
+          stripes
+        )}
 
         {/* Center Corridor Wing Line (Left side) */}
-        <line x1="80" y1="20" x2="80" y2="500" stroke="rgba(255,255,255,0.4)" strokeWidth="3" strokeDasharray="8 6" />
-        <text x="95" y="50" fill="rgba(255,255,255,0.5)" fontSize="11" fontWeight="900" letterSpacing="1">CENTRE WING / MIDFIELD</text>
+        <line x1="80" y1="20" x2="80" y2="500" stroke={wingLine} strokeWidth="2.5" strokeDasharray="8 6" />
+        <text x="95" y="50" fill={isBlueprint ? 'rgba(148,163,184,0.6)' : 'rgba(255,255,255,0.5)'} fontSize="10.5" fontWeight="800" fontFamily="monospace" letterSpacing="1">CENTRE WING / MIDFIELD</text>
 
         {/* Half Centre Square Boundary */}
-        <rect x="20" y="110" width="160" height="300" fill="rgba(255,255,255,0.03)" stroke="rgba(240, 253, 244, 0.35)" strokeWidth="2" strokeDasharray="6 4" />
-        <path d="M 80 200 A 60 60 0 0 1 80 320" fill="none" stroke="rgba(240, 253, 244, 0.4)" strokeWidth="2.5" />
+        <rect x="20" y="110" width="160" height="300" fill="rgba(56,189,248,0.03)" stroke={wingLine} strokeWidth="2" strokeDasharray="6 4" />
+        <path d="M 80 200 A 60 60 0 0 1 80 320" fill="none" stroke={wingLine} strokeWidth="2.5" />
 
         {/* Forward 50m Arc (Majestic Sweeping Curve) */}
         <path
           d="M 380 40 C 560 140, 560 380, 380 480"
           fill="none"
           stroke="#FBBF24"
-          strokeWidth="3.5"
+          strokeWidth="3"
           strokeDasharray="8 6"
         />
         <g transform="translate(485, 260) rotate(90)">
-          <rect x="-48" y="-12" width="96" height="24" rx="12" fill="#0F172A" stroke="#FBBF24" strokeWidth="2" />
-          <text x="0" y="4" textAnchor="middle" fill="#FBBF24" fontSize="11" fontWeight="950">50m ARC</text>
+          <rect x="-48" y="-12" width="96" height="24" rx="8" fill="#0F172A" stroke="#FBBF24" strokeWidth="1.8" />
+          <text x="0" y="4" textAnchor="middle" fill="#FBBF24" fontSize="10.5" fontWeight="800" fontFamily="monospace">50m ARC</text>
         </g>
 
         {/* Forward Pocket & Flank Boundaries */}
-        <path d="M 80 40 Q 600 40 820 180" fill="none" stroke="rgba(240, 253, 244, 0.45)" strokeWidth="3" />
-        <path d="M 80 480 Q 600 480 820 340" fill="none" stroke="rgba(240, 253, 244, 0.45)" strokeWidth="3" />
+        <path d="M 80 40 Q 600 40 820 180" fill="none" stroke={boundaryLine} strokeWidth="2.8" />
+        <path d="M 80 480 Q 600 480 820 340" fill="none" stroke={boundaryLine} strokeWidth="2.8" />
 
         {/* Hot Spot / Drop Zone Circle */}
         <circle cx="620" cy="260" r="50" fill="rgba(245, 158, 11, 0.08)" stroke="rgba(245, 158, 11, 0.45)" strokeWidth="2" strokeDasharray="6 4" />
-        <text x="620" y="264" textAnchor="middle" fill="rgba(255,255,255,0.4)" fontSize="10" fontWeight="900" letterSpacing="1">HOT SPOT</text>
+        <text x="620" y="264" textAnchor="middle" fill={isBlueprint ? 'rgba(251,191,36,0.65)' : 'rgba(255,255,255,0.4)'} fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="1">HOT SPOT</text>
 
         {/* Goal Square & Goal Posts (Right) */}
-        <rect x="730" y="210" width="80" height="100" fill="rgba(255,255,255,0.06)" stroke="rgba(240, 253, 244, 0.55)" strokeWidth="2.5" />
-        <text x="770" y="265" textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="9" fontWeight="900">GOAL SQUARE</text>
+        <rect x="730" y="210" width="80" height="100" fill="rgba(56,189,248,0.05)" stroke={boundaryLine} strokeWidth="2.5" />
+        <text x="770" y="265" textAnchor="middle" fill={isBlueprint ? 'rgba(148,163,184,0.6)' : 'rgba(255,255,255,0.35)'} fontSize="9" fontWeight="800" fontFamily="monospace">GOAL SQ</text>
         <circle cx="810" cy="225" r="4" fill="#fff" />
         <circle cx="810" cy="248" r="6" fill="#fff" stroke="#D97706" strokeWidth="1.5" />
         <circle cx="810" cy="272" r="6" fill="#fff" stroke="#D97706" strokeWidth="1.5" />
@@ -399,9 +422,9 @@ export default function TrainingDiagramCanvas({
         {/* Field Perspective Label */}
         {!isThumbnail && (
           <g>
-            <rect x="25" y="20" width="200" height="24" rx="6" fill="rgba(0,0,0,0.5)" />
-            <text x="125" y="36" textAnchor="middle" fill="#38BDF8" fontSize="10.5" fontWeight="900" letterSpacing="0.5">
-              ⚡ HALF GROUND / FORWARD 50
+            <rect x="25" y="20" width="210" height="22" rx="6" fill={isBlueprint ? 'rgba(15,23,42,0.85)' : 'rgba(0,0,0,0.5)'} stroke={isBlueprint ? '#334155' : 'none'} strokeWidth="1" />
+            <text x="130" y="34" textAnchor="middle" fill="#38BDF8" fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="0.4">
+              HALF GROUND · FORWARD 50
             </text>
           </g>
         )}
@@ -413,45 +436,48 @@ export default function TrainingDiagramCanvas({
   const renderCentreSquareField = () => {
     const gridLines = [];
     for (let x = 60; x <= 840; x += 60) {
-      gridLines.push(<line key={`cgx-${x}`} x1={x} y1="30" x2={x} y2="490" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />);
+      gridLines.push(<line key={`cgx-${x}`} x1={x} y1="30" x2={x} y2="490" stroke={isBlueprint ? 'rgba(148,163,184,0.08)' : 'rgba(255,255,255,0.05)'} strokeWidth="1" />);
     }
     for (let y = 30; y <= 490; y += 46) {
-      gridLines.push(<line key={`cgy-${y}`} x1="60" y1={y} x2="840" y2={y} stroke="rgba(255,255,255,0.05)" strokeWidth="1" />);
+      gridLines.push(<line key={`cgy-${y}`} x1="60" y1={y} x2="840" y2={y} stroke={isBlueprint ? 'rgba(148,163,184,0.08)' : 'rgba(255,255,255,0.05)'} strokeWidth="1" />);
     }
 
     return (
       <g>
-        <rect width="900" height="520" fill="#1E4B18" />
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#1E4B18'} />
+        {isBlueprint && (
+          <rect width="900" height="520" fill={`url(#iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'})`} />
+        )}
         {gridLines}
 
         {/* Outer Centre Square Frame (50m x 50m) */}
-        <rect x="70" y="35" width="760" height="450" rx="8" fill="rgba(255,255,255,0.02)" stroke="#FBBF24" strokeWidth="3" strokeDasharray="12 8" />
+        <rect x="70" y="35" width="760" height="450" rx="8" fill={isBlueprint ? 'rgba(56,189,248,0.02)' : 'rgba(255,255,255,0.02)'} stroke={isBlueprint ? 'rgba(56,189,248,0.45)' : '#FBBF24'} strokeWidth="2.5" strokeDasharray="12 8" />
 
         {/* Corner Brackets for 50m Frame */}
-        <path d="M 70 65 L 70 35 L 100 35" fill="none" stroke="#F59E0B" strokeWidth="5" />
-        <path d="M 800 35 L 830 35 L 830 65" fill="none" stroke="#F59E0B" strokeWidth="5" />
-        <path d="M 70 455 L 70 485 L 100 485" fill="none" stroke="#F59E0B" strokeWidth="5" />
-        <path d="M 800 485 L 830 485 L 830 455" fill="none" stroke="#F59E0B" strokeWidth="5" />
+        <path d="M 70 65 L 70 35 L 100 35" fill="none" stroke={isBlueprint ? '#38BDF8' : '#F59E0B'} strokeWidth="4" />
+        <path d="M 800 35 L 830 35 L 830 65" fill="none" stroke={isBlueprint ? '#38BDF8' : '#F59E0B'} strokeWidth="4" />
+        <path d="M 70 455 L 70 485 L 100 485" fill="none" stroke={isBlueprint ? '#38BDF8' : '#F59E0B'} strokeWidth="4" />
+        <path d="M 800 485 L 830 485 L 830 455" fill="none" stroke={isBlueprint ? '#38BDF8' : '#F59E0B'} strokeWidth="4" />
 
         {/* Outer 10m Ruck Circle */}
-        <circle cx="450" cy="260" r="140" fill="none" stroke="rgba(240, 253, 244, 0.35)" strokeWidth="2.5" strokeDasharray="8 6" />
-        <text x="450" y="110" textAnchor="middle" fill="rgba(255,255,255,0.3)" fontSize="10" fontWeight="900" letterSpacing="1">10m OUTER RUCK CIRCLE</text>
+        <circle cx="450" cy="260" r="140" fill="none" stroke={isBlueprint ? 'rgba(148,163,184,0.28)' : 'rgba(240, 253, 244, 0.35)'} strokeWidth="2" strokeDasharray="8 6" />
+        <text x="450" y="110" textAnchor="middle" fill={isBlueprint ? 'rgba(148,163,184,0.55)' : 'rgba(255,255,255,0.3)'} fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="1">10m OUTER RUCK CIRCLE</text>
 
         {/* Inner 3m Bounce Circle */}
-        <circle cx="450" cy="260" r="55" fill="rgba(245, 158, 11, 0.08)" stroke="#FBBF24" strokeWidth="2.5" />
-        <line x1="450" y1="180" x2="450" y2="340" stroke="rgba(255,255,255,0.4)" strokeWidth="2.5" />
-        <line x1="395" y1="260" x2="505" y2="260" stroke="#FBBF24" strokeWidth="2.5" />
+        <circle cx="450" cy="260" r="55" fill="rgba(245, 158, 11, 0.08)" stroke="#FBBF24" strokeWidth="2" />
+        <line x1="450" y1="180" x2="450" y2="340" stroke={isBlueprint ? 'rgba(226,232,240,0.3)' : 'rgba(255,255,255,0.4)'} strokeWidth="2" />
+        <line x1="395" y1="260" x2="505" y2="260" stroke="#FBBF24" strokeWidth="2" />
 
         {/* Corridor Dashed Run Lines */}
-        <line x1="250" y1="35" x2="250" y2="485" stroke="rgba(255,255,255,0.12)" strokeWidth="2" strokeDasharray="6 6" />
-        <line x1="650" y1="35" x2="650" y2="485" stroke="rgba(255,255,255,0.12)" strokeWidth="2" strokeDasharray="6 6" />
+        <line x1="250" y1="35" x2="250" y2="485" stroke={isBlueprint ? 'rgba(148,163,184,0.16)' : 'rgba(255,255,255,0.12)'} strokeWidth="2" strokeDasharray="6 6" />
+        <line x1="650" y1="35" x2="650" y2="485" stroke={isBlueprint ? 'rgba(148,163,184,0.16)' : 'rgba(255,255,255,0.12)'} strokeWidth="2" strokeDasharray="6 6" />
 
         {/* Field Perspective Label */}
         {!isThumbnail && (
           <g>
-            <rect x="25" y="20" width="220" height="24" rx="6" fill="rgba(0,0,0,0.5)" />
-            <text x="135" y="36" textAnchor="middle" fill="#FBBF24" fontSize="10.5" fontWeight="900" letterSpacing="0.5">
-              🎯 AFL CENTRE SQUARE (50m × 50m)
+            <rect x="25" y="20" width="218" height="22" rx="6" fill={isBlueprint ? 'rgba(15,23,42,0.85)' : 'rgba(0,0,0,0.5)'} stroke={isBlueprint ? '#334155' : 'none'} strokeWidth="1" />
+            <text x="134" y="34" textAnchor="middle" fill="#FBBF24" fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="0.4">
+              AFL CENTRE SQUARE · 50m × 50m
             </text>
           </g>
         )}
@@ -463,21 +489,21 @@ export default function TrainingDiagramCanvas({
   const renderGridField = () => {
     const gridLines = [];
     for (let x = 0; x <= 900; x += 50) {
-      gridLines.push(<line key={`gx-${x}`} x1={x} y1="0" x2={x} y2="520" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />);
+      gridLines.push(<line key={`gx-${x}`} x1={x} y1="0" x2={x} y2="520" stroke={isBlueprint ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.08)'} strokeWidth="1" />);
     }
     for (let y = 0; y <= 520; y += 40) {
-      gridLines.push(<line key={`gy-${y}`} x1="0" y1={y} x2="900" y2={y} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />);
+      gridLines.push(<line key={`gy-${y}`} x1="0" y1={y} x2="900" y2={y} stroke={isBlueprint ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.08)'} strokeWidth="1" />);
     }
     return (
       <g>
-        <rect width="900" height="520" fill="#142C13" />
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#142C13'} />
         {gridLines}
-        <rect x="25" y="20" width="850" height="480" rx="12" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" />
+        <rect x="25" y="20" width="850" height="480" rx="12" fill="none" stroke={isBlueprint ? 'rgba(56,189,248,0.4)' : 'rgba(255,255,255,0.3)'} strokeWidth="2" />
         {!isThumbnail && (
           <g>
-            <rect x="25" y="20" width="180" height="24" rx="6" fill="rgba(0,0,0,0.5)" />
-            <text x="115" y="36" textAnchor="middle" fill="#A3E635" fontSize="10.5" fontWeight="900" letterSpacing="0.5">
-              📐 TACTICAL METRIC GRID
+            <rect x="25" y="20" width="176" height="22" rx="6" fill={isBlueprint ? 'rgba(15,23,42,0.85)' : 'rgba(0,0,0,0.5)'} stroke={isBlueprint ? '#334155' : 'none'} strokeWidth="1" />
+            <text x="113" y="34" textAnchor="middle" fill={isBlueprint ? '#34D399' : '#A3E635'} fontSize="10" fontWeight="800" fontFamily="monospace" letterSpacing="0.4">
+              TACTICAL METRIC GRID
             </text>
           </g>
         )}
@@ -487,14 +513,18 @@ export default function TrainingDiagramCanvas({
 
   // 5. SOCCER FIELD
   const renderSoccerField = () => {
+    const stroke = isBlueprint ? 'rgba(56,189,248,0.5)' : 'rgba(255,255,255,0.6)';
     return (
       <g>
-        <rect width="900" height="520" fill="#1B4D1B" />
-        <rect x="60" y="50" width="780" height="420" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="3" />
-        <line x1="450" y1="50" x2="450" y2="470" stroke="rgba(255,255,255,0.6)" strokeWidth="3" />
-        <circle cx="450" cy="260" r="55" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="3" />
-        <rect x="60" y="170" width="110" height="180" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="3" />
-        <rect x="730" y="170" width="110" height="180" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="3" />
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#1B4D1B'} />
+        {isBlueprint && (
+          <rect width="900" height="520" fill={`url(#iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'})`} />
+        )}
+        <rect x="60" y="50" width="780" height="420" fill="none" stroke={stroke} strokeWidth="2.5" />
+        <line x1="450" y1="50" x2="450" y2="470" stroke={stroke} strokeWidth="2.5" />
+        <circle cx="450" cy="260" r="55" fill="none" stroke={stroke} strokeWidth="2.5" />
+        <rect x="60" y="170" width="110" height="180" fill="none" stroke={stroke} strokeWidth="2.5" />
+        <rect x="730" y="170" width="110" height="180" fill="none" stroke={stroke} strokeWidth="2.5" />
       </g>
     );
   };
@@ -1034,11 +1064,11 @@ export default function TrainingDiagramCanvas({
         <polyline
           points={(spec.ballPositions || []).map((b) => `${tx(b.x)},${ty(b.y)}`).join(' ')}
           fill="none"
-          stroke="#111827"
+          stroke={isBlueprint ? '#94A3B8' : '#111827'}
           strokeWidth="2"
           strokeDasharray="1 7"
           strokeLinecap="round"
-          opacity="0.45"
+          opacity={isBlueprint ? '0.65' : '0.45'}
         />
       )}
 
