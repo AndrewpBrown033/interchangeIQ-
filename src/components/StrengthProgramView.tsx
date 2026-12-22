@@ -23,11 +23,11 @@ import {
 import { COHORT_BENCHMARKS } from '../utils/interchangeIQRubric';
 import StrengthMovementDiagram from './StrengthMovementDiagram';
 
-type SessionFilter = 'day-a' | 'day-b' | 'all';
-type FocusFilter = 'all' | 'speed' | 'vertical';
+type SessionFilter = 'day-a' | 'day-b' | 'day-c' | 'all';
+type FocusFilter = 'all' | 'speed' | 'vertical' | 'plyo';
 
 interface FlattenedExercise extends StrengthExercise {
-  sessionId: 'day-a' | 'day-b';
+  sessionId: 'day-a' | 'day-b' | 'day-c';
   sessionTitle: string;
 }
 
@@ -108,9 +108,11 @@ export const StrengthProgramView: React.FC = () => {
     return allProgramExercises.filter((ex) => {
       const matchesSession = sessionFilter === 'all' || ex.sessionId === sessionFilter;
       const matchesFocus =
-        focusFilter === 'all' ||
-        ex.focus === focusFilter ||
-        ex.focus === 'both';
+        focusFilter === 'all'
+          ? true
+          : focusFilter === 'plyo'
+          ? Boolean(ex.isPlyometric)
+          : ex.focus === focusFilter || ex.focus === 'both';
       return matchesSession && matchesFocus;
     });
   }, [allProgramExercises, sessionFilter, focusFilter]);
@@ -334,6 +336,17 @@ export const StrengthProgramView: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setSessionFilter('day-c')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+              sessionFilter === 'day-c'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            Session C · AFL Plyometrics
+          </button>
+          <button
+            type="button"
             onClick={() => setSessionFilter('all')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
               sessionFilter === 'all'
@@ -355,6 +368,7 @@ export const StrengthProgramView: React.FC = () => {
               { id: 'all', label: 'All Movements' },
               { id: 'speed', label: 'Sprint Speed' },
               { id: 'vertical', label: 'Vertical Leap' },
+              { id: 'plyo', label: 'AFL Plyometrics' },
             ] as const
           ).map((f) => (
             <button
@@ -405,7 +419,11 @@ export const StrengthProgramView: React.FC = () => {
               <div className="text-center min-w-0">
                 <div className="text-xs font-mono tabular-nums font-bold text-slate-700">
                   Exercise {activeIndex + 1} of {visibleExercises.length} ·{' '}
-                  {activeExercise.sessionId === 'day-a' ? 'Session A' : 'Session B'}
+                  {activeExercise.sessionId === 'day-a'
+                    ? 'Session A'
+                    : activeExercise.sessionId === 'day-b'
+                    ? 'Session B'
+                    : 'Session C · AFL Plyo'}
                 </div>
                 <div className="text-[11px] text-slate-500 truncate">
                   {activeExercise.biomechanicsTarget}
@@ -434,7 +452,8 @@ export const StrengthProgramView: React.FC = () => {
                     <Flame className="w-3.5 h-3.5 text-emerald-600" />
                   )}
                   <span>
-                    {FOCUS_LABELS[activeExercise.focus]} · {activeExercise.equipment}
+                    {FOCUS_LABELS[activeExercise.focus]}
+                    {activeExercise.isPlyometric ? ' · AFL Plyo' : ''} · {activeExercise.equipment}
                   </span>
                 </div>
                 <h4 className="text-lg font-black text-slate-900 mt-0.5 leading-snug">
@@ -610,11 +629,13 @@ export const StrengthProgramView: React.FC = () => {
           <div>
             <h4 className="text-sm font-black text-slate-900">
               {sessionFilter === 'all'
-                ? `Girls ${ageGroup} Full Weekly Strength Schedule`
+                ? `Girls ${ageGroup} Full Weekly Strength & AFL Plyometrics Schedule`
                 : program.sessions.find((s) => s.id === sessionFilter)?.title}
             </h4>
             <p className="text-xs text-slate-600 font-medium">
-              Click any exercise row to load its animated movement diagram and coaching cues above.
+              {sessionFilter === 'all'
+                ? 'Click any exercise row to load its animated movement diagram and coaching cues above.'
+                : program.sessions.find((s) => s.id === sessionFilter)?.subtitle}
             </p>
           </div>
           <span className="text-xs font-mono tabular-nums font-bold text-slate-600">
@@ -666,7 +687,8 @@ export const StrengthProgramView: React.FC = () => {
                       </span>
                     </div>
                     <div className="text-xs text-slate-600 font-medium mt-0.5">
-                      {FOCUS_LABELS[ex.focus]} · {ex.equipment} · {ex.loadGuidance}
+                      {FOCUS_LABELS[ex.focus]}
+                      {ex.isPlyometric ? ' · AFL Plyo' : ''} · {ex.equipment} · {ex.loadGuidance}
                     </div>
                   </div>
                 </div>

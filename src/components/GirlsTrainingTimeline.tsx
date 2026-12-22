@@ -37,7 +37,7 @@ interface TimelineDayPlan {
   loadScore: number; // 1..5 scale for visual bar
   loadLabel: string;
   totalMins: number;
-  strengthSessionId?: 'day-a' | 'day-b';
+  strengthSessionIds?: ('day-a' | 'day-b' | 'day-c')[];
   footballFocus: string;
   hydrationAndSleepCue: string;
 }
@@ -67,8 +67,10 @@ function buildWeeklyTimeline(ageGroup: StrengthAgeGroup, matchDay: MatchDayOptio
   const prog = GIRLS_STRENGTH_PROGRAMS[ageGroup];
   const sessionA = prog.sessions.find((s) => s.id === 'day-a');
   const sessionB = prog.sessions.find((s) => s.id === 'day-b');
+  const sessionC = prog.sessions.find((s) => s.id === 'day-c');
   const sAMins = sessionA?.durationMins || 30;
   const sBMins = sessionB?.durationMins || 30;
+  const sCMins = sessionC?.durationMins || 22;
 
   if (matchDay === 'sat') {
     return [
@@ -93,7 +95,7 @@ function buildWeeklyTimeline(ageGroup: StrengthAgeGroup, matchDay: MatchDayOptio
         loadScore: 5,
         loadLabel: `High · ${55 + sAMins} min`,
         totalMins: 55 + sAMins,
-        strengthSessionId: 'day-a',
+        strengthSessionIds: ['day-a'],
         footballFocus: 'First-step acceleration, corridor handball chains & pressure transitions.',
         hydrationAndSleepCue: 'Complete Session A speed/strength crisp before fatigue sets in.',
       },
@@ -107,20 +109,20 @@ function buildWeeklyTimeline(ageGroup: StrengthAgeGroup, matchDay: MatchDayOptio
         loadLabel: 'Recovery · 20 min',
         totalMins: 20,
         footballFocus: 'Low-impact kicking accuracy, wall passes & calf foam rolling.',
-        hydrationAndSleepCue: '48h recovery window before Thursday vertical power session.',
+        hydrationAndSleepCue: '48h recovery window before Thursday AFL plyometrics & vertical power session.',
       },
       {
         id: 'thu',
         shortDay: 'Thu',
         fullDay: 'Thursday',
-        title: 'Football + Vertical Leap',
+        title: 'AFL Plyo + Vertical Leap',
         type: 'football_leap',
         loadScore: 4,
-        loadLabel: `Power · ${55 + sBMins} min`,
-        totalMins: 55 + sBMins,
-        strengthSessionId: 'day-b',
-        footballFocus: 'Overhead marking contests, goal-scoring leading patterns & game play.',
-        hydrationAndSleepCue: 'Focus on quiet soft two-foot jump landings with knees aligned.',
+        loadLabel: `Power · ${45 + sBMins + Math.round(sCMins * 0.6)} min`,
+        totalMins: 45 + sBMins + Math.round(sCMins * 0.6),
+        strengthSessionIds: ['day-c', 'day-b'],
+        footballFocus: 'Warm-up with Session C AFL Plyometrics (lateral evasion cuts & marking catches) into overhead marking drills.',
+        hydrationAndSleepCue: 'Keep AFL plyometric jumps crisp with full rest and quiet soft knees-over-toes landings.',
       },
       {
         id: 'fri',
@@ -184,7 +186,7 @@ function buildWeeklyTimeline(ageGroup: StrengthAgeGroup, matchDay: MatchDayOptio
       loadScore: 5,
       loadLabel: `High · ${55 + sAMins} min`,
       totalMins: 55 + sAMins,
-      strengthSessionId: 'day-a',
+      strengthSessionIds: ['day-a'],
       footballFocus: 'Acceleration mechanics, fast handball support & 20 m sprint repeats.',
       hydrationAndSleepCue: 'Stay tall/45° on acceleration starts; track rest periods cleanly.',
     },
@@ -209,7 +211,7 @@ function buildWeeklyTimeline(ageGroup: StrengthAgeGroup, matchDay: MatchDayOptio
       loadScore: 5,
       loadLabel: `Power · ${55 + sBMins} min`,
       totalMins: 55 + sBMins,
-      strengthSessionId: 'day-b',
+      strengthSessionIds: ['day-b'],
       footballFocus: 'Contested aerial marking, midfield clearances & match simulation.',
       hydrationAndSleepCue: 'Full rest between jump sets keeps vertical take-off height maximal.',
     },
@@ -217,13 +219,14 @@ function buildWeeklyTimeline(ageGroup: StrengthAgeGroup, matchDay: MatchDayOptio
       id: 'fri',
       shortDay: 'Fri',
       fullDay: 'Friday',
-      title: 'Active Rest & Stretch',
-      type: 'recovery',
-      loadScore: 1,
-      loadLabel: 'Off · 15 min',
-      totalMins: 15,
-      footballFocus: 'Rest legs; light ankle mobility & mental game visualization.',
-      hydrationAndSleepCue: '48-hour recovery buffer before Sunday Match Day bounce.',
+      title: 'AFL Plyometrics Session',
+      type: 'primer',
+      loadScore: 3,
+      loadLabel: `Plyo · ${sCMins} min`,
+      totalMins: sCMins,
+      strengthSessionIds: ['day-c'],
+      footballFocus: 'Fresh 48h pre-game Session C AFL Plyometrics: skater evasion cuts, bounds & marking catches.',
+      hydrationAndSleepCue: '48-hour recovery buffer before Sunday Match Day bounce — keep contacts crisp, never sloppy.',
     },
     {
       id: 'sat',
@@ -261,10 +264,10 @@ function buildSixWeekProgression(ageGroup: StrengthAgeGroup): MesocycleWeek[] {
       phase: 'Phase 1 · Foundation',
       title: 'Landing Alignment & Posture',
       rpe: 5.5,
-      volumeNote: isU12 ? '2 × 6–8 reps · Bodyweight' : '3 × 6–8 reps · Light Load',
-      sprintTarget: '45° wall drive & quiet feet',
-      leapTarget: '2s freeze stick on every landing',
-      keyMilestone: 'Establish baseline 20 m sprint & vertical jump video/scores.',
+      volumeNote: isU12 ? '2 × 6–8 reps · Max 24 plyo contacts' : '3 × 6–8 reps · Light Load',
+      sprintTarget: '45° wall drive & skater bound stick',
+      leapTarget: '2s freeze stick + 20 cm soft drop',
+      keyMilestone: 'Establish baseline 20 m sprint, vertical jump & quiet ACL landing control.',
     },
     {
       week: 2,
@@ -272,39 +275,39 @@ function buildSixWeekProgression(ageGroup: StrengthAgeGroup): MesocycleWeek[] {
       title: 'Hip Hinge & Ankle Spring',
       rpe: 6.0,
       volumeNote: isU12 ? '3 × 6–8 reps · 2–4 kg DBs' : '3 × 6–8 reps · Moderate DBs',
-      sprintTarget: 'First-3-step horizontal push',
-      leapTarget: 'Stiff ankle pogo rebound (<200ms)',
-      keyMilestone: 'Zero inward knee collapse on split squats and box landings.',
+      sprintTarget: 'First-3-step drive + skip-stride bounds',
+      leapTarget: 'Pogo rebound (<200ms) + 1-step AFL catch',
+      keyMilestone: 'Zero inward knee collapse on skater cuts, split squats and box landings.',
     },
     {
       week: 3,
       phase: 'Phase 2 · Force Build',
-      title: 'Progressive Resistance Load',
+      title: 'Progressive Resistance + AFL Plyo',
       rpe: 6.8,
       volumeNote: isU12 ? '3 × 6–8 reps · 3–5 kg DBs' : isU14 ? '3–4 × 6 reps · Trap Bar 18–22 kg' : '4 × 5 reps · 75% Trap Bar / Squat',
-      sprintTarget: 'Banded acceleration starts (10 m)',
-      leapTarget: 'Explosive goblet ascent speed',
-      keyMilestone: 'Add +1–2 kg only while bar & body movement speed stays fast.',
+      sprintTarget: 'Banded starts + lateral skater 5 m cut',
+      leapTarget: 'Explosive goblet + staggered marking leap',
+      keyMilestone: 'Add +1–2 kg only while bar & plyometric rebound speed stay snappy.',
     },
     {
       week: 4,
       phase: 'Phase 2 · Force Build',
       title: 'Unilateral & Hamstring Armor',
       rpe: 7.4,
-      volumeNote: isU12 ? '3 × 5–8 reps · Tempo control' : isU14 ? '3–4 × 5–6 reps · Contrast pair' : '4 × 4–5 reps · Heavy Contrast',
-      sprintTarget: 'RDL eccentric control + broad jump',
-      leapTarget: 'Single-leg split squat symmetry',
-      keyMilestone: 'Mid-block check: left vs right jump & hop symmetry within 5%.',
+      volumeNote: isU12 ? '3 × 5–8 reps · Tempo control' : isU14 ? '3–4 × 5–6 reps · ~34 plyo contacts' : '4 × 4–5 reps · ~38 plyo contacts',
+      sprintTarget: 'RDL eccentric control + single-leg bounds',
+      leapTarget: 'Split squat symmetry + drop-to-rebound',
+      keyMilestone: 'Mid-block check: left vs right skater bound & single-leg hop symmetry within 5%.',
     },
     {
       week: 5,
       phase: 'Phase 3 · Speed-Power Peak',
-      title: 'Maximal Contrast Velocity',
+      title: 'Maximal Contrast & Aerial Velocity',
       rpe: 8.0,
       volumeNote: isU12 ? '3 × 4–6 reps · Max jump intent' : '4 × 4 reps · Full 90–120s rest',
-      sprintTarget: 'Unresisted 20 m flying bursts',
-      leapTarget: 'Peak overhead target touch CMJ',
-      keyMilestone: 'Peak rate of force development — lowest reps, highest speed & rest.',
+      sprintTarget: 'Unresisted 20 m + mini-hurdle bounds',
+      leapTarget: 'Contested pack marking leap + CMJ peak',
+      keyMilestone: 'Peak rate of force development — crisp AFL plyo contacts with full recovery.',
     },
     {
       week: 6,
@@ -416,9 +419,12 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
     return [];
   }, [selectedDay.type, planDrills]);
 
-  const dayStrengthSession = selectedDay.strengthSessionId
-    ? program.sessions.find((s) => s.id === selectedDay.strengthSessionId)
-    : undefined;
+  const dayStrengthSessions = useMemo(() => {
+    if (!selectedDay.strengthSessionIds || selectedDay.strengthSessionIds.length === 0) return [];
+    return selectedDay.strengthSessionIds
+      .map((sid) => program.sessions.find((s) => s.id === sid))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  }, [selectedDay.strengthSessionIds, program.sessions]);
 
   const dayStorageKey = (dayId: string) => `${ageGroup}:${matchDay}:${dayId}`;
   const completedCount = weeklyPlan.filter((d) =>
@@ -682,42 +688,48 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
             )}
           </div>
 
-          {/* Linked Girls Strength & Speed/Jump Block */}
+          {/* Linked Girls Strength & AFL Plyometrics Block */}
           <div className="lg:col-span-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                 <Dumbbell className="w-3.5 h-3.5" />
-                <span>Strength & Jump Block</span>
+                <span>Strength & AFL Plyo Block</span>
               </span>
-              {dayStrengthSession && (
+              {dayStrengthSessions.length > 0 && (
                 <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                  {dayStrengthSession.durationMins} min
+                  {dayStrengthSessions.map((s) => `${s.durationMins}m`).join(' + ')}
                 </span>
               )}
             </div>
 
-            {dayStrengthSession ? (
-              <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-black text-white">
-                    {dayStrengthSession.title}
+            {dayStrengthSessions.length > 0 ? (
+              <div className="space-y-2.5">
+                {dayStrengthSessions.map((sessionItem) => (
+                  <div key={sessionItem.id} className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-black text-white">
+                        {sessionItem.title}
+                      </div>
+                      {sessionItem.id === 'day-a' ? (
+                        <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                      ) : sessionItem.id === 'day-c' ? (
+                        <Flame className="w-4 h-4 text-sky-400 shrink-0" />
+                      ) : (
+                        <Flame className="w-4 h-4 text-emerald-400 shrink-0" />
+                      )}
+                    </div>
+                    <ul className="space-y-1 text-[11px] text-slate-300">
+                      {sessionItem.exercises.map((ex) => (
+                        <li key={ex.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate">{ex.name}</span>
+                          <span className="font-mono tabular-nums text-slate-400 shrink-0">
+                            {ex.sets}×{ex.reps}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  {dayStrengthSession.id === 'day-a' ? (
-                    <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-                  ) : (
-                    <Flame className="w-4 h-4 text-emerald-400 shrink-0" />
-                  )}
-                </div>
-                <ul className="space-y-1 text-[11px] text-slate-300">
-                  {dayStrengthSession.exercises.map((ex) => (
-                    <li key={ex.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate">{ex.name}</span>
-                      <span className="font-mono tabular-nums text-slate-400 shrink-0">
-                        {ex.sets}×{ex.reps}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                ))}
                 <button
                   type="button"
                   onClick={onOpenStrengthView}
@@ -731,14 +743,14 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                 <p>
                   {selectedDay.type === 'primer'
                     ? 'Optional neural primer only: 3 × 5 ankle pogo hops + 3 × 10 m acceleration pop to feel springy before Match Day.'
-                    : 'Recovery window between heavy strength & jump days so muscles and tendons adapt.'}
+                    : 'Recovery window between heavy strength & AFL plyometric days so muscles and tendons adapt.'}
                 </p>
                 <button
                   type="button"
                   onClick={onOpenStrengthView}
                   className="text-xs font-bold text-sky-400 hover:text-sky-300 underline underline-offset-2 cursor-pointer"
                 >
-                  Review {ageGroup} Strength Library
+                  Review {ageGroup} Strength & Plyo Library
                 </button>
               </div>
             )}

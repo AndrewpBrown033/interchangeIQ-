@@ -479,6 +479,142 @@ const RIG_POSES: Record<MovementDiagramId, { load: RigPose; drive: RigPose }> = 
       backHand: { x: 312, y: 56 },
     },
   },
+  marking_jump_catch: {
+    load: {
+      head: { x: 266, y: 138 },
+      neck: { x: 258, y: 154 },
+      shoulder: { x: 254, y: 162 },
+      hip: { x: 226, y: 208 },
+      frontKnee: { x: 274, y: 230 },
+      frontAnkle: { x: 256, y: 280 },
+      frontToe: { x: 276, y: 284 },
+      backKnee: { x: 236, y: 236 },
+      backAnkle: { x: 202, y: 276 },
+      backToe: { x: 218, y: 284 },
+      frontElbow: { x: 218, y: 186 },
+      frontHand: { x: 188, y: 198 },
+      backElbow: { x: 214, y: 190 },
+      backHand: { x: 184, y: 202 },
+    },
+    drive: {
+      head: { x: 342, y: 74 },
+      neck: { x: 342, y: 92 },
+      shoulder: { x: 342, y: 102 },
+      hip: { x: 338, y: 156 },
+      frontKnee: { x: 368, y: 180 },
+      frontAnkle: { x: 356, y: 222 },
+      frontToe: { x: 368, y: 232 },
+      backKnee: { x: 328, y: 200 },
+      backAnkle: { x: 320, y: 240 },
+      backToe: { x: 330, y: 250 },
+      frontElbow: { x: 354, y: 66 },
+      frontHand: { x: 364, y: 40 },
+      backElbow: { x: 336, y: 68 },
+      backHand: { x: 348, y: 42 },
+    },
+  },
+  skater_bound_cut: {
+    load: {
+      head: { x: 206, y: 146 },
+      neck: { x: 202, y: 164 },
+      shoulder: { x: 202, y: 172 },
+      hip: { x: 188, y: 218 },
+      frontKnee: { x: 224, y: 236 },
+      frontAnkle: { x: 204, y: 280 },
+      frontToe: { x: 224, y: 284 },
+      backKnee: { x: 170, y: 248 },
+      backAnkle: { x: 148, y: 268 },
+      backToe: { x: 162, y: 274 },
+      frontElbow: { x: 232, y: 184 },
+      frontHand: { x: 258, y: 174 },
+      backElbow: { x: 176, y: 194 },
+      backHand: { x: 158, y: 212 },
+    },
+    drive: {
+      head: { x: 432, y: 122 },
+      neck: { x: 426, y: 140 },
+      shoulder: { x: 424, y: 148 },
+      hip: { x: 416, y: 198 },
+      frontKnee: { x: 444, y: 234 },
+      frontAnkle: { x: 426, y: 280 },
+      frontToe: { x: 446, y: 284 },
+      backKnee: { x: 384, y: 236 },
+      backAnkle: { x: 356, y: 256 },
+      backToe: { x: 368, y: 266 },
+      frontElbow: { x: 404, y: 168 },
+      frontHand: { x: 434, y: 160 },
+      backElbow: { x: 446, y: 168 },
+      backHand: { x: 468, y: 182 },
+    },
+  },
+  single_leg_bound: {
+    load: {
+      head: { x: 214, y: 112 },
+      neck: { x: 204, y: 128 },
+      shoulder: { x: 198, y: 138 },
+      hip: { x: 176, y: 192 },
+      frontKnee: { x: 218, y: 196 },
+      frontAnkle: { x: 206, y: 236 },
+      frontToe: { x: 222, y: 234 },
+      backKnee: { x: 168, y: 238 },
+      backAnkle: { x: 148, y: 280 },
+      backToe: { x: 166, y: 284 },
+      frontElbow: { x: 228, y: 146 },
+      frontHand: { x: 248, y: 126 },
+      backElbow: { x: 164, y: 158 },
+      backHand: { x: 140, y: 172 },
+    },
+    drive: {
+      head: { x: 398, y: 80 },
+      neck: { x: 388, y: 96 },
+      shoulder: { x: 384, y: 106 },
+      hip: { x: 362, y: 156 },
+      frontKnee: { x: 418, y: 156 },
+      frontAnkle: { x: 412, y: 202 },
+      frontToe: { x: 428, y: 198 },
+      backKnee: { x: 320, y: 196 },
+      backAnkle: { x: 282, y: 228 },
+      backToe: { x: 290, y: 238 },
+      frontElbow: { x: 356, y: 128 },
+      frontHand: { x: 332, y: 140 },
+      backElbow: { x: 418, y: 112 },
+      backHand: { x: 440, y: 92 },
+    },
+  },
+  depth_drop_rebound: {
+    load: {
+      head: { x: 208, y: 66 },
+      neck: { x: 204, y: 84 },
+      shoulder: { x: 202, y: 92 },
+      hip: { x: 198, y: 144 },
+      frontKnee: { x: 208, y: 186 },
+      frontAnkle: { x: 204, y: 224 },
+      frontToe: { x: 222, y: 228 },
+      backKnee: { x: 200, y: 188 },
+      backAnkle: { x: 198, y: 224 },
+      backToe: { x: 216, y: 228 },
+      frontElbow: { x: 208, y: 118 },
+      frontHand: { x: 228, y: 122 },
+      backElbow: { x: 202, y: 120 },
+      backHand: { x: 222, y: 124 },
+    },
+    drive: {
+      head: { x: 360, y: 64 },
+      neck: { x: 358, y: 82 },
+      shoulder: { x: 358, y: 92 },
+      hip: { x: 354, y: 146 },
+      frontKnee: { x: 362, y: 190 },
+      frontAnkle: { x: 356, y: 232 },
+      frontToe: { x: 368, y: 242 },
+      backKnee: { x: 354, y: 190 },
+      backAnkle: { x: 348, y: 232 },
+      backToe: { x: 360, y: 242 },
+      frontElbow: { x: 368, y: 62 },
+      frontHand: { x: 376, y: 38 },
+      backElbow: { x: 350, y: 64 },
+      backHand: { x: 358, y: 40 },
+    },
+  },
 };
 
 export const StrengthMovementDiagram: React.FC<StrengthMovementDiagramProps> = ({
@@ -713,6 +849,100 @@ export const StrengthMovementDiagram: React.FC<StrengthMovementDiagramProps> = (
             </g>
           )}
 
+          {exercise.diagramId === 'marking_jump_catch' && (
+            <g>
+              {/* Approach marker line & overhead contested ball target */}
+              <polygon points="246,286 254,268 262,286" fill="#F97316" />
+              <line x1="356" y1="24" x2="356" y2="286" stroke="rgba(148,163,184,0.18)" strokeWidth="1.5" strokeDasharray="4 4" />
+              {/* Sherrin-style oval AFL football at peak catch height */}
+              <g transform={`translate(${isDriveActive ? 356 : 368}, ${isDriveActive ? 34 : 46}) rotate(-18)`}>
+                <ellipse cx="0" cy="0" rx="19" ry="11.5" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1.6" />
+                <line x1="-8" y1="0" x2="8" y2="0" stroke="#FFF7ED" strokeWidth="1.6" />
+                <line x1="-4" y1="-3" x2="-4" y2="3" stroke="#FFF7ED" strokeWidth="1.2" />
+                <line x1="0" y1="-3" x2="0" y2="3" stroke="#FFF7ED" strokeWidth="1.2" />
+                <line x1="4" y1="-3" x2="4" y2="3" stroke="#FFF7ED" strokeWidth="1.2" />
+              </g>
+              <text x="390" y="34" fill="#FBBF24" fontSize="10" fontWeight="700" fontFamily="monospace">
+                HIGH-POINT MARK
+              </text>
+              {showVectors && (
+                <path
+                  d="M 248 206 Q 294 98 338 112"
+                  fill="none"
+                  stroke="#34D399"
+                  strokeWidth="2"
+                  strokeDasharray="5 4"
+                  markerEnd="url(#vecArrowEmerald)"
+                />
+              )}
+            </g>
+          )}
+
+          {exercise.diagramId === 'skater_bound_cut' && (
+            <g>
+              <polygon points="196,286 204,264 212,286" fill="#F97316" />
+              <polygon points="418,286 426,264 434,286" fill="#34D399" />
+              <line x1="204" y1="298" x2="426" y2="298" stroke="#64748B" strokeWidth="1.5" strokeDasharray="3 3" />
+              <text x="315" y="312" textAnchor="middle" fill="#94A3B8" fontSize="10" fontFamily="monospace">
+                LATERAL BOUND · STACKED STICK LANDING
+              </text>
+              {showVectors && (
+                <path
+                  d="M 206 196 Q 316 116 414 186"
+                  fill="none"
+                  stroke="#FBBF24"
+                  strokeWidth="2.2"
+                  strokeDasharray="6 4"
+                  markerEnd="url(#vecArrowAmber)"
+                />
+              )}
+            </g>
+          )}
+
+          {exercise.diagramId === 'single_leg_bound' && (
+            <g>
+              {/* Low collapsible mini-hurdles */}
+              {[228, 304, 380, 456].map((hx) => (
+                <g key={hx}>
+                  <line x1={hx} y1="262" x2={hx} y2="286" stroke="#F97316" strokeWidth="3" strokeLinecap="round" />
+                  <line x1={hx - 8} y1="262" x2={hx + 8} y2="262" stroke="#FBBF24" strokeWidth="2.5" strokeLinecap="round" />
+                </g>
+              ))}
+              <text x="342" y="308" textAnchor="middle" fill="#38BDF8" fontSize="10" fontFamily="monospace">
+                SINGLE-LEG BOUND · ELASTIC FLIGHT OVER HURDLES
+              </text>
+              {showVectors && (
+                <path
+                  d="M 184 196 Q 278 104 374 166"
+                  fill="none"
+                  stroke="#34D399"
+                  strokeWidth="2"
+                  strokeDasharray="6 4"
+                  markerEnd="url(#vecArrowEmerald)"
+                />
+              )}
+            </g>
+          )}
+
+          {exercise.diagramId === 'depth_drop_rebound' && (
+            <g>
+              <rect x="148" y="228" width="96" height="58" rx="4" fill="#1E293B" stroke="#475569" strokeWidth="2" />
+              <rect x="148" y="228" width="96" height="7" rx="2" fill="#FBBF24" opacity="0.55" />
+              <text x="196" y="256" textAnchor="middle" fill="#CBD5E1" fontSize="10.5" fontWeight="700" fontFamily="monospace">DROP STEP</text>
+              <text x="196" y="270" textAnchor="middle" fill="#94A3B8" fontSize="9" fontFamily="monospace">20–35 cm</text>
+              {showVectors && (
+                <path
+                  d="M 224 194 Q 276 236 336 276"
+                  fill="none"
+                  stroke="#FBBF24"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                  markerEnd="url(#vecArrowAmber)"
+                />
+              )}
+            </g>
+          )}
+
           {/* Back / Far Leg (dimmer depth shading) */}
           <g stroke="#475569" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" fill="none">
             <line x1={pose.hip.x} y1={pose.hip.y} x2={pose.backKnee.x} y2={pose.backKnee.y} />
@@ -822,7 +1052,9 @@ export const StrengthMovementDiagram: React.FC<StrengthMovementDiagramProps> = (
                 exercise.diagramId === 'cmj_vertical_leap' ||
                 exercise.diagramId === 'pogo_elastic_hop' ||
                 exercise.diagramId === 'db_push_press' ||
-                exercise.diagramId === 'split_squat') && (
+                exercise.diagramId === 'split_squat' ||
+                exercise.diagramId === 'marking_jump_catch' ||
+                exercise.diagramId === 'depth_drop_rebound') && (
                 <g>
                   <line
                     x1={pose.frontAnkle.x}
@@ -841,7 +1073,11 @@ export const StrengthMovementDiagram: React.FC<StrengthMovementDiagramProps> = (
                     fontWeight="700"
                     fontFamily="monospace"
                   >
-                    VERTICAL GRF ↑
+                    {exercise.diagramId === 'depth_drop_rebound'
+                      ? 'REBOUND GRF ↑'
+                      : exercise.diagramId === 'marking_jump_catch'
+                      ? 'MARKING LEAP ↑'
+                      : 'VERTICAL GRF ↑'}
                   </text>
                 </g>
               )}
