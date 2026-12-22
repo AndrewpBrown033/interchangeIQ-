@@ -64,7 +64,6 @@ body {
   touch-action: manipulation;
 }
 
-/* Soft card utility used across light shells */
 .iiq-card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -72,7 +71,90 @@ body {
   box-shadow: var(--shadow);
 }
 
-/* iOS Safe Area Padding and Margin utilities */
+/* --------------------------------------------------------------------------
+   Light-shell overrides
+   Maps the remaining dark Training Planner / slate chrome onto the light
+   system so the suite feels airy without rewriting every component class.
+   -------------------------------------------------------------------------- */
+.min-h-screen.bg-slate-900,
+.min-h-screen.bg-gradient-to-br.from-slate-900 {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+}
+
+.bg-slate-950\/90,
+.bg-slate-950,
+header.bg-slate-950\/90 {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: var(--line) !important;
+  color: var(--ink) !important;
+  backdrop-filter: blur(12px);
+}
+
+.border-slate-800,
+.border-slate-700\/80,
+.border-slate-700 {
+  border-color: var(--line) !important;
+}
+
+.bg-slate-900\/90,
+.bg-slate-900\/95,
+.bg-slate-800\/90,
+.bg-slate-800\/60,
+.bg-slate-800\/80,
+.bg-slate-800 {
+  background-color: #ffffff !important;
+  color: var(--ink) !important;
+}
+
+.text-slate-100,
+.text-white.tracking-tight,
+span.text-white,
+h1.text-white,
+h2.text-white,
+h3.text-white {
+  color: var(--navy) !important;
+}
+
+.text-slate-300,
+.text-slate-400,
+.text-slate-500 {
+  color: var(--muted) !important;
+}
+
+.text-slate-200 {
+  color: #334155 !important;
+}
+
+.bg-slate-900 select,
+select.bg-slate-900 {
+  background-color: #ffffff !important;
+  color: var(--ink) !important;
+  border-color: var(--line) !important;
+}
+
+.hover\:bg-slate-800:hover,
+.hover\:bg-slate-800\/60:hover {
+  background-color: #f1f5f9 !important;
+}
+
+.hover\:text-white:hover {
+  color: var(--navy) !important;
+}
+
+/* Active tab / primary chips stay vivid on light */
+.bg-indigo-600 {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+/* Soften heavy dark shadows on light UI */
+.shadow-xl,
+.shadow-2xl {
+  box-shadow: var(--shadow) !important;
+}
+
+/* Safe areas */
 .safe-padding-top {
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -165,7 +247,6 @@ input[type="range"]::-moz-range-thumb {
   background: rgba(15, 23, 42, 0.22);
 }
 
-/* Custom Field and Slot Styles */
 .field {
   height: 720px;
   max-width: 600px;
@@ -472,13 +553,8 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 2px;
 }
 
-.goal-post.main {
-  height: 48px;
-}
-
-.goal-post.behind {
-  height: 32px;
-}
+.goal-post.main { height: 48px; }
+.goal-post.behind { height: 32px; }
 
 .goal-post.top-left-behind { left: 42%; top: calc(4% - 32px); }
 .goal-post.top-left-main { left: 47.3%; top: calc(4% - 48px); }
@@ -491,21 +567,13 @@ input[type="range"]::-moz-range-thumb {
 .goal-post.bottom-right-behind { left: 58%; top: calc(96% - 32px); }
 
 @media (max-width: 760px) {
-  .goal-post.main {
-    height: 38px;
-  }
-  .goal-post.behind {
-    height: 24px;
-  }
-  .goal-post::after {
-    width: 6px;
-    height: 9px;
-  }
+  .goal-post.main { height: 38px; }
+  .goal-post.behind { height: 24px; }
+  .goal-post::after { width: 6px; height: 9px; }
   .goal-post.top-left-behind { top: calc(4% - 24px); }
   .goal-post.top-left-main { top: calc(4% - 38px); }
   .goal-post.top-right-main { top: calc(4% - 38px); }
   .goal-post.top-right-behind { top: calc(4% - 24px); }
-
   .goal-post.bottom-left-behind { top: calc(96% - 24px); }
   .goal-post.bottom-left-main { top: calc(96% - 38px); }
   .goal-post.bottom-right-main { top: calc(96% - 38px); }
