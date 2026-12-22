@@ -325,10 +325,10 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col selection:bg-indigo-600 selection:text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
       {/* Top Header */}
-      <header className="bg-slate-950/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-md">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <header className="bg-white/95 backdrop-blur-md border-b border-[var(--line)] sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-sm">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           
           {/* Logo & Portal Identity */}
           <div className="flex items-center gap-3 min-w-0">
@@ -337,30 +337,30 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs sm:text-sm font-black text-white tracking-tight flex items-center gap-1.5">
+                <span className="text-xs sm:text-sm font-black text-[var(--navy)] tracking-tight flex items-center gap-1.5">
                   Training Planner
-                  <span className="text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 px-2 py-0.2 rounded-md">
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.2 rounded-md">
                     Portal
                   </span>
                 </span>
-                <span className="text-[10px] text-slate-400 font-bold hidden md:inline">
+                <span className="text-[10px] text-[var(--muted)] font-bold hidden md:inline">
                   {APP_VERSION}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium truncate hidden sm:block">
+              <p className="text-[11px] text-[var(--muted)] font-medium truncate hidden sm:block">
                 Tactical Drill Studio & Practice Session Designer
               </p>
             </div>
           </div>
 
           {/* Center Tabs: Studio / Library / Session Plans / Strength */}
-          <div className="hidden lg:flex items-center bg-slate-900/90 border border-slate-800 p-1 rounded-2xl shadow-inner">
+          <div className="hidden lg:flex flex-wrap items-center bg-slate-50 border border-[var(--line)] p-1 rounded-2xl">
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'viewer' })}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'viewer'
                   ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
@@ -372,7 +372,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'library'
                   ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -384,7 +384,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'plans'
                   ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
@@ -396,7 +396,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'strength'
                   ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               <Dumbbell className="w-3.5 h-3.5" />
@@ -408,7 +408,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'timeline'
                   ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               <CalendarDays className="w-3.5 h-3.5" />
@@ -423,7 +423,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               <select
                 value={activeTeamId}
                 onChange={(e) => handleSelectTeam(e.target.value)}
-                className="bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[120px] sm:max-w-[160px]"
+                className="bg-white border border-[var(--line)] rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[120px] sm:max-w-[160px]"
                 title="Select Target Squad"
               >
                 {teams.map((t) => (
@@ -443,9 +443,9 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                 setShowPracticeClock(true);
               }}
               title="Launch Practice Timer"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-black transition cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-black transition cursor-pointer shadow-xs"
             >
-              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <Clock className="w-3.5 h-3.5 text-amber-600" />
               <span className="hidden sm:inline">Practice Timer</span>
             </button>
 
@@ -453,7 +453,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             <button
               onClick={handlePrintSession}
               title="Print Session Cards for Clipboard"
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer hidden md:flex items-center"
+              className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer hidden md:flex items-center"
             >
               <Printer className="w-4 h-4" />
             </button>
@@ -461,20 +461,20 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             {/* Quick Switch to Game Management */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('app') : window.location.href = '/app'}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-400/30 text-blue-300 text-xs font-black transition cursor-pointer"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-black transition cursor-pointer"
               title="Open Match Day Game Management"
             >
-              <Trophy className="w-3.5 h-3.5 text-blue-400" />
+              <Trophy className="w-3.5 h-3.5 text-blue-600" />
               <span>Game Day</span>
             </button>
 
             {/* Quick Switch to Team Portal */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('portal') : window.location.href = '/portal'}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-400/30 text-emerald-300 text-xs font-black transition cursor-pointer"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-black transition cursor-pointer"
               title="Open Team Portal"
             >
-              <CalendarDays className="w-3.5 h-3.5 text-emerald-400" />
+              <CalendarDays className="w-3.5 h-3.5 text-emerald-600" />
               <span>Team Portal</span>
             </button>
 
@@ -622,7 +622,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             {/* Digital Timer Display */}
             <div className="py-6 bg-slate-950 rounded-2xl border border-slate-800 shadow-inner">
-              <div className="text-6xl sm:text-7xl font-mono font-black text-amber-400 tracking-wider">
+              <div className="text-6xl sm:text-7xl font-mono font-black text-amber-600 tracking-wider">
                 {Math.floor(practiceSecondsLeft / 60).toString().padStart(2, '0')}:
                 {(practiceSecondsLeft % 60).toString().padStart(2, '0')}
               </div>

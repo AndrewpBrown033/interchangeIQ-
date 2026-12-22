@@ -101,7 +101,7 @@ export default function TrainingScreen({
   const [drillWidthM, setDrillWidthM] = useState<number>(20);
   const [showDimensionLines, setShowDimensionLines] = useState<boolean>(true);
   const [scalePlayers, setScalePlayers] = useState<boolean>(true);
-  const [boardTheme, setBoardTheme] = useState<'blueprint' | 'turf'>('blueprint');
+  const [boardTheme, setBoardTheme] = useState<'blueprint' | 'turf'>('turf');
   const [showStudioToolbox, setShowStudioToolbox] = useState<boolean>(false);
   const [drillTimerSec, setDrillTimerSec] = useState<number>(0);
   const [drillTimerRunning, setDrillTimerRunning] = useState<boolean>(false);

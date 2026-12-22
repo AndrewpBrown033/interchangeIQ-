@@ -37,7 +37,7 @@ export default function TrainingDiagramCanvas({
   onRemoveElement,
   placementTool = null,
   onPlaceElement,
-  boardTheme = 'blueprint',
+  boardTheme = 'turf',
 }: TrainingDiagramCanvasProps) {
   const isBlueprint = boardTheme === 'blueprint';
   const speed = animSpeed || 1;
@@ -304,7 +304,7 @@ export default function TrainingDiagramCanvas({
     const subStroke = isBlueprint ? 'rgba(148, 163, 184, 0.35)' : 'rgba(240, 253, 244, 0.35)';
     return (
       <g>
-        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#24581C'} />
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#2F8A3C'} />
         {isBlueprint ? (
           <rect width="900" height="520" fill={`url(#iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'})`} />
         ) : (
@@ -375,7 +375,7 @@ export default function TrainingDiagramCanvas({
     const boundaryLine = isBlueprint ? 'rgba(56,189,248,0.42)' : 'rgba(240, 253, 244, 0.45)';
     return (
       <g>
-        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#24581C'} />
+        <rect width="900" height="520" fill={isBlueprint ? '#0B1324' : '#2F8A3C'} />
         {isBlueprint ? (
           <rect width="900" height="520" fill={`url(#iiqBlueprintGrid-${drill.id}-${isThumbnail ? 't' : 'f'})`} />
         ) : (
