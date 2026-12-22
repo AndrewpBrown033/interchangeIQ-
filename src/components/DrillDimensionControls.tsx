@@ -126,7 +126,7 @@ export default function DrillDimensionControls({
   };
 
   return (
-    <div className="bg-white p-5 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
+    <div className="bg-white p-5 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-5">
       {/* Header & Presets Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
@@ -137,7 +137,7 @@ export default function DrillDimensionControls({
             <h4 className="text-sm font-black text-slate-900 leading-tight">
               Drill Dimensions & Pitch Framing
             </h4>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
               Interactive AFL Pitch Scaling
             </span>
           </div>
@@ -151,7 +151,7 @@ export default function DrillDimensionControls({
             className={`px-3 py-2.5 lg:py-1.5 text-xs font-black rounded-xl transition flex items-center gap-1.5 cursor-pointer touch-manipulation ${
               showDimensionLines
                 ? 'bg-sky-500 text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
@@ -162,7 +162,7 @@ export default function DrillDimensionControls({
 
       {/* Field View Selector (Full, Half, Centre Square, Grid) */}
       <div className="space-y-1.5">
-        <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+        <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
           Field View Perspective
         </label>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -177,7 +177,7 @@ export default function DrillDimensionControls({
           >
             <span className="text-base">🎯</span>
             <span>Centre Square</span>
-            <span className="text-[9.5px] font-extrabold text-slate-400">50m × 50m</span>
+            <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600">50m × 50m</span>
           </button>
 
           <button
@@ -191,7 +191,7 @@ export default function DrillDimensionControls({
           >
             <span className="text-base">⚡</span>
             <span>Half Field</span>
-            <span className="text-[9.5px] font-extrabold text-slate-400">85m × 120m</span>
+            <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600">85m × 120m</span>
           </button>
 
           <button
@@ -205,7 +205,7 @@ export default function DrillDimensionControls({
           >
             <span className="text-base">🏟️</span>
             <span>Full Ground</span>
-            <span className="text-[9.5px] font-extrabold text-slate-400">160m × 135m</span>
+            <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600">160m × 135m</span>
           </button>
 
           <button
@@ -219,14 +219,14 @@ export default function DrillDimensionControls({
           >
             <span className="text-base">📐</span>
             <span>Tactical Grid</span>
-            <span className="text-[9.5px] font-extrabold text-slate-400">Metric Grid</span>
+            <span className="text-[11px] font-bold text-slate-600">Metric Grid</span>
           </button>
         </div>
       </div>
 
       {/* Quick Tactical Presets Pills */}
       <div className="space-y-1.5">
-        <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+        <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
           Quick Tactical AFL Presets
         </label>
         <div className="flex flex-wrap gap-1.5">
@@ -269,7 +269,7 @@ export default function DrillDimensionControls({
               >
                 -
               </button>
-              <span className="px-2 py-1 sm:py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-sky-700 min-w-[50px] text-center">
+              <span className="px-2 py-1 sm:py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-mono tabular-nums font-black text-sky-700 min-w-[54px] text-center">
                 {lengthM}m
               </span>
               <button
@@ -290,7 +290,7 @@ export default function DrillDimensionControls({
             onChange={(e) => onLengthChange(parseInt(e.target.value, 10) || 30)}
             className="w-full accent-sky-500 cursor-pointer h-2 bg-slate-200 rounded-lg"
           />
-          <div className="flex justify-between text-[10px] font-bold text-slate-400">
+          <div className="flex justify-between text-[11px] font-semibold text-slate-600">
             <span>10m (Tight)</span>
             <span>50m (Centre Sq)</span>
             <span>160m (Full)</span>
@@ -312,7 +312,7 @@ export default function DrillDimensionControls({
               >
                 -
               </button>
-              <span className="px-2 py-1 sm:py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-black text-sky-700 min-w-[50px] text-center">
+              <span className="px-2 py-1 sm:py-0.5 bg-white border border-slate-300 rounded-lg text-xs font-mono tabular-nums font-black text-sky-700 min-w-[54px] text-center">
                 {widthM}m
               </span>
               <button
@@ -333,7 +333,7 @@ export default function DrillDimensionControls({
             onChange={(e) => onWidthChange(parseInt(e.target.value, 10) || 20)}
             className="w-full accent-sky-500 cursor-pointer h-2 bg-slate-200 rounded-lg"
           />
-          <div className="flex justify-between text-[10px] font-bold text-slate-400">
+          <div className="flex justify-between text-[11px] font-semibold text-slate-600">
             <span>10m (Grid)</span>
             <span>50m (Square)</span>
             <span>135m (Full Oval)</span>
@@ -365,28 +365,28 @@ export default function DrillDimensionControls({
       {/* Real-time AFL Tactical & Workload Analytics */}
       <div className="p-4 bg-gradient-to-br from-slate-900 to-slate-950 text-white rounded-2xl space-y-2.5 shadow-sm">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+          <span className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5" />
             <span>AFL Spatial & Skill Analysis</span>
           </span>
-          <span className="text-[11px] font-black text-sky-300">
+          <span className="text-[11px] font-mono tabular-nums font-black text-sky-300">
             {lengthM}m × {widthM}m ({areaM2.toLocaleString()} m²)
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="p-2 bg-slate-800/80 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 block">Density / Player</span>
-            <b className="text-amber-300 font-black">{densityM2} m² / player</b>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div className="p-2.5 bg-slate-800/80 rounded-xl">
+            <span className="text-[11px] font-bold text-slate-300 block">Density / Player</span>
+            <b className="text-amber-300 font-mono tabular-nums font-black">{densityM2} m² / player</b>
           </div>
-          <div className="p-2 bg-slate-800/80 rounded-xl">
-            <span className="text-[10px] font-bold text-slate-400 block">Primary Skill Mode</span>
+          <div className="p-2.5 bg-slate-800/80 rounded-xl">
+            <span className="text-[11px] font-bold text-slate-300 block">Primary Skill Mode</span>
             <b className="text-sky-300 font-black truncate block">{deliveryType}</b>
           </div>
         </div>
 
-        <p className="text-[11px] font-semibold text-slate-300 leading-relaxed border-t border-slate-800 pt-2">
-          💡 <span className="text-white font-bold">Coaching Cue:</span> {workloadProfile}.
+        <p className="text-[11px] font-semibold text-slate-200 leading-relaxed border-t border-slate-800 pt-2">
+          <span className="text-white font-bold">Coaching Cue:</span> {workloadProfile}.
         </p>
       </div>
     </div>

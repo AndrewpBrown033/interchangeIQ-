@@ -54,6 +54,11 @@ import { acceptInvite } from './lib/acceptInvite';
 import { usePortalAccess } from './hooks/usePortalAccess';
 import { parseDrillList, sanitizeDrillList } from './utils/drillSerialization';
 import {
+  DRILL_LIBRARY_VERSION,
+  loadInitialTeamDrills,
+  mergeRegeneratedTeamDrills,
+} from './utils/drillMigration';
+import {
   AGE_GROUPS,
   APP_VERSION,
   DEFAULT_DRILLS,
@@ -405,27 +410,23 @@ export default function App({ onSwitchApp }: AppProps) {
   );
 
   // Drills & Training Planner State
-  const [drills, setDrills] = useState<Drill[]>(() => {
-    try {
-      const saved = localStorage.getItem('iiq_drills');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parseDrillList(parsed) as Drill[];
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return DEFAULT_DRILLS;
-  });
+  const [drills, setDrills] = useState<Drill[]>(() => loadInitialTeamDrills());
 
   const [trainingState, setTrainingState] = useState<TrainingState>(() => {
+    const initialDrills = loadInitialTeamDrills();
+    const validIds = new Set(initialDrills.map((d) => d.id));
     try {
       const saved = localStorage.getItem('iiq_training_state');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object') {
+          return {
+            ...parsed,
+            activeId: validIds.has(parsed.activeId)
+              ? parsed.activeId
+              : initialDrills[0]?.id || '',
+          };
+        }
       }
     } catch {
       // ignore
@@ -948,12 +949,18 @@ export default function App({ onSwitchApp }: AppProps) {
           applyTeamDataToState(parsed);
           if (Array.isArray(docSnap.data().drills) && docSnap.data().drills.length > 0) {
             const parsedDrills = parseDrillList(docSnap.data().drills) as Drill[];
-            setDrills(parsedDrills);
+            let resolvedDrills = parsedDrills;
             try {
-              localStorage.setItem('iiq_drills', JSON.stringify(parsedDrills));
+              const savedVer = localStorage.getItem('iiq_drills_version');
+              if (savedVer !== DRILL_LIBRARY_VERSION) {
+                resolvedDrills = mergeRegeneratedTeamDrills(parsedDrills);
+                localStorage.setItem('iiq_drills_version', DRILL_LIBRARY_VERSION);
+              }
+              localStorage.setItem('iiq_drills', JSON.stringify(resolvedDrills));
             } catch {
               // ignore
             }
+            setDrills(resolvedDrills);
           }
         }
       },
@@ -1166,6 +1173,7 @@ export default function App({ onSwitchApp }: AppProps) {
       setDrills(nextDrills);
       try {
         localStorage.setItem('iiq_drills', JSON.stringify(nextDrills));
+        localStorage.setItem('iiq_drills_version', DRILL_LIBRARY_VERSION);
       } catch {
         // ignore
       }
@@ -1981,7 +1989,7 @@ export default function App({ onSwitchApp }: AppProps) {
               setSidebarCollapsed(next);
               localStorage.setItem('iiq_sidebar_collapsed', String(next));
             }}
-            className="p-2 rounded-xl text-gray-400 hover:text-[var(--navy)] hover:bg-gray-100 transition cursor-pointer mx-auto lg:mx-0"
+            className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer mx-auto lg:mx-0"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -1991,14 +1999,14 @@ export default function App({ onSwitchApp }: AppProps) {
         {/* Active Squad Selector (Desktop) */}
         {!sidebarCollapsed && (
           <div className="px-3 py-3 border-b border-[var(--line)] shrink-0 space-y-2">
-            <label className="text-[10px] font-black uppercase tracking-wider text-[var(--muted)] px-1 block">
+            <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 px-1 block">
               Active Squad
             </label>
             <div className="relative">
               <select
                 value={activeTeamId || ''}
                 onChange={(e) => handleRequestTeamSwitch(e.target.value)}
-                className="w-full appearance-none bg-gray-50 hover:bg-gray-100 border border-[var(--line)] rounded-xl pl-3 pr-8 py-2 text-xs font-extrabold text-[var(--navy)] focus:outline-none focus:border-[var(--blue)] cursor-pointer transition"
+                className="w-full appearance-none bg-slate-50 hover:bg-slate-100 border border-[var(--line)] rounded-xl pl-3 pr-8 py-2 text-xs font-extrabold text-[var(--navy)] focus:outline-none focus:border-[var(--blue)] cursor-pointer transition"
               >
                 {visibleTeams.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -2007,7 +2015,7 @@ export default function App({ onSwitchApp }: AppProps) {
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
             {onSwitchApp && (
@@ -2016,7 +2024,7 @@ export default function App({ onSwitchApp }: AppProps) {
                   <button
                     type="button"
                     onClick={() => onSwitchApp('portal')}
-                    className="px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/70 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition"
+                    className="px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition"
                   >
                     <MessageSquare className="w-3 h-3" />
                     <span>Portal</span>
@@ -2026,7 +2034,7 @@ export default function App({ onSwitchApp }: AppProps) {
                   <button
                     type="button"
                     onClick={() => onSwitchApp('training')}
-                    className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition"
+                    className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer transition"
                   >
                     <Compass className="w-3 h-3" />
                     <span>Studio</span>
@@ -2045,7 +2053,7 @@ export default function App({ onSwitchApp }: AppProps) {
             return (
               <div key={section} className="space-y-1">
                 {!sidebarCollapsed && (
-                  <div className="px-2.5 pb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <div className="px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                     {section}
                   </div>
                 )}
@@ -2063,15 +2071,15 @@ export default function App({ onSwitchApp }: AppProps) {
                       } py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                         isActive
                           ? 'bg-[var(--navy)] text-white shadow-sm'
-                          : 'text-gray-600 hover:bg-gray-100 hover:text-[var(--navy)]'
+                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-gray-400'}`} />
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500'}`} />
                         {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                       </span>
                       {!sidebarCollapsed && item.badge && item.badge > 0 ? (
-                        <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-black">
+                        <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black">
                           {item.badge}
                         </span>
                       ) : null}
@@ -2100,7 +2108,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 type="button"
                 onClick={handleLogout}
                 title="Sign Out"
-                className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition"
+                className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer transition"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -2110,7 +2118,7 @@ export default function App({ onSwitchApp }: AppProps) {
               type="button"
               onClick={handleLogout}
               title="Sign Out"
-              className="w-full p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl flex justify-center cursor-pointer transition"
+              className="w-full p-2 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-xl flex justify-center cursor-pointer transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -2239,7 +2247,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 if (sectionItems.length === 0) return null;
                 return (
                   <div key={section} className="space-y-1">
-                    <div className="px-2.5 pb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                    <div className="px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                       {section}
                     </div>
                     {sectionItems.map((item) => {
@@ -2253,15 +2261,15 @@ export default function App({ onSwitchApp }: AppProps) {
                           className={`w-full flex items-center justify-between px-3 py-3 rounded-xl text-xs font-bold transition cursor-pointer ${
                             isActive
                               ? 'bg-[var(--navy)] text-white shadow-sm'
-                              : 'text-gray-700 hover:bg-gray-100'
+                              : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <span className="flex items-center gap-3">
-                            <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-gray-400'}`} />
+                            <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-500'}`} />
                             <span>{item.label}</span>
                           </span>
                           {item.badge && item.badge > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-black">
+                            <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black">
                               {item.badge}
                             </span>
                           ) : (
@@ -2275,14 +2283,14 @@ export default function App({ onSwitchApp }: AppProps) {
               })}
 
               {filteredMobileNavItems.length === 0 && (
-                <div className="text-center py-6 text-xs text-gray-400 font-semibold">
+                <div className="text-center py-6 text-xs text-slate-600 font-semibold">
                   No screens match "{mobileMenuSearch}".
                 </div>
               )}
 
               {onSwitchApp && (
                 <div className="pt-2 border-t border-[var(--line)] space-y-1.5">
-                  <div className="px-2.5 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <div className="px-2.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                     Switch Ecosystem Portal
                   </div>
                   <div className="grid grid-cols-1 gap-1.5">
@@ -2625,8 +2633,8 @@ export default function App({ onSwitchApp }: AppProps) {
                 key={btn.id}
                 type="button"
                 onClick={() => handleSelectTab(btn.id)}
-                className={`flex flex-col items-center justify-center py-2 px-1 gap-0.5 text-[10px] font-extrabold transition cursor-pointer ${
-                  isActive ? 'text-[var(--blue)]' : 'text-gray-500 hover:text-[var(--navy)]'
+                className={`flex flex-col items-center justify-center py-2 px-1 gap-0.5 text-[11px] font-extrabold transition cursor-pointer ${
+                  isActive ? 'text-[var(--blue)]' : 'text-slate-600 hover:text-[var(--navy)]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -2639,8 +2647,8 @@ export default function App({ onSwitchApp }: AppProps) {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center py-2 px-1 gap-0.5 text-[10px] font-extrabold transition relative cursor-pointer ${
-              activeSecondaryTab ? 'text-[var(--blue)]' : 'text-gray-500 hover:text-[var(--navy)]'
+            className={`flex flex-col items-center justify-center py-2 px-1 gap-0.5 text-[11px] font-extrabold transition relative cursor-pointer ${
+              activeSecondaryTab ? 'text-[var(--blue)]' : 'text-slate-600 hover:text-[var(--navy)]'
             }`}
           >
             {activeSecondaryTab ? (
@@ -2688,13 +2696,13 @@ export default function App({ onSwitchApp }: AppProps) {
               <button
                 type="button"
                 onClick={() => setShowSaveLineupModal(false)}
-                className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div>
-              <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">
+              <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
                 Lineup Name
               </label>
               <input
@@ -2737,14 +2745,14 @@ export default function App({ onSwitchApp }: AppProps) {
               <button
                 type="button"
                 onClick={() => setShowLoadLineupModal(false)}
-                className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {savedLineups.length === 0 ? (
-              <p className="text-xs text-gray-500 font-semibold py-6 text-center">
+              <p className="text-xs text-slate-600 font-semibold py-6 text-center">
                 No saved lineups yet for this squad. Arrange your field and tap Save Lineup first.
               </p>
             ) : (
@@ -2756,7 +2764,7 @@ export default function App({ onSwitchApp }: AppProps) {
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-black text-[var(--navy)] truncate">{tpl.name}</div>
-                      <div className="text-[10px] font-semibold text-gray-500">
+                      <div className="text-[11px] font-semibold text-slate-600">
                         {Object.values(tpl.slots || {}).filter(Boolean).length} assigned positions
                       </div>
                     </div>
@@ -2778,7 +2786,7 @@ export default function App({ onSwitchApp }: AppProps) {
                           handleUpdateSavedLineups(savedLineups.filter((item) => item.id !== tpl.id))
                         }
                         title="Delete saved lineup"
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2816,7 +2824,7 @@ export default function App({ onSwitchApp }: AppProps) {
               <button
                 type="button"
                 onClick={() => setShowNewGameModal(false)}
-                className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2824,7 +2832,7 @@ export default function App({ onSwitchApp }: AppProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                   Opponent
                 </label>
                 <input
@@ -2836,7 +2844,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                   Round / Title
                 </label>
                 <input
@@ -2848,7 +2856,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                   Match Date
                 </label>
                 <input
@@ -2859,7 +2867,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                   Start Time
                 </label>
                 <input
@@ -2870,7 +2878,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                   Age Group
                 </label>
                 <select
@@ -2891,7 +2899,7 @@ export default function App({ onSwitchApp }: AppProps) {
                 </select>
               </div>
               <div>
-                <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+                <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                   Field Format
                 </label>
                 <select
@@ -2973,13 +2981,13 @@ export default function App({ onSwitchApp }: AppProps) {
                 onClick={() =>
                   setDismissedInviteIds((prev) => ({ ...prev, [pendingInvite.uid]: true }))
                 }
-                className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-gray-600 font-semibold leading-relaxed">
+            <p className="text-xs text-slate-700 font-semibold leading-relaxed">
               You have been invited to join{' '}
               <span className="font-black text-[var(--navy)]">
                 {pendingInvite.teamIds
@@ -2990,7 +2998,7 @@ export default function App({ onSwitchApp }: AppProps) {
             </p>
 
             <div>
-              <label className="text-[10px] font-black text-gray-500 uppercase block mb-1">
+              <label className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1">
                 Display Name
               </label>
               <input

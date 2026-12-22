@@ -687,7 +687,7 @@ export const StrengthMovementDiagram: React.FC<StrengthMovementDiagramProps> = (
   );
 
   return (
-    <div className="bg-[#0B1324] rounded-2xl border border-slate-800 overflow-hidden shadow-lg">
+    <div className="bg-[#0B1324] rounded-3xl border border-slate-800 overflow-hidden shadow-lg">
       {/* Top Stage Header */}
       <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
@@ -705,7 +705,7 @@ export const StrengthMovementDiagram: React.FC<StrengthMovementDiagramProps> = (
       </div>
 
       {/* Main Blueprint SVG Canvas */}
-      <div className="relative w-full aspect-[16/9] min-h-[260px] max-h-[380px] select-none">
+      <div className="relative w-full aspect-[16/9] min-h-[280px] max-h-[440px] select-none">
         <svg viewBox="0 0 640 340" className="w-full h-full block" role="img" aria-label={`${exercise.name} biomechanical diagram`}>
           <defs>
             <pattern id="strengthBlueprintGrid" width="24" height="24" patternUnits="userSpaceOnUse">

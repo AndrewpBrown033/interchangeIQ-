@@ -448,9 +448,9 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
   };
 
   return (
-    <div className="space-y-5 text-slate-900">
+    <div className="space-y-6 text-slate-900">
       {/* Header Control Bar */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-700">
             <CalendarDays className="w-4 h-4" />
@@ -532,12 +532,12 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
         </div>
 
         {/* Visual Connected Horizontal Timeline Nodes */}
-        <div className="p-5 overflow-x-auto">
-          <div className="min-w-[700px] relative">
+        <div className="p-5 sm:p-6 overflow-x-auto">
+          <div className="min-w-[740px] relative">
             {/* Horizontal connecting rail */}
-            <div className="absolute left-8 right-8 top-[54px] h-0.5 bg-slate-800" />
+            <div className="absolute left-8 right-8 top-[58px] h-0.5 bg-slate-800" />
 
-            <div className="grid grid-cols-7 gap-2 relative z-10">
+            <div className="grid grid-cols-7 gap-3 relative z-10">
               {weeklyPlan.map((day) => {
                 const isSelected = selectedDay.id === day.id;
                 const isDone = doneKeys.includes(dayStorageKey(day.id));
@@ -549,7 +549,7 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                     key={day.id}
                     type="button"
                     onClick={() => setSelectedDayId(day.id)}
-                    className={`flex flex-col items-center p-3 rounded-2xl border transition cursor-pointer text-center ${
+                    className={`flex flex-col items-center p-3.5 rounded-2xl border transition cursor-pointer text-center ${
                       isSelected
                         ? 'bg-slate-900 border-sky-400 shadow-md'
                         : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/70'
@@ -574,7 +574,7 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                           ? 'bg-emerald-500 border-emerald-300 text-slate-950'
                           : isSelected
                           ? 'bg-[#0B1324] border-sky-400 text-sky-300'
-                          : 'bg-[#0B1324] border-slate-600 text-slate-400'
+                          : 'bg-[#0B1324] border-slate-500 text-slate-300'
                       }`}
                     >
                       {isDone ? (
@@ -589,10 +589,10 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                     <div className="text-xs font-black text-white">
                       {day.shortDay}
                     </div>
-                    <div className="text-[11px] font-bold text-slate-300 mt-0.5 leading-tight line-clamp-2 min-h-[28px]">
+                    <div className="text-[11px] font-bold text-slate-200 mt-0.5 leading-tight line-clamp-2 min-h-[28px]">
                       {day.title}
                     </div>
-                    <div className="text-[10px] font-mono tabular-nums text-slate-400 mt-1">
+                    <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
                       {day.totalMins}m
                     </div>
                   </button>
@@ -603,9 +603,9 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
         </div>
 
         {/* Selected Day Focus Inspector */}
-        <div className="bg-slate-950/75 border-t border-slate-800 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="bg-slate-950/75 border-t border-slate-800 p-5 sm:p-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Day Summary & Action */}
-          <div className="lg:col-span-4 space-y-3">
+          <div className="xl:col-span-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-bold">
                 {selectedDay.fullDay} · {selectedDay.loadLabel}
@@ -638,7 +638,7 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
               {selectedDay.footballFocus}
             </p>
 
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-start gap-2.5">
+            <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <p className="text-xs text-slate-300 leading-snug">
                 {selectedDay.hydrationAndSleepCue}
@@ -647,13 +647,13 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
           </div>
 
           {/* Linked Football Drills Block */}
-          <div className="lg:col-span-4 space-y-2.5">
+          <div className="xl:col-span-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                 <Compass className="w-3.5 h-3.5" />
                 <span>Football Field Drills</span>
               </span>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+              <span className="text-[11px] font-mono tabular-nums text-slate-300">
                 {dayFootballDrills.length > 0 ? `${dayFootballDrills.length} drills` : 'Low-load touch'}
               </span>
             </div>
@@ -665,11 +665,11 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                     key={d.id}
                     type="button"
                     onClick={() => onOpenFootballDrill(d.id)}
-                    className="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/50 transition flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left p-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/50 transition flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-black text-white truncate">{d.title}</div>
-                      <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                      <div className="text-[11px] text-slate-300 font-mono tabular-nums">
                         {d.cat} · {d.mins} min · {d.players}
                       </div>
                     </div>
@@ -680,7 +680,7 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-400 leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-300 leading-relaxed">
                 {selectedDay.type === 'match'
                   ? 'Game Day priority: apply sharp 5 m chase bursts & aerial marking skills during the 4 quarters.'
                   : 'No heavy pitch drills today — keep legs fresh with light barefoot touches & dynamic mobility.'}
@@ -689,14 +689,14 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
           </div>
 
           {/* Linked Girls Strength & AFL Plyometrics Block */}
-          <div className="lg:col-span-4 space-y-2.5">
+          <div className="xl:col-span-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                 <Dumbbell className="w-3.5 h-3.5" />
                 <span>Strength & AFL Plyo Block</span>
               </span>
               {dayStrengthSessions.length > 0 && (
-                <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                <span className="text-[11px] font-mono tabular-nums text-slate-300">
                   {dayStrengthSessions.map((s) => `${s.durationMins}m`).join(' + ')}
                 </span>
               )}
@@ -718,11 +718,11 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                         <Flame className="w-4 h-4 text-emerald-400 shrink-0" />
                       )}
                     </div>
-                    <ul className="space-y-1 text-[11px] text-slate-300">
+                    <ul className="space-y-1 text-[11px] text-slate-200">
                       {sessionItem.exercises.map((ex) => (
                         <li key={ex.id} className="flex items-center justify-between gap-2">
                           <span className="truncate">{ex.name}</span>
-                          <span className="font-mono tabular-nums text-slate-400 shrink-0">
+                          <span className="font-mono tabular-nums text-slate-300 shrink-0">
                             {ex.sets}×{ex.reps}
                           </span>
                         </li>
@@ -739,7 +739,7 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-400 leading-relaxed space-y-2">
+              <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-300 leading-relaxed space-y-2">
                 <p>
                   {selectedDay.type === 'primer'
                     ? 'Optional neural primer only: 3 × 5 ankle pogo hops + 3 × 10 m acceleration pop to feel springy before Match Day.'
@@ -759,7 +759,7 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
       </div>
 
       {/* SECTION 2: 6-WEEK PROGRESSION CURVE & MILESTONE TIMELINE */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-5">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
@@ -778,9 +778,9 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
         </div>
 
         {/* SVG Progression Curve + Clickable Week Nodes */}
-        <div className="bg-[#0B1324] rounded-2xl border border-slate-800 p-4 overflow-x-auto">
-          <div className="min-w-[620px]">
-            <svg viewBox="0 0 720 150" className="w-full h-36 block" role="img" aria-label="6-week training intensity timeline">
+        <div className="bg-[#0B1324] rounded-2xl border border-slate-800 p-5 overflow-x-auto">
+          <div className="min-w-[640px]">
+            <svg viewBox="0 0 720 150" className="w-full h-44 block" role="img" aria-label="6-week training intensity timeline">
               <defs>
                 <linearGradient id="iiqTimelineArea" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.32" />
@@ -792,9 +792,9 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
               {[35, 70, 105].map((yVal) => (
                 <line key={yVal} x1="40" y1={yVal} x2="680" y2={yVal} stroke="rgba(148,163,184,0.12)" strokeWidth="1" strokeDasharray="4 4" />
               ))}
-              <text x="16" y="39" fill="#64748B" fontSize="9" fontFamily="monospace">PEAK</text>
-              <text x="16" y="74" fill="#64748B" fontSize="9" fontFamily="monospace">BUILD</text>
-              <text x="16" y="109" fill="#64748B" fontSize="9" fontFamily="monospace">BASE</text>
+              <text x="14" y="39" fill="#94A3B8" fontSize="10" fontWeight="700" fontFamily="monospace">PEAK</text>
+              <text x="14" y="74" fill="#94A3B8" fontSize="10" fontWeight="700" fontFamily="monospace">BUILD</text>
+              <text x="14" y="109" fill="#94A3B8" fontSize="10" fontWeight="700" fontFamily="monospace">BASE</text>
 
               {(() => {
                 const coords = sixWeekPlan.map((w, i) => {
@@ -827,10 +827,10 @@ export const GirlsTrainingTimeline: React.FC<GirlsTrainingTimelineProps> = ({
                             stroke={active ? '#FFFBEB' : '#38BDF8'}
                             strokeWidth="2.5"
                           />
-                          <text x={x} y={y - 14} textAnchor="middle" fill={active ? '#FBBF24' : '#CBD5E1'} fontSize="10" fontWeight="700" fontFamily="monospace">
+                          <text x={x} y={y - 14} textAnchor="middle" fill={active ? '#FBBF24' : '#E2E8F0'} fontSize="10.5" fontWeight="700" fontFamily="monospace">
                             RPE {w.rpe.toFixed(1)}
                           </text>
-                          <text x={x} y="146" textAnchor="middle" fill={active ? '#FFFFFF' : '#94A3B8'} fontSize="10.5" fontWeight="800" fontFamily="monospace">
+                          <text x={x} y="146" textAnchor="middle" fill={active ? '#FFFFFF' : '#CBD5E1'} fontSize="11" fontWeight="800" fontFamily="monospace">
                             WEEK {w.week}
                           </text>
                         </g>

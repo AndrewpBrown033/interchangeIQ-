@@ -310,7 +310,7 @@ export default function TeamCalendarView({
                 Today
               </button>
             </div>
-            <p className="text-xs text-slate-400 font-semibold">
+            <p className="text-xs text-slate-600 font-semibold">
               {teamName} &bull; {filteredEvents.length} scheduled event{filteredEvents.length === 1 ? '' : 's'}
             </p>
           </div>
@@ -344,7 +344,7 @@ export default function TeamCalendarView({
                 className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${
                   selectedTypeFilter.toLowerCase() === type.toLowerCase()
                     ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {type}
@@ -358,7 +358,7 @@ export default function TeamCalendarView({
               onClick={() => setViewMode('month')}
               title="Month Grid"
               className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
+                viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Grid3X3 className="w-4 h-4" />
@@ -367,7 +367,7 @@ export default function TeamCalendarView({
               onClick={() => setViewMode('agenda')}
               title="Agenda List"
               className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'agenda' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
+                viewMode === 'agenda' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <List className="w-4 h-4" />
@@ -398,7 +398,7 @@ export default function TeamCalendarView({
             {/* Weekday Headers */}
             <div className="grid grid-cols-7 gap-1 text-center pb-3 border-b border-slate-100 mb-2">
               {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-                <span key={day} className="text-xs font-black uppercase tracking-wider text-slate-400">
+                <span key={day} className="text-xs font-black uppercase tracking-wider text-slate-600">
                   {day}
                 </span>
               ))}
@@ -419,7 +419,7 @@ export default function TeamCalendarView({
                         ? 'border-blue-500 bg-blue-50/50 ring-2 ring-blue-400/30'
                         : cell.isCurrentMonth
                         ? 'border-slate-100 bg-slate-50/40 hover:bg-slate-100/70 hover:border-slate-300'
-                        : 'border-transparent bg-slate-50/20 text-slate-300 opacity-60'
+                        : 'border-transparent bg-slate-50/30 text-slate-500 opacity-70'
                     }`}
                   >
                     {/* Day Number and Today Badge */}
@@ -431,8 +431,8 @@ export default function TeamCalendarView({
                             : isSelected
                             ? 'text-blue-900 font-extrabold'
                             : cell.isCurrentMonth
-                            ? 'text-slate-700'
-                            : 'text-slate-400'
+                            ? 'text-slate-800'
+                            : 'text-slate-500'
                         }`}
                       >
                         {cell.dayNumber}
@@ -450,7 +450,7 @@ export default function TeamCalendarView({
                         return (
                           <div
                             key={ev.id}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-black truncate leading-tight flex items-center gap-1 ${badge.lightBg}`}
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-bold truncate leading-tight flex items-center gap-1 ${badge.lightBg}`}
                             title={`${ev.title} (${ev.type})`}
                           >
                             <span className={`w-1.5 h-1.5 rounded-full ${badge.pill} shrink-0`} />
@@ -460,7 +460,7 @@ export default function TeamCalendarView({
                       })}
 
                       {cell.events.length > 2 && (
-                        <span className="text-[9px] font-bold text-slate-400 block text-right pr-1">
+                        <span className="text-[11px] font-bold text-slate-600 block text-right pr-1">
                           +{cell.events.length - 2} more
                         </span>
                       )}
@@ -475,7 +475,7 @@ export default function TeamCalendarView({
           <div className="bg-white rounded-3xl border border-[var(--line)] shadow-xs overflow-hidden flex flex-col">
             <div className="p-4 sm:p-5 border-b border-[var(--line)] bg-slate-50/50 flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
                   Daily Agenda
                 </span>
                 <h4 className="text-sm sm:text-base font-black text-[var(--navy)]">
@@ -523,7 +523,7 @@ export default function TeamCalendarView({
                             <Icon className="w-4 h-4" />
                           </div>
                           <div>
-                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
+                            <span className="text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
                               {badge.label}
                             </span>
                             <h5 className="text-sm font-black text-[var(--navy)] mt-0.5">{ev.title}</h5>
@@ -533,7 +533,7 @@ export default function TeamCalendarView({
                         {isCoach && (
                           <button
                             onClick={() => handleDeleteEvent(ev.id)}
-                            className="text-slate-400 hover:text-red-500 p-1 rounded-lg transition"
+                            className="text-slate-500 hover:text-red-600 p-1 rounded-lg transition cursor-pointer"
                             title="Delete Event"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -542,29 +542,29 @@ export default function TeamCalendarView({
                       </div>
 
                       {/* Time & Location */}
-                      <div className="space-y-1.5 text-xs text-slate-600 font-medium">
+                      <div className="space-y-1.5 text-xs text-slate-700 font-medium">
                         <div className="flex items-center gap-2">
-                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           <span>
                             {new Date(ev.startsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                           </span>
                         </div>
                         {ev.location && (
                           <div className="flex items-center gap-2">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                             <span className="truncate">{ev.location}</span>
                           </div>
                         )}
                       </div>
 
                       {ev.notes && (
-                        <p className="text-xs text-slate-600 bg-white p-2.5 rounded-xl border border-slate-200/70 leading-relaxed font-normal">
+                        <p className="text-xs text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200/70 leading-relaxed font-normal">
                           {ev.notes}
                         </p>
                       )}
 
                       {/* Attendance Tally */}
-                      <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 pt-1">
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 pt-1">
                         <span className="text-emerald-700 font-black">{goingCount} Going</span>
                         <span>&bull;</span>
                         <span className="text-amber-700 font-black">{maybeCount} Maybe</span>
@@ -574,7 +574,7 @@ export default function TeamCalendarView({
 
                       {/* Interactive RSVP Buttons */}
                       <div className="pt-2 border-t border-slate-200">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1.5">
+                        <span className="text-[11px] font-black text-slate-600 uppercase tracking-wider block mb-1.5">
                           My Availability:
                         </span>
                         <div className="grid grid-cols-3 gap-1.5">
@@ -617,12 +617,12 @@ export default function TeamCalendarView({
                 })
               ) : (
                 <div className="text-center py-12 space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
                     <CalendarCheck className="w-6 h-6" />
                   </div>
                   <div>
-                    <h5 className="text-sm font-black text-slate-700">No Events Scheduled</h5>
-                    <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
+                    <h5 className="text-sm font-black text-slate-800">No Events Scheduled</h5>
+                    <p className="text-xs text-slate-600 max-w-xs mx-auto mt-1">
                       No training or matches set for this day.
                     </p>
                   </div>
@@ -649,7 +649,7 @@ export default function TeamCalendarView({
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h4 className="text-base font-black text-[var(--navy)]">Team Event Timeline</h4>
-              <p className="text-xs text-slate-400 font-semibold">Chronological view of all matches, training sessions, and gatherings</p>
+              <p className="text-xs text-slate-600 font-semibold">Chronological view of all matches, training sessions, and gatherings</p>
             </div>
             <span className="text-xs font-black px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg">
               {upcomingEvents.length} Total Events
@@ -669,21 +669,21 @@ export default function TeamCalendarView({
                   <div key={ev.id} className="pt-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0">
                       <div className="text-center p-2.5 rounded-2xl bg-slate-100 shrink-0 min-w-[56px]">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
                           {dateObj.toLocaleDateString(undefined, { month: 'short' })}
                         </span>
-                        <span className="text-lg font-black text-slate-800 leading-none block mt-0.5">
+                        <span className="text-lg font-black font-mono tabular-nums text-slate-900 leading-none block mt-0.5">
                           {dateObj.getDate()}
                         </span>
                       </div>
 
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${badge.lightBg}`}>
+                          <span className={`text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${badge.lightBg}`}>
                             {badge.label}
                           </span>
                           {isPast && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
                               Completed
                             </span>
                           )}
@@ -693,14 +693,14 @@ export default function TeamCalendarView({
                           {ev.title}
                         </h5>
 
-                        <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+                        <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap">
                           <span className="flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-slate-400" />
+                            <Clock className="w-3.5 h-3.5 text-slate-500" />
                             {dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                           </span>
                           {ev.location && (
                             <span className="flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                              <MapPin className="w-3.5 h-3.5 text-slate-500" />
                               {ev.location}
                             </span>
                           )}
@@ -740,7 +740,7 @@ export default function TeamCalendarView({
                       {isCoach && (
                         <button
                           onClick={() => handleDeleteEvent(ev.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                          className="p-2 text-slate-500 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
                           title="Delete Event"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -751,7 +751,7 @@ export default function TeamCalendarView({
                 );
               })
             ) : (
-              <div className="py-12 text-center text-slate-400 text-xs font-semibold">
+              <div className="py-12 text-center text-slate-600 text-xs font-semibold">
                 No events found matching your filter criteria.
               </div>
             )}
@@ -770,13 +770,13 @@ export default function TeamCalendarView({
                 </div>
                 <div>
                   <h4 className="text-sm font-black text-slate-900">Schedule Team Event</h4>
-                  <p className="text-[10px] text-slate-400 font-semibold">{teamName}</p>
+                  <p className="text-[11px] text-slate-600 font-semibold">{teamName}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowScheduleModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                className="text-slate-500 hover:text-slate-800 p-1 rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -791,7 +791,7 @@ export default function TeamCalendarView({
 
             <form onSubmit={handleScheduleSubmit} className="space-y-3">
               <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Event Title *
                 </label>
                 <input
@@ -806,7 +806,7 @@ export default function TeamCalendarView({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Event Type
                   </label>
                   <select
@@ -822,7 +822,7 @@ export default function TeamCalendarView({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Date & Time *
                   </label>
                   <input
@@ -836,7 +836,7 @@ export default function TeamCalendarView({
               </div>
 
               <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Ground / Location
                 </label>
                 <input
@@ -849,7 +849,7 @@ export default function TeamCalendarView({
               </div>
 
               <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Notes & Details (Optional)
                 </label>
                 <textarea

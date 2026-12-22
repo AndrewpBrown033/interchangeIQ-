@@ -2532,7 +2532,7 @@ export default function GameDayScreen({
                         className={`px-2 py-1 text-[10px] font-extrabold rounded-lg border transition ${
                           isRunning
                             ? 'bg-green-50 text-green-700 border-green-200'
-                            : 'bg-gray-50 text-gray-400 border-gray-200 hover:text-gray-600'
+                            : 'bg-gray-50 text-slate-600 border-gray-200 hover:text-slate-900'
                         }`}
                       >
                         {isRunning ? 'Run: ' : 'Pause: '}{p.name}
@@ -2547,13 +2547,13 @@ export default function GameDayScreen({
       </div>
 
       {/* Position Layout Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-2xl border border-gray-150 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-2xl border border-gray-200 shadow-xs">
         <div className="flex items-center gap-2 pl-1">
-          <Smartphone className="w-4 h-4 text-indigo-600 animate-pulse shrink-0" />
+          <Smartphone className="w-4 h-4 text-indigo-600 shrink-0" />
           <div>
             <span className="text-xs font-black text-[var(--navy)] block leading-tight">Position Layout</span>
-            <span className="text-[9px] text-gray-500 font-bold block mt-0.5">
-              Visual Footy Field & Bench Roster • Drag & Drop to rotate
+            <span className="text-[11px] text-slate-600 font-semibold block mt-0.5">
+              Visual Footy Field & Bench Roster · Drag & Drop to rotate
             </span>
           </div>
         </div>
@@ -2631,10 +2631,10 @@ export default function GameDayScreen({
                   'bg-purple-50 text-purple-800 border-purple-100';
 
                 return (
-                  <div key={groupName} className="bg-white rounded-2xl border border-gray-150 p-4 space-y-3 shadow-sm">
+                  <div key={groupName} className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3 shadow-sm">
                     <div className={`flex items-center justify-between px-3 py-2 rounded-xl border font-black text-xs uppercase tracking-wider ${groupBg}`}>
                       <span>{groupLabel}</span>
-                      <span className="text-[10px] opacity-80">{slots.length} Slots</span>
+                      <span className="text-[11px] opacity-85">{slots.length} Slots</span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -2658,8 +2658,8 @@ export default function GameDayScreen({
                               isSelected 
                                 ? 'border-amber-400 bg-amber-50/40 ring-2 ring-amber-300' 
                                 : p 
-                                  ? 'border-gray-150 bg-gray-50/50 hover:bg-gray-50' 
-                                  : 'border-dashed border-gray-200 bg-white hover:bg-gray-50/20'
+                                  ? 'border-gray-200 bg-gray-50/70 hover:bg-gray-50' 
+                                  : 'border-dashed border-gray-200 bg-white hover:bg-gray-50/40'
                             }`}
                           >
                             <div className="flex items-center gap-3 truncate">
@@ -2672,10 +2672,10 @@ export default function GameDayScreen({
                                 <span className="text-xs tracking-tighter leading-none">{label}</span>
                               </div>
                               <div className="text-left truncate">
-                                <h4 className="font-extrabold text-[11px] text-[var(--navy)] leading-tight truncate">
+                                <h4 className="font-extrabold text-xs text-[var(--navy)] leading-tight truncate">
                                   {POSITION_DESCRIPTIONS[slotName] || label}
                                 </h4>
-                                <span className="text-[9px] text-gray-400 font-bold block mt-0.5">
+                                <span className="text-[11px] text-slate-600 font-semibold block mt-0.5">
                                   {p ? `Occupied: #${p.number}` : 'Vacant'}
                                 </span>
                               </div>
@@ -2689,10 +2689,10 @@ export default function GameDayScreen({
                                     className="flex items-center gap-2 bg-white px-2.5 py-1 rounded-lg border border-gray-200 cursor-pointer shadow-xs active:scale-95 transition-all"
                                   >
                                     <div className="text-left shrink-0">
-                                      <div className="font-black text-[11px] text-gray-800">
+                                      <div className="font-black text-xs text-slate-900">
                                         {p.nick || p.name}
                                       </div>
-                                      <div className="text-[8px] text-gray-400 font-bold">
+                                      <div className="text-[11px] text-slate-600 font-mono tabular-nums font-bold">
                                         {fmt(p.active)}
                                       </div>
                                     </div>
@@ -3039,7 +3039,7 @@ export default function GameDayScreen({
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDropOnBench}
-              className="bg-white rounded-3xl border border-gray-150 shadow-sm p-4 flex flex-col flex-1"
+              className="bg-white rounded-3xl border border-gray-200 shadow-sm p-4 flex flex-col flex-1"
             >
               <div className="border-b border-gray-100 pb-3 mb-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -3048,7 +3048,7 @@ export default function GameDayScreen({
                   </div>
                   <div>
                     <h3 className="font-black text-sm text-[var(--navy)] leading-tight">Available Bench ({benchPlayers.length})</h3>
-                    <span className="text-[10px] text-gray-500 font-bold">Drag onto field or tap to position</span>
+                    <span className="text-[11px] text-slate-600 font-semibold">Drag onto field or tap to position</span>
                   </div>
                 </div>
 
@@ -3077,7 +3077,7 @@ export default function GameDayScreen({
                     zone === 'DEF' ? 'bg-[#15803d]' : 'bg-[#7e22ce]';
 
                   return (
-                    <div key={p.id} className="relative overflow-hidden rounded-2xl border border-gray-150 bg-gray-50 h-[56px] select-none shadow-2xs">
+                    <div key={p.id} className="relative overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 h-[56px] select-none shadow-2xs">
                       {/* Background swipe tracks */}
                       {isSwiping && currentOffset > 10 && (
                         <div className="absolute inset-y-0 left-0 right-0 bg-emerald-500 text-white flex items-center pl-3 gap-1">
@@ -3591,9 +3591,9 @@ export default function GameDayScreen({
             <div className="p-4 overflow-y-auto space-y-2 flex-1">
               {benchPlayers.length === 0 ? (
                 <div className="text-center py-8">
-                  <Ban className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                  <p className="text-xs font-bold text-gray-400">No players available on the bench.</p>
-                  <p className="text-[10px] text-gray-400 mt-1">Add players to the roster or bench active players to free them up.</p>
+                  <Ban className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-slate-700">No players available on the bench.</p>
+                  <p className="text-[11px] text-slate-600 mt-1">Add players to the roster or bench active players to free them up.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-2">
@@ -3615,18 +3615,18 @@ export default function GameDayScreen({
                           playSatisfactionChime('rotation-due');
                           playSatisfactionVibration('test');
                         }}
-                        className="p-3 rounded-xl border border-gray-150 hover:border-blue-400 hover:bg-blue-50/20 text-left flex items-center gap-3 transition cursor-pointer bg-white shadow-xs"
+                        className="p-3 rounded-xl border border-gray-200 hover:border-blue-400 hover:bg-blue-50/20 text-left flex items-center gap-3 transition cursor-pointer bg-white shadow-xs"
                       >
                         <div className={`w-8 h-8 rounded-lg ${zoneColorClass} text-white font-black flex items-center justify-center text-xs shrink-0`}>
                           #{p.number}
                         </div>
                         <div className="flex-1 min-w-0">
                           <b className="text-xs text-[var(--navy)] block truncate">{p.name}</b>
-                          <span className="text-[9px] text-gray-400 font-bold block mt-0.5">
-                            Primary Zone: {primaryZone} • Played: {fmt(p.active)}
+                          <span className="text-[11px] text-slate-600 font-semibold block mt-0.5">
+                            Primary Zone: {primaryZone} · Played: {fmt(p.active)}
                           </span>
                         </div>
-                        <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">
+                        <span className="text-[11px] font-black text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg">
                           Place
                         </span>
                       </button>

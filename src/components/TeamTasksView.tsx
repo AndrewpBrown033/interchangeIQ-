@@ -217,9 +217,9 @@ export default function TeamTasksView({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-xl font-black text-[var(--navy)]">Team Action Items & Tasks</h3>
+                <h3 className="font-display text-xl font-black text-[var(--navy)]">Team Action Items & Tasks</h3>
                 {totalPendingCount > 0 ? (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-500 text-white animate-pulse">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-500 text-white">
                     {totalPendingCount} Action Required
                   </span>
                 ) : (
@@ -228,7 +228,7 @@ export default function TeamTasksView({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400 font-semibold">
+              <p className="text-xs text-slate-600 font-semibold">
                 Confirm match & training appointments, and review squad chat call-outs for {teamName}
               </p>
             </div>
@@ -254,10 +254,10 @@ export default function TeamTasksView({
               activeFilter === 'all' ? 'border-blue-500 bg-blue-50/50 shadow-2xs' : 'border-slate-200 bg-slate-50/50 hover:bg-slate-100'
             }`}
           >
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
               Total Action Items
             </span>
-            <span className="text-2xl font-black text-[var(--navy)] mt-0.5 block">
+            <span className="text-2xl font-black text-[var(--navy)] mt-0.5 block font-mono tabular-nums">
               {allTasks.length}
             </span>
           </div>
@@ -269,12 +269,12 @@ export default function TeamTasksView({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
+              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 block">
                 Attendance Pending
               </span>
               <CalendarDays className="w-3.5 h-3.5 text-emerald-600" />
             </div>
-            <span className="text-2xl font-black text-emerald-900 mt-0.5 block">
+            <span className="text-2xl font-black text-emerald-900 mt-0.5 block font-mono tabular-nums">
               {pendingAttendanceCount}
             </span>
           </div>
@@ -286,12 +286,12 @@ export default function TeamTasksView({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 block">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-800 block">
                 Chat Call-Outs
               </span>
               <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
             </div>
-            <span className="text-2xl font-black text-amber-900 mt-0.5 block">
+            <span className="text-2xl font-black text-amber-900 mt-0.5 block font-mono tabular-nums">
               {pendingCalloutCount}
             </span>
           </div>
@@ -303,12 +303,12 @@ export default function TeamTasksView({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
                 Completed
               </span>
               <CheckCheck className="w-3.5 h-3.5 text-purple-600" />
             </div>
-            <span className="text-2xl font-black text-slate-800 mt-0.5 block">
+            <span className="text-2xl font-black text-slate-800 mt-0.5 block font-mono tabular-nums">
               {completedCount}
             </span>
           </div>
@@ -411,7 +411,7 @@ export default function TeamTasksView({
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                        className={`text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
                           isMatch
                             ? 'bg-blue-100 text-blue-800'
                             : isAttendance
@@ -427,12 +427,12 @@ export default function TeamTasksView({
                       </span>
 
                       {!item.completed ? (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                        <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
                           <span>Action Required</span>
                         </span>
                       ) : (
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 flex items-center gap-1">
+                        <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 flex items-center gap-1">
                           <Check className="w-3 h-3 text-emerald-600" />
                           <span>
                             {isAttendance ? `Availability: ${item.currentRsvp}` : 'Acknowledged'}
@@ -441,21 +441,21 @@ export default function TeamTasksView({
                       )}
                     </div>
 
-                    <h4 className="text-sm sm:text-base font-black text-[var(--navy)]">
+                    <h4 className="font-display text-sm sm:text-base font-black text-[var(--navy)]">
                       {item.title}
                     </h4>
 
                     {item.description && (
-                      <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
+                      <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
                         {item.description}
                       </p>
                     )}
 
                     {/* Metadata details: Date, Venue, Author */}
-                    <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap pt-1">
+                    <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap pt-1">
                       {item.eventDate && (
-                        <span className="flex items-center gap-1 text-slate-600 font-bold">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="flex items-center gap-1 text-slate-700 font-bold">
+                          <Clock className="w-3.5 h-3.5 text-slate-500" />
                           <span>
                             {new Date(item.eventDate).toLocaleString([], {
                               weekday: 'short',
@@ -469,14 +469,14 @@ export default function TeamTasksView({
                       )}
 
                       {item.eventLocation && (
-                        <span className="flex items-center gap-1 text-slate-500">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="flex items-center gap-1 text-slate-600">
+                          <MapPin className="w-3.5 h-3.5 text-slate-500" />
                           <span className="truncate">{item.eventLocation}</span>
                         </span>
                       )}
 
                       {item.authorName && (
-                        <span className="text-[11px] font-semibold text-slate-400">
+                        <span className="text-[11px] font-semibold text-slate-500">
                           Posted by: {item.authorName}
                         </span>
                       )}
@@ -554,7 +554,7 @@ export default function TeamTasksView({
                       {isCoach && !isAttendance && (
                         <button
                           onClick={() => handleDeleteDbTask(item.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 transition rounded-lg"
+                          className="p-2 text-slate-500 hover:text-red-600 transition rounded-lg cursor-pointer"
                           title="Remove Call-Out"
                         >
                           <X className="w-4 h-4" />
@@ -572,8 +572,8 @@ export default function TeamTasksView({
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-black text-slate-800">No Action Items Found</h4>
-              <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
+              <h4 className="font-display text-sm font-black text-slate-800">No Action Items Found</h4>
+              <p className="text-xs text-slate-600 max-w-xs mx-auto mt-1">
                 You have confirmed all appointments and responded to active squad call-outs.
               </p>
             </div>
@@ -591,14 +591,14 @@ export default function TeamTasksView({
                   <Plus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-slate-900">Create Squad Call-Out</h4>
-                  <p className="text-[10px] text-slate-400 font-semibold">{teamName}</p>
+                  <h4 className="font-display text-sm font-black text-slate-900">Create Squad Call-Out</h4>
+                  <p className="text-[11px] text-slate-600 font-semibold">{teamName}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                className="text-slate-500 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -613,7 +613,7 @@ export default function TeamTasksView({
 
             <form onSubmit={handleCreateTask} className="space-y-3">
               <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Call-Out Title *
                 </label>
                 <input
@@ -622,13 +622,13 @@ export default function TeamTasksView({
                   value={modalTitle}
                   onChange={(e) => setModalTitle(e.target.value)}
                   placeholder="e.g. Bring alternative clash jumpers, Confirm medical forms"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 placeholder:text-slate-400 bg-white outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Type
                   </label>
                   <select
@@ -642,7 +642,7 @@ export default function TeamTasksView({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Related Channel
                   </label>
                   <input
@@ -650,13 +650,13 @@ export default function TeamTasksView({
                     value={modalChannelName}
                     onChange={(e) => setModalChannelName(e.target.value)}
                     placeholder="general, match-day, etc."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 placeholder:text-slate-400 bg-white outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Instructions & Details
                 </label>
                 <textarea
@@ -664,12 +664,12 @@ export default function TeamTasksView({
                   onChange={(e) => setModalDescription(e.target.value)}
                   rows={2}
                   placeholder="e.g. All midfielders review the stoppage sheet before Thursday training."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 bg-white outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 placeholder:text-slate-400 bg-white outline-none focus:ring-2 focus:ring-amber-500 resize-none"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Due By (Optional)
                 </label>
                 <input
@@ -684,7 +684,7 @@ export default function TeamTasksView({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>

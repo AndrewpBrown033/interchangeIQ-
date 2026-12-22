@@ -4,6 +4,7 @@ import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import DrillDimensionControls from './DrillDimensionControls';
 import StrengthProgramView from './StrengthProgramView';
 import GirlsTrainingTimeline from './GirlsTrainingTimeline';
+import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
 import {
   Play,
   Pause,
@@ -40,7 +41,8 @@ import {
   ChevronRight,
   Dumbbell,
   CalendarDays,
-  SlidersHorizontal
+  SlidersHorizontal,
+  RefreshCw
 } from 'lucide-react';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
@@ -78,6 +80,7 @@ interface TrainingScreenProps {
   onUpdateTrainingState: (state: TrainingState) => void;
   onNavigateToJarvis?: () => void;
   apiKeys?: ApiKeySettings;
+  embeddedInPortal?: boolean;
 }
 
 export default function TrainingScreen({
@@ -87,6 +90,7 @@ export default function TrainingScreen({
   onUpdateTrainingState,
   onNavigateToJarvis,
   apiKeys,
+  embeddedInPortal = false,
 }: TrainingScreenProps) {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [isSavingDrill, setIsSavingDrill] = useState(false);
@@ -94,6 +98,7 @@ export default function TrainingScreen({
   const [editingDrill, setEditingDrill] = useState<Drill | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
+  const [regeneratedBanner, setRegeneratedBanner] = useState<boolean>(false);
 
   // Dynamic Drill Dimension and Field View States
   const [fieldView, setFieldView] = useState<FieldViewMode>('centre_square');
@@ -1085,26 +1090,97 @@ export default function TrainingScreen({
   const activeDrillSteps = activeDrill?.steps || [];
   const currentStep = activeDrillSteps[trainingState.step] || activeDrillSteps[0] || ['Step', ''];
 
-  return (
-    <div id="training-section" className="space-y-5 text-slate-900">
-      {/* Header Banner aligned with InterchangeIQ Theme */}
-      <div className="bg-gradient-to-r from-[#1E293B] via-[#0F172A] to-[#1E222A] p-5 rounded-3xl border border-slate-700/60 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+  const handleRegenerateTeamDrills = () => {
+    const merged = mergeRegeneratedTeamDrills(drills);
+    onUpdateDrills(merged);
+    if (!merged.some((d) => d.id === trainingState.activeId)) {
+      onUpdateTrainingState({
+        ...trainingState,
+        activeId: merged[0]?.id || '',
+        step: 0,
+      });
+    }
+    setRegeneratedBanner(true);
+    window.setTimeout(() => setRegeneratedBanner(false), 3200);
+  };
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-amber-400" />
-                <span>InterchangeIQ Tactical Drills</span>
+  return (
+    <div id="training-section" className="space-y-6 text-slate-900">
+      {/* Contextual Header: Slim toolbar inside Training Portal (no duplicate nav bar), or Dark Hero Tab Switcher inside Game Day app */}
+      {embeddedInPortal ? (
+        <div className="bg-white rounded-2xl border border-slate-200 px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+              <span>
+                {trainingState.view === 'plans'
+                  ? 'Session Plans'
+                  : trainingState.view === 'strength'
+                  ? 'Girls U/12–U/16 Athletic Program'
+                  : trainingState.view === 'timeline'
+                  ? 'Weekly Microcycle & 6-Week Curve'
+                  : trainingState.view === 'viewer'
+                  ? 'Tactical Pitch Blueprint'
+                  : 'Team Drill Catalog'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-slate-800 text-slate-300 border border-slate-700">
-                {drills.length} Drills Available
+              <span className="text-slate-300">·</span>
+              <span className="font-mono tabular-nums text-slate-500">
+                {drills.length} Drills
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2.5">
-              <span>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate mt-0.5">
+              {trainingState.view === 'plans'
+                ? 'Training & Session Plans'
+                : trainingState.view === 'strength'
+                ? 'Speed, Vertical Leap & AFL Plyometrics'
+                : trainingState.view === 'timeline'
+                ? 'Girls Weekly Training Plan Timeline'
+                : trainingState.view === 'viewer'
+                ? activeDrill?.title
+                : 'Football Drill Library'}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {trainingState.view === 'viewer' && (
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
+              >
+                <Library className="w-3.5 h-3.5" />
+                <span>All Drills ({drills.length})</span>
+              </button>
+            )}
+            {trainingState.view === 'library' && (
+              <button
+                type="button"
+                onClick={handleRegenerateTeamDrills}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                title="Refresh built-in team drills to the latest tactical blueprints while keeping custom drills"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{regeneratedBanner ? 'Team Drills Updated' : 'Regenerate Team Drills'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="bg-gradient-to-r from-[#1E293B] via-[#0F172A] to-[#1E222A] p-5 sm:p-6 rounded-3xl border border-slate-700/60 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 relative z-10">
+            <div>
+              <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-amber-400" />
+                  <span>InterchangeIQ Tactical Drills</span>
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-black bg-slate-800 text-slate-300 border border-slate-700">
+                  {drills.length} Drills
+                </span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                 {trainingState.view === 'plans'
                   ? 'Training & Session Plans'
                   : trainingState.view === 'strength'
@@ -1114,105 +1190,105 @@ export default function TrainingScreen({
                   : trainingState.view === 'viewer'
                   ? activeDrill?.title
                   : 'Football Drill Library'}
-              </span>
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1 max-w-2xl">
-              {trainingState.view === 'plans'
-                ? 'Structure your match-week training blocks and track drill durations.'
-                : trainingState.view === 'strength'
-                ? 'Age-appropriate resistance workouts for sprint acceleration and vertical leap with biomechanical movement diagrams.'
-                : trainingState.view === 'timeline'
-                ? 'Interactive weekly schedule and 6-week progression connecting football field drills, sprint speed, vertical leap, and match recovery.'
-                : trainingState.view === 'viewer'
-                ? 'Technical blueprint drill stage with live step choreography, scaled AFL pitch dimensions, and field designer.'
-                : 'Browse Australian Rules tactical formations, multi-ball continuous loops, and coaching blueprints.'}
-            </p>
-          </div>
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1 max-w-2xl">
+                {trainingState.view === 'plans'
+                  ? 'Structure match-week training blocks and track drill durations.'
+                  : trainingState.view === 'strength'
+                  ? 'Age-appropriate speed, vertical leap, and AFL plyometric progressions with movement diagrams.'
+                  : trainingState.view === 'timeline'
+                  ? 'Weekly schedule and 6-week progression connecting field drills, sprint speed, vertical leap, and recovery.'
+                  : trainingState.view === 'viewer'
+                  ? 'Technical blueprint drill stage with live step choreography and scaled pitch dimensions.'
+                  : 'Browse Australian Rules tactical formations, multi-ball continuous loops, and team blueprints.'}
+              </p>
+            </div>
 
-          {/* Navigation Mode Tabs */}
-          <div className="flex items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-lg flex-wrap sm:flex-nowrap">
-            <button
-              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                trainingState.view === 'library'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <Library className="w-4 h-4" />
-              <span>Drill Library</span>
-            </button>
+            {/* Navigation Mode Tabs */}
+            <div className="flex items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-lg overflow-x-auto scrollbar-none shrink-0">
+              <button
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'library'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <Library className="w-4 h-4" />
+                <span>Library</span>
+              </button>
 
-            <button
-              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                trainingState.view === 'viewer'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <Eye className="w-4 h-4" />
-              <span>Interactive Studio</span>
-            </button>
+              <button
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'viewer' })}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'viewer'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+                <span>Studio</span>
+              </button>
 
-            <button
-              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                trainingState.view === 'plans'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <FolderHeart className="w-4 h-4" />
-              <span>Session Plans</span>
-            </button>
+              <button
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'plans'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <FolderHeart className="w-4 h-4" />
+                <span>Plans</span>
+              </button>
 
-            <button
-              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'strength' })}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                trainingState.view === 'strength'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <Dumbbell className="w-4 h-4" />
-              <span>Strength Program</span>
-            </button>
+              <button
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'strength' })}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'strength'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <Dumbbell className="w-4 h-4" />
+                <span>Strength</span>
+              </button>
 
-            <button
-              onClick={() => onUpdateTrainingState({ ...trainingState, view: 'timeline' })}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                trainingState.view === 'timeline'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              <CalendarDays className="w-4 h-4" />
-              <span>Girls Timeline</span>
-            </button>
+              <button
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'timeline' })}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'timeline'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <CalendarDays className="w-4 h-4" />
+                <span>Timeline</span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* VIEW 1: DRILL LIBRARY */}
       {trainingState.view === 'library' && (
-        <div className="space-y-4">
-          {/* Controls Bar: Search, Category Filters, Create Button */}
-          <div className="bg-white p-4 rounded-3xl border border-[var(--line)] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-5">
+          {/* Controls Bar: Search, Category Filters, Regenerate & Create */}
+          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-[var(--line)] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             {/* Search Input */}
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search drills, reset points, or coaching notes..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition"
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1220,12 +1296,12 @@ export default function TrainingScreen({
             </div>
 
             {/* Category Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
               {categories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => onUpdateTrainingState({ ...trainingState, filter: cat })}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition cursor-pointer ${
+                  className={`px-3 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition cursor-pointer ${
                     trainingState.filter === cat
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -1236,18 +1312,32 @@ export default function TrainingScreen({
               ))}
             </div>
 
-            {/* Add New Drill Button */}
-            <button
-              onClick={handleOpenAddDrill}
-              className="flex items-center justify-center gap-2 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-2xl shadow-sm transition cursor-pointer shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Create Drill</span>
-            </button>
+            {/* Action Buttons */}
+            <div className="flex items-center gap-2 shrink-0">
+              {!embeddedInPortal && (
+                <button
+                  type="button"
+                  onClick={handleRegenerateTeamDrills}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs rounded-2xl transition cursor-pointer whitespace-nowrap"
+                  title="Refresh built-in team drills while preserving custom drills"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>{regeneratedBanner ? 'Updated!' : 'Regenerate Drills'}</span>
+                </button>
+              )}
+
+              <button
+                onClick={handleOpenAddDrill}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-2xl shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Drill</span>
+              </button>
+            </div>
           </div>
 
           {/* Drills Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {filteredDrills.map((drill) => {
               const dView = drill.diagram?.fieldView || drill.diagram?.dimensions?.fieldView || 'centre_square';
               const dLen = drill.diagram?.dimensions?.lengthM || 30;
@@ -1351,15 +1441,15 @@ export default function TrainingScreen({
 
       {/* VIEW 2: INTERACTIVE DRILL STUDIO (VIEWER) - Unified Blueprint Stage */}
       {trainingState.view === 'viewer' && activeDrill && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           <div
-            className={`grid grid-cols-1 gap-5 items-start ${
-              isStudioSidebarCollapsed ? 'lg:grid-cols-1' : 'lg:grid-cols-12'
+            className={`grid grid-cols-1 gap-6 items-start ${
+              isStudioSidebarCollapsed ? 'xl:grid-cols-1' : 'xl:grid-cols-12'
             }`}
           >
             {/* Left Zone (~60%): Dark Blueprint Pitch Stage + Stepper */}
-            <div className={isStudioSidebarCollapsed ? 'space-y-3' : 'lg:col-span-7 space-y-3'}>
-              <div className="bg-[#0B1324] rounded-2xl border border-slate-800 overflow-hidden shadow-lg">
+            <div className={isStudioSidebarCollapsed ? 'space-y-3.5' : 'xl:col-span-7 space-y-3.5'}>
+              <div className="bg-[#0B1324] rounded-3xl border border-slate-800 overflow-hidden shadow-lg">
                 {/* Stage Header Bar (matches StrengthMovementDiagram) */}
                 <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-3 min-w-0">
@@ -1382,10 +1472,10 @@ export default function TrainingScreen({
                       <button
                         type="button"
                         onClick={() => setBoardTheme('blueprint')}
-                        className={`px-2 py-1 text-[10px] font-black rounded-md transition cursor-pointer whitespace-nowrap ${
+                        className={`px-2 py-1 text-[11px] font-black rounded-md transition cursor-pointer whitespace-nowrap ${
                           boardTheme === 'blueprint'
                             ? 'bg-sky-500 text-slate-950'
-                            : 'text-slate-400 hover:text-slate-200'
+                            : 'text-slate-300 hover:text-white'
                         }`}
                       >
                         Blueprint
@@ -1393,10 +1483,10 @@ export default function TrainingScreen({
                       <button
                         type="button"
                         onClick={() => setBoardTheme('turf')}
-                        className={`px-2 py-1 text-[10px] font-black rounded-md transition cursor-pointer whitespace-nowrap ${
+                        className={`px-2 py-1 text-[11px] font-black rounded-md transition cursor-pointer whitespace-nowrap ${
                           boardTheme === 'turf'
                             ? 'bg-emerald-500 text-slate-950'
-                            : 'text-slate-400 hover:text-slate-200'
+                            : 'text-slate-300 hover:text-white'
                         }`}
                       >
                         Turf
@@ -1425,7 +1515,7 @@ export default function TrainingScreen({
 
                 {/* Main Pitch SVG Canvas */}
                 <div
-                  className={`w-full relative aspect-[900/520] max-h-[540px] flex items-center justify-center ${
+                  className={`w-full relative aspect-[900/520] max-h-[580px] flex items-center justify-center ${
                     boardTheme === 'blueprint' ? 'bg-[#0B1324]' : 'bg-[#1A3418]'
                   }`}
                 >
@@ -1521,8 +1611,8 @@ export default function TrainingScreen({
                           key={s}
                           type="button"
                           onClick={() => setAnimSpeed(s)}
-                          className={`px-2 py-1 text-[10px] font-mono tabular-nums font-bold rounded-md transition cursor-pointer ${
-                            animSpeed === s ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
+                          className={`px-2 py-1 text-[11px] font-mono tabular-nums font-bold rounded-md transition cursor-pointer ${
+                            animSpeed === s ? 'bg-slate-700 text-white' : 'text-slate-300 hover:text-white'
                           }`}
                         >
                           {s}x
@@ -1538,7 +1628,7 @@ export default function TrainingScreen({
                       className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
                         showDimensionLines
                           ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                          : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
                       }`}
                     >
                       <Ruler className="w-3.5 h-3.5" />
@@ -1610,18 +1700,18 @@ export default function TrainingScreen({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500/10 animate-pulse" />
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500/10" />
                           <span>Tactical Diagram Studio</span>
                         </h4>
                         {hasUnsavedChanges && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
                             <span>Unsaved Changes</span>
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] text-slate-500 mt-1">
+                      <p className="text-xs text-slate-600 mt-1">
                         Pick a tool below, click the field to place it, drag anything to reposition, double-click to delete — or let AI design the step. Click "Save Diagram" to keep your work.
                       </p>
                     </div>
@@ -1655,14 +1745,14 @@ export default function TrainingScreen({
                             <Save className="w-3.5 h-3.5" />
                             <span>Save Diagram</span>
                             {hasUnsavedChanges && (
-                              <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse ml-0.5" title="Unsaved changes pending" />
+                              <span className="w-2 h-2 rounded-full bg-amber-300 ml-0.5" title="Unsaved changes pending" />
                             )}
                           </>
                         )}
                       </button>
 
                       {lastSavedTime && !hasUnsavedChanges && (
-                        <span className="hidden sm:inline-flex text-[10px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-300/80 px-2 py-1 rounded-lg">
+                        <span className="hidden sm:inline-flex text-[11px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-300/80 px-2 py-1 rounded-lg">
                           Saved {lastSavedTime}
                         </span>
                       )}
@@ -1671,7 +1761,7 @@ export default function TrainingScreen({
                         <button
                           type="button"
                           onClick={handleRevertDiagram}
-                          className="px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-200 bg-slate-100 border border-slate-200 rounded-xl cursor-pointer transition"
+                          className="px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200 bg-slate-100 border border-slate-200 rounded-xl cursor-pointer transition"
                           title="Discard unsaved edits and restore last saved diagram"
                         >
                           Discard
@@ -1684,7 +1774,7 @@ export default function TrainingScreen({
                         disabled={isGeneratingDiagram}
                         className={`flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-black rounded-xl cursor-pointer transition shadow-xs ${
                           isGeneratingDiagram
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                            ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
                             : 'bg-indigo-600 hover:bg-indigo-500 text-white hover:shadow-md'
                         }`}
                       >
@@ -1764,11 +1854,11 @@ export default function TrainingScreen({
                       ))}
                     </div>
 
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-150">
+                    <div className="bg-white p-3.5 rounded-xl border border-slate-200">
                       {/* Player Tab */}
                       {activeToolboxTab === 'player' && (
                         <div className="space-y-2">
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-600">
                             Click anywhere on the field above to drop a player there. Set the label and team below first if you like.
                           </p>
                           <div className="flex gap-1.5 items-center">
@@ -1850,7 +1940,7 @@ export default function TrainingScreen({
                                 ));
                               })()}
                             </select>
-                            <span className="text-slate-400 font-bold">➜</span>
+                            <span className="text-slate-600 font-bold">➜</span>
                             <select
                               value={arrowTo}
                               onChange={(e) => setArrowTo(e.target.value)}
@@ -1902,7 +1992,7 @@ export default function TrainingScreen({
                             </button>
                           </div>
                           {!(workingDiagram?.players?.length || 0) && !(workingDiagram?.cones?.length || 0) && (
-                            <p className="text-[10px] text-amber-600 font-semibold">Add at least one player or cone first so you have something to connect.</p>
+                            <p className="text-[11px] text-amber-700 font-semibold">Add at least one player or cone first so you have something to connect.</p>
                           )}
                         </div>
                       )}
@@ -1949,7 +2039,7 @@ export default function TrainingScreen({
                             <Trash className="w-3.5 h-3.5 text-rose-600" />
                             <span>Delete Selected</span>
                           </button>
-                          <p className="text-[10px] text-slate-400">Tip: double-clicking any player or cone directly on the field also removes it.</p>
+                          <p className="text-[11px] text-slate-600">Tip: double-clicking any player or cone directly on the field also removes it.</p>
                         </div>
                       )}
                     </div>
@@ -1959,16 +2049,16 @@ export default function TrainingScreen({
                   {((workingDiagram?.players?.length || 0) > 0 || (workingDiagram?.cones?.length || 0) > 0 || (workingDiagram?.arrows?.length || 0) > 0) && (
                     <div className="pt-3 border-t border-slate-200/80 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                           <span>Active Field Elements</span>
-                          <span className="text-[10px] text-slate-400 font-normal lowercase">(click × to remove)</span>
+                          <span className="text-[11px] text-slate-600 font-normal lowercase">(click × to remove)</span>
                         </span>
                         <button
                           onClick={handleRemoveLastAdded}
-                          className="text-[10px] font-black text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-md border border-rose-200/80 cursor-pointer transition flex items-center gap-1"
+                          className="text-[11px] font-black text-rose-700 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2.5 py-0.5 rounded-md border border-rose-200/80 cursor-pointer transition flex items-center gap-1"
                           title="Undo / Remove Last Added Element"
                         >
-                          <RotateCcw className="w-3 h-3 text-rose-500" />
+                          <RotateCcw className="w-3 h-3 text-rose-600" />
                           <span>Remove Last</span>
                         </button>
                       </div>
@@ -1984,7 +2074,7 @@ export default function TrainingScreen({
                             <button
                               type="button"
                               onClick={() => handleRemovePlayer(p.label)}
-                              className="ml-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
+                              className="ml-0.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
                               title={`Remove Player ${p.label}`}
                             >
                               <X className="w-3 h-3" />
@@ -2033,7 +2123,7 @@ export default function TrainingScreen({
                               <button
                                 type="button"
                                 onClick={() => handleRemoveArrow(idx)}
-                                className="ml-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
+                                className="ml-0.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded p-1.5 -m-1 cursor-pointer transition touch-manipulation"
                                 title={`Remove ${styleLabel} Link ${idx + 1}`}
                               >
                                 <X className="w-3 h-3" />
@@ -2069,7 +2159,7 @@ export default function TrainingScreen({
 
             {/* Right Zone (~40%): Football Drill Prescription, Countdown Timer & Clickable Step Cards */}
             {!isStudioSidebarCollapsed && (
-              <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="xl:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
@@ -2111,19 +2201,19 @@ export default function TrainingScreen({
                 {/* Numeric Prescription Strip (Tabular Numerals matching StrengthProgramView) */}
                 <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-2xl p-3 border border-slate-200/80">
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Duration</div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Duration</div>
                     <div className="text-base font-black font-mono tabular-nums text-slate-900">
                       {activeDrill.mins}m
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Squad Size</div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Squad Size</div>
                     <div className="text-sm font-black font-mono tabular-nums text-slate-900 truncate">
                       {activeDrill.players}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Pitch Area</div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Pitch Area</div>
                     <div className="text-sm font-black font-mono tabular-nums text-slate-900">
                       {drillLengthM}×{drillWidthM}m
                     </div>
@@ -2138,7 +2228,7 @@ export default function TrainingScreen({
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-400" />
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                      <div className="text-[11px] uppercase tracking-wider font-bold text-slate-300">
                         Drill Block Timer
                       </div>
                       <div className="text-sm font-black font-mono tabular-nums">
@@ -2187,7 +2277,7 @@ export default function TrainingScreen({
                 </div>
 
                 {/* Clickable Sequence Step Cards (matches Strength Phase 1 / Phase 2 cards) */}
-                <div className="space-y-2 max-h-[290px] overflow-y-auto pr-0.5">
+                <div className="space-y-2.5">
                   {activeDrillSteps.map((s, idx) => {
                     const isStepActive = trainingState.step === idx;
                     return (
@@ -2195,7 +2285,7 @@ export default function TrainingScreen({
                         key={idx}
                         type="button"
                         onClick={() => onUpdateTrainingState({ ...trainingState, step: idx })}
-                        className={`w-full text-left p-3 rounded-2xl border transition cursor-pointer ${
+                        className={`w-full text-left p-3.5 rounded-2xl border transition cursor-pointer ${
                           isStepActive
                             ? 'bg-amber-50 border-amber-400'
                             : 'bg-slate-50 border-slate-200 hover:border-slate-300'
@@ -2206,8 +2296,8 @@ export default function TrainingScreen({
                             {idx + 1} · {s[0]}
                           </span>
                           <span
-                            className={`text-[10px] font-bold uppercase ${
-                              isStepActive ? 'text-amber-700' : 'text-slate-500'
+                            className={`text-[11px] font-bold uppercase whitespace-nowrap ${
+                              isStepActive ? 'text-amber-700' : 'text-slate-600'
                             }`}
                           >
                             {isStepActive ? 'Active Step' : 'Inspect Step'}
@@ -2284,7 +2374,7 @@ export default function TrainingScreen({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono tabular-nums font-black text-slate-400">
+                        <span className="text-xs font-mono tabular-nums font-black text-slate-500">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <span className="text-sm font-black text-slate-900">{d.title}</span>
@@ -2321,26 +2411,26 @@ export default function TrainingScreen({
 
       {/* VIEW 3: SESSION PLANS */}
       {trainingState.view === 'plans' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Plans List Sidebar (Left 4 Cols) */}
-          <div className="lg:col-span-4 bg-white p-5 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
+          <div className="xl:col-span-4 bg-white p-5 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-sm font-black text-slate-900">Training Sessions</h3>
-                <span className="text-[10px] font-extrabold uppercase text-slate-400">
+                <span className="text-[11px] font-mono tabular-nums font-bold uppercase text-slate-600">
                   {trainingState.plans.length} Plans Created
                 </span>
               </div>
               <button
                 onClick={handleCreatePlan}
-                className="px-3 py-1.5 text-xs font-black bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 text-xs font-black bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Session</span>
               </button>
             </div>
 
-            <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+            <div className="space-y-2.5">
               {trainingState.plans.map((p) => {
                 const isActive = p.id === trainingState.activePlanId;
                 const totalMins = p.drills.reduce((acc, drillId) => {
@@ -2357,26 +2447,26 @@ export default function TrainingScreen({
                         activePlanId: p.id,
                       })
                     }
-                    className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-center justify-between ${
+                    className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-2 ${
                       isActive
                         ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                         : 'bg-slate-50 hover:bg-slate-100 text-slate-900 border-slate-200'
                     }`}
                   >
-                    <div>
-                      <h4 className={`text-xs font-black ${isActive ? 'text-amber-300' : 'text-slate-900'}`}>
+                    <div className="min-w-0">
+                      <h4 className={`text-xs font-black truncate ${isActive ? 'text-amber-300' : 'text-slate-900'}`}>
                         {p.name}
                       </h4>
-                      <p className={`text-[11px] font-bold ${isActive ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {p.drills.length} Drills • {totalMins} mins total
+                      <p className={`text-[11px] font-mono tabular-nums font-bold ${isActive ? 'text-slate-300' : 'text-slate-600'}`}>
+                        {p.drills.length} Drills · {totalMins}m total
                       </p>
                     </div>
                     <button
                       onClick={(e) => handleDeletePlan(p.id, e)}
-                      className={`p-1.5 rounded-lg transition ${
+                      className={`p-1.5 rounded-lg transition shrink-0 ${
                         isActive
-                          ? 'text-slate-400 hover:text-red-400 hover:bg-slate-800'
-                          : 'text-slate-400 hover:text-red-600 hover:bg-slate-200'
+                          ? 'text-slate-300 hover:text-red-400 hover:bg-slate-800'
+                          : 'text-slate-500 hover:text-red-600 hover:bg-slate-200'
                       }`}
                     >
                       <Trash className="w-3.5 h-3.5" />
@@ -2388,19 +2478,18 @@ export default function TrainingScreen({
           </div>
 
           {/* Active Plan Detail (Right 8 Cols) */}
-          <div className="lg:col-span-8 bg-white p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
+          <div className="xl:col-span-8 bg-white p-5 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-5">
             {activePlan ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
                       Active Training Session
                     </span>
                     <h3 className="text-xl font-black text-slate-900">{activePlan.name}</h3>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="px-3 py-1 bg-amber-50 border border-amber-200 rounded-xl text-xs font-black text-amber-900">
-                      ⏱️{' '}
                       {activePlan.drills.reduce((acc, drillId) => {
                         const d = drills.find((item) => item.id === drillId);
                         return acc + (d?.mins || 0);
@@ -2419,9 +2508,9 @@ export default function TrainingScreen({
 
                 {activePlan.drills.length === 0 ? (
                   <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                    <FolderHeart className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+                    <FolderHeart className="w-10 h-10 text-slate-400 mx-auto mb-2" />
                     <h4 className="text-sm font-black text-slate-800">No Drills in this Plan yet</h4>
-                    <p className="text-xs text-slate-400 font-medium max-w-sm mx-auto mt-1 mb-3">
+                    <p className="text-xs text-slate-600 font-medium max-w-sm mx-auto mt-1 mb-3">
                       Add drills from the Drill Library to build your complete training schedule.
                     </p>
                     <button
@@ -2447,8 +2536,8 @@ export default function TrainingScreen({
                             </span>
                             <div>
                               <h4 className="text-sm font-black text-slate-900">{d.title}</h4>
-                              <p className="text-xs text-slate-500 font-bold">
-                                {d.cat} • {d.mins} mins • {d.players}
+                              <p className="text-xs text-slate-600 font-bold">
+                                {d.cat} · {d.mins} mins · {d.players}
                               </p>
                             </div>
                           </div>
@@ -2469,7 +2558,7 @@ export default function TrainingScreen({
                             </button>
                             <button
                               onClick={() => handleRemoveFromPlan(idx)}
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                              className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
                               title="Remove from plan"
                             >
                               <Trash className="w-3.5 h-3.5" />
@@ -2483,9 +2572,9 @@ export default function TrainingScreen({
               </>
             ) : (
               <div className="text-center py-12">
-                <FolderHeart className="w-12 h-12 text-slate-300 mx-auto mb-2" />
+                <FolderHeart className="w-12 h-12 text-slate-400 mx-auto mb-2" />
                 <h3 className="text-base font-black text-slate-900">Select or Create a Plan</h3>
-                <p className="text-xs text-slate-400 font-medium">
+                <p className="text-xs text-slate-600 font-medium">
                   Pick a session on the left to view drills and schedule timing.
                 </p>
               </div>
@@ -2529,7 +2618,7 @@ export default function TrainingScreen({
               </h3>
               <button
                 onClick={() => setShowAddEditModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 cursor-pointer"
+                className="p-1 text-slate-500 hover:text-slate-800 rounded-full hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2548,7 +2637,7 @@ export default function TrainingScreen({
                   <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                   <span>AI Drill Extractor</span>
                 </span>
-                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
                   OpenRouter AI Engine
                 </span>
               </div>
@@ -2557,7 +2646,7 @@ export default function TrainingScreen({
                 onChange={(e) => setImportRawText(e.target.value)}
                 placeholder="Paste coaching notes, sequence descriptions, or drill text here..."
                 rows={3}
-                className="w-full p-2.5 text-xs border border-indigo-200 bg-white rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-slate-400"
+                className="w-full p-2.5 text-xs border border-indigo-200 bg-white rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-400 placeholder:text-slate-500"
               />
               {importError && (
                 <div className="p-3 bg-red-50/90 border border-red-200 rounded-xl space-y-2">
@@ -2571,7 +2660,7 @@ export default function TrainingScreen({
                       onClick={handleApplyLocalParse}
                       className="px-2.5 py-1 text-[11px] font-black bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition cursor-pointer shadow-2xs"
                     >
-                      📝 Auto-Fill with Local Parser
+                      Auto-Fill with Local Parser
                     </button>
                   </div>
                 </div>
@@ -2583,7 +2672,7 @@ export default function TrainingScreen({
                   className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline underline-offset-2 cursor-pointer"
                   title="Instant offline heuristic parser (no API key needed)"
                 >
-                  ⚡ Fast Local Parse (No API key needed)
+                  Fast Local Parse (No API key needed)
                 </button>
                 <div className="flex items-center gap-2">
                   <button
@@ -2611,7 +2700,7 @@ export default function TrainingScreen({
             {/* Drill Form Fields */}
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-black uppercase text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Drill Title *
                 </label>
                 <input
@@ -2619,13 +2708,13 @@ export default function TrainingScreen({
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g. 6-Man Continuous Loop Handball"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-400 font-semibold focus:outline-none"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-500 font-semibold focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-xs font-black uppercase text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Category
                   </label>
                   <input
@@ -2633,11 +2722,11 @@ export default function TrainingScreen({
                     value={formCat}
                     onChange={(e) => setFormCat(e.target.value)}
                     placeholder="Handball"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-400 font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-500 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-black uppercase text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Duration (mins)
                   </label>
                   <input
@@ -2649,7 +2738,7 @@ export default function TrainingScreen({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-black uppercase text-slate-500 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                     Players / Setup
                   </label>
                   <input
@@ -2657,7 +2746,7 @@ export default function TrainingScreen({
                     value={formPlayers}
                     onChange={(e) => setFormPlayers(e.target.value)}
                     placeholder="6 players"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-400 font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white text-slate-900 placeholder:text-slate-500 font-semibold"
                   />
                 </div>
               </div>
@@ -2670,7 +2759,7 @@ export default function TrainingScreen({
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Field View</label>
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1">Field View</label>
                     <select
                       value={formFieldView}
                       onChange={(e) => setFormFieldView(e.target.value as FieldViewMode)}
@@ -2683,7 +2772,7 @@ export default function TrainingScreen({
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Length (meters)</label>
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1">Length (meters)</label>
                     <input
                       type="number"
                       min="10"
@@ -2694,7 +2783,7 @@ export default function TrainingScreen({
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Width (meters)</label>
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1">Width (meters)</label>
                     <input
                       type="number"
                       min="10"
@@ -2708,19 +2797,19 @@ export default function TrainingScreen({
               </div>
 
               <div>
-                <label className="text-xs font-black uppercase text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Overview / Objective
                 </label>
                 <textarea
                   value={formOverview}
                   onChange={(e) => setFormOverview(e.target.value)}
                   rows={2}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium bg-white text-slate-900 placeholder:text-slate-400"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium bg-white text-slate-900 placeholder:text-slate-500"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-black uppercase text-slate-500 block mb-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
                   Coaching Note / Reset Points
                 </label>
                 <input
@@ -2728,13 +2817,13 @@ export default function TrainingScreen({
                   value={formCoachingNote}
                   onChange={(e) => setFormCoachingNote(e.target.value)}
                   placeholder="e.g. Straight legs are reset points between diagonal passes"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-900 placeholder:text-slate-400"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-900 placeholder:text-slate-500"
                 />
               </div>
 
               {/* Step Rows */}
               <div className="space-y-2">
-                <label className="text-xs font-black uppercase text-slate-500 block">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
                   Instruction Steps
                 </label>
                 {formSteps.map((step, idx) => (
@@ -2745,14 +2834,14 @@ export default function TrainingScreen({
                         value={step[0]}
                         onChange={(e) => handleStepChange(idx, 0, e.target.value)}
                         placeholder={`Step ${idx + 1} Title`}
-                        className="w-full px-2 py-1 bg-white text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-lg text-xs font-black"
+                        className="w-full px-2 py-1 bg-white text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-lg text-xs font-black"
                       />
                       <textarea
                         value={step[1]}
                         onChange={(e) => handleStepChange(idx, 1, e.target.value)}
                         placeholder="Description..."
                         rows={1}
-                        className="w-full px-2 py-1 bg-white text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-lg text-xs font-medium resize-none"
+                        className="w-full px-2 py-1 bg-white text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-lg text-xs font-medium resize-none"
                       />
                     </div>
                     <button

@@ -246,6 +246,9 @@ export default function TrainingDiagramCanvas({
       <marker id={`arrow-blue-${drill.id}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
         <path d="M0,1 L10,5 L0,9 z" fill="#38BDF8" />
       </marker>
+      <marker id={`arrow-emerald-${drill.id}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+        <path d="M0,1 L10,5 L0,9 z" fill="#34D399" />
+      </marker>
       <marker id={`arrow-lime-${drill.id}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
         <path d="M0,1 L10,5 L0,9 z" fill="#84CC16" />
       </marker>
@@ -537,9 +540,28 @@ export default function TrainingDiagramCanvas({
     const px = tx(p.x);
     const py = ty(p.y);
 
-    const shirt = isOpp ? '#B91C1C' : isCoach ? '#1E293B' : isPivot ? '#D97706' : '#1E293B';
-    const trim = isOpp ? '#F87171' : isCoach ? '#94A3B8' : isPivot ? '#FBBF24' : '#38BDF8';
-    const badgeBg = isPivot ? '#B45309' : '#0F172A';
+    // Unified StrengthMovementDiagram palette: sky highlight for own team, coral-red for opp, amber for coach/pivot
+    const accent = isOpp ? '#F87171' : isCoach || isPivot ? '#FBBF24' : '#38BDF8';
+    const badgeStroke = isOpp ? '#F87171' : isCoach || isPivot ? '#FBBF24' : '#38BDF8';
+    const facing = isOpp ? -1 : 1; // Opponents face left toward ball carrier; own team faces right
+
+    // Articulated athletic rig coordinates centered around (px, py)
+    const head = { x: px + facing * 2, y: py - 15 };
+    const neck = { x: px + facing * 1, y: py - 9 };
+    const shoulder = { x: px + facing * 0.5, y: py - 6 };
+    const hip = { x: px - facing * 1.5, y: py + 6 };
+
+    const backKnee = { x: px - facing * 6, y: py + 14 };
+    const backAnkle = { x: px - facing * 9, y: py + 23 };
+    const backElbow = { x: px - facing * 6, y: py - 2 };
+    const backHand = { x: px - facing * 10, y: py + 3 };
+
+    const frontKnee = { x: px + facing * 5, y: py + 13 };
+    const frontAnkle = { x: px + facing * 8, y: py + 23 };
+    const frontElbow = { x: px + facing * 6, y: py - 1 };
+    const frontHand = { x: px + facing * 11, y: py - 5 };
+
+    const joints = [shoulder, hip, frontKnee, frontAnkle];
 
     return (
       <g
@@ -552,51 +574,81 @@ export default function TrainingDiagramCanvas({
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={onRemoveElement ? (e) => { e.stopPropagation(); onRemoveElement('player', p.label); } : undefined}
       >
-        {onRemoveElement && <title>{`Player ${p.label} (Double-click to remove)`}</title>}
-        {/* Player shadow aura */}
-        <ellipse cx={px} cy={py + 12} rx="14" ry="6" fill="rgba(0,0,0,0.3)" />
+        {onRemoveElement && <title>{`Player ${p.label} (Drag to move · Double-click to remove)`}</title>}
 
-        {/* Pivot halo if central player E */}
-        {isPivot && (
-          <circle
-            cx={px}
-            cy={py}
-            r="24"
-            fill="none"
-            stroke="#F59E0B"
-            strokeWidth="2.5"
-            strokeDasharray="4 3"
-            className={isPaused ? '' : 'animate-spin'}
-            style={{ transformOrigin: `${px}px ${py}px` }}
-          />
-        )}
+        {/* Ground depth shadow */}
+        <ellipse cx={px} cy={py + 24} rx="14" ry="4.5" fill="rgba(2, 6, 23, 0.55)" />
 
-        {/* Player Body (Jersey Shape) */}
-        <circle cx={px} cy={py - 12} r="6.5" fill="#FBCFE8" stroke="#831843" strokeWidth="1.2" />
-        <path
-          d={`M${px - 11} ${py - 4} L${px + 11} ${py - 4} L${px + 12} ${py + 14} L${px - 12} ${py + 14} Z`}
-          fill={shirt}
-          stroke="#0F172A"
-          strokeWidth="1.8"
+        {/* Subtle athletic stance halo */}
+        <circle
+          cx={px}
+          cy={py + 3}
+          r={isPivot ? 25 : 20}
+          fill={isOpp ? 'rgba(248,113,113,0.08)' : isCoach || isPivot ? 'rgba(251,191,36,0.09)' : 'rgba(56,189,248,0.08)'}
+          stroke={accent}
+          strokeWidth={isPivot ? 2 : 1}
+          strokeDasharray={isPivot ? '4 3' : '2 3'}
+          opacity={isPivot ? 0.9 : 0.45}
+          className={isPivot && !isPaused ? 'animate-spin' : ''}
+          style={isPivot ? { transformOrigin: `${px}px ${py + 3}px` } : undefined}
         />
-        {/* Jersey Sash/Trim */}
-        <path d={`M${px - 10} ${py - 1} L${px + 10} ${py + 11}`} stroke={trim} strokeWidth="3.5" strokeLinecap="round" />
 
-        {/* Player Legs */}
-        <line x1={px - 5} y1={py + 14} x2={px - 9} y2={py + 24} stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
-        <line x1={px + 5} y1={py + 14} x2={px + 9} y2={py + 24} stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
+        {/* Back / Far Leg (dimmer depth shading matching StrengthMovementDiagram) */}
+        <g stroke="#475569" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={hip.x} y1={hip.y} x2={backKnee.x} y2={backKnee.y} />
+          <line x1={backKnee.x} y1={backKnee.y} x2={backAnkle.x} y2={backAnkle.y} />
+        </g>
 
-        {/* Jersey Number / Position Badge (adapts dynamically up to 10 characters) */}
+        {/* Back Arm */}
+        <g stroke="#64748B" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={shoulder.x} y1={shoulder.y} x2={backElbow.x} y2={backElbow.y} />
+          <line x1={backElbow.x} y1={backElbow.y} x2={backHand.x} y2={backHand.y} />
+        </g>
+
+        {/* Torso & Neck */}
+        <g stroke="#E2E8F0" strokeWidth="5.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} />
+          <line x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} strokeWidth="3.8" />
+        </g>
+
+        {/* Athlete Head + Ponytail Silhouette Accent */}
+        <circle cx={head.x} cy={head.y} r="5.8" fill="#E2E8F0" stroke="#0B1324" strokeWidth="1.5" />
+        <path
+          d={`M ${head.x - facing * 4.5} ${head.y - 1.5} Q ${head.x - facing * 10} ${head.y + 2} ${head.x - facing * 8} ${head.y + 7.5}`}
+          fill="none"
+          stroke={accent}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+
+        {/* Front / Drive Leg (bright accent highlight) */}
+        <g stroke={accent} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={hip.x} y1={hip.y} x2={frontKnee.x} y2={frontKnee.y} />
+          <line x1={frontKnee.x} y1={frontKnee.y} x2={frontAnkle.x} y2={frontAnkle.y} />
+        </g>
+
+        {/* Front Arm */}
+        <g stroke="#F8FAFC" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={shoulder.x} y1={shoulder.y} x2={frontElbow.x} y2={frontElbow.y} />
+          <line x1={frontElbow.x} y1={frontElbow.y} x2={frontHand.x} y2={frontHand.y} />
+        </g>
+
+        {/* Gold-ringed Biomechanical Joint Markers */}
+        {joints.map((j, idx) => (
+          <circle key={idx} cx={j.x} cy={j.y} r="2.2" fill="#0B1324" stroke="#FBBF24" strokeWidth="1.4" />
+        ))}
+
+        {/* Jersey / Station Monospace HUD Badge */}
         {(() => {
           const labelStr = String(p.label || '');
           const isLong = labelStr.length > 2;
           const badgeWidth = isLong ? Math.max(22, Math.min(76, labelStr.length * 6.5 + 10)) : 22;
-          const badgeHeight = 22;
-          const badgeCenterX = px + 15;
-          const badgeCenterY = py - 14;
+          const badgeHeight = 20;
+          const badgeCenterX = px + facing * 17;
+          const badgeCenterY = py - 18;
           const badgeX = badgeCenterX - badgeWidth / 2;
           const badgeY = badgeCenterY - badgeHeight / 2;
-          const fontSize = labelStr.length > 7 ? 8 : labelStr.length > 4 ? 9.5 : labelStr.length > 2 ? 10.5 : 12;
+          const fontSize = labelStr.length > 7 ? 8 : labelStr.length > 4 ? 9 : labelStr.length > 2 ? 10 : 11;
 
           return (
             <g>
@@ -606,23 +658,23 @@ export default function TrainingDiagramCanvas({
                   y={badgeY}
                   width={badgeWidth}
                   height={badgeHeight}
-                  rx="11"
-                  fill={badgeBg}
-                  stroke="#FFFFFF"
-                  strokeWidth="2"
+                  rx="8"
+                  fill="#0B1324"
+                  stroke={badgeStroke}
+                  strokeWidth="1.8"
                 />
               ) : (
-                <circle cx={badgeCenterX} cy={badgeCenterY} r="11" fill={badgeBg} stroke="#FFFFFF" strokeWidth="2" />
+                <circle cx={badgeCenterX} cy={badgeCenterY} r="10.5" fill="#0B1324" stroke={badgeStroke} strokeWidth="1.8" />
               )}
               <text
                 x={badgeCenterX}
-                y={badgeCenterY + (fontSize >= 12 ? 4 : 3.5)}
+                y={badgeCenterY + (fontSize >= 11 ? 3.8 : 3.2)}
                 textAnchor="middle"
                 fontSize={fontSize}
-                fontWeight="950"
-                fill="#FFFFFF"
-                fontFamily="Inter, system-ui, sans-serif"
-                letterSpacing={labelStr.length > 6 ? '-0.5px' : 'normal'}
+                fontWeight="800"
+                fill="#F8FAFC"
+                fontFamily="monospace"
+                letterSpacing={labelStr.length > 6 ? '-0.4px' : '0px'}
               >
                 {labelStr}
               </text>
@@ -644,43 +696,13 @@ export default function TrainingDiagramCanvas({
         {isReset ? (
           <g>
             <rect
-              x={bx - 44}
-              y={by - 13}
-              width="88"
-              height="26"
-              rx="13"
-              fill="#DC2626"
-              stroke="#FEF2F2"
-              strokeWidth="2"
-            />
-            <text
-              x={bx}
-              y={by + 4.5}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="950"
-              fill="#FFFFFF"
-              fontFamily="Inter, system-ui, sans-serif"
-            >
-              {b.label ? `${b.label} (${straightDistM}m)` : `RESET (${straightDistM}m)`}
-            </text>
-          </g>
-        ) : isDiamondDual ? (
-          <g>
-            <rect
-              x={bx - 44}
+              x={bx - 48}
               y={by - 12}
-              width="88"
+              width="96"
               height="24"
-              rx="12"
-              fill={
-                b.num === 2 && b.label?.includes('LH')
-                  ? '#F59E0B'
-                  : b.num === 2 && b.label?.includes('RH')
-                  ? '#0284C7'
-                  : '#1E293B'
-              }
-              stroke="#FFFFFF"
+              rx="8"
+              fill="#0B1324"
+              stroke="#EF4444"
               strokeWidth="1.8"
             />
             <text
@@ -688,24 +710,54 @@ export default function TrainingDiagramCanvas({
               y={by + 4}
               textAnchor="middle"
               fontSize="10"
-              fontWeight="900"
-              fill="#FFFFFF"
-              fontFamily="Inter, system-ui, sans-serif"
+              fontWeight="800"
+              fill="#FCA5A5"
+              fontFamily="monospace"
+            >
+              {b.label ? `${b.label} (${straightDistM}m)` : `RESET (${straightDistM}m)`}
+            </text>
+          </g>
+        ) : isDiamondDual ? (
+          <g>
+            <rect
+              x={bx - 48}
+              y={by - 12}
+              width="96"
+              height="24"
+              rx="8"
+              fill="#0B1324"
+              stroke={
+                b.num === 2 && b.label?.includes('LH')
+                  ? '#F59E0B'
+                  : b.num === 2 && b.label?.includes('RH')
+                  ? '#38BDF8'
+                  : '#94A3B8'
+              }
+              strokeWidth="1.8"
+            />
+            <text
+              x={bx}
+              y={by + 4}
+              textAnchor="middle"
+              fontSize="10"
+              fontWeight="800"
+              fill="#F8FAFC"
+              fontFamily="monospace"
             >
               {b.label ? `${b.label} ${diamondSideDistM}m` : `#${b.num}`}
             </text>
           </g>
         ) : (
           <g>
-            <circle cx={bx} cy={by} r="14" fill="#1E293B" stroke="#FBBF24" strokeWidth="2.5" />
+            <circle cx={bx} cy={by} r="13" fill="#0B1324" stroke="#FBBF24" strokeWidth="2" />
             <text
               x={bx}
-              y={by + 4.5}
+              y={by + 4}
               textAnchor="middle"
-              fontSize="12"
-              fontWeight="950"
+              fontSize="11"
+              fontWeight="800"
               fill="#FBBF24"
-              fontFamily="Inter, system-ui, sans-serif"
+              fontFamily="monospace"
             >
               {b.num}
             </text>
@@ -720,10 +772,8 @@ export default function TrainingDiagramCanvas({
     if (!showDimensionLines || isThumbnail) return null;
 
     const pad = 35;
-    const lX = boxX - pad;
     const rX = boxX + boxW + pad;
     const tY = boxY - pad;
-    const bY = boxY + boxH + pad;
 
     return (
       <g className="transition-all duration-300 pointer-events-none">
@@ -735,7 +785,7 @@ export default function TrainingDiagramCanvas({
           height={boxH}
           rx="14"
           fill="rgba(56, 189, 248, 0.03)"
-          stroke="rgba(56, 189, 248, 0.4)"
+          stroke="rgba(56, 189, 248, 0.38)"
           strokeWidth="1.8"
           strokeDasharray="8 6"
         />
@@ -763,8 +813,8 @@ export default function TrainingDiagramCanvas({
 
         {/* Top Dimension Badge */}
         <g transform={`translate(${cx0}, ${tY + 10})`}>
-          <rect x="-65" y="-12" width="130" height="24" rx="12" fill="#0F172A" stroke="#38BDF8" strokeWidth="2" />
-          <text x="0" y="4.5" textAnchor="middle" fill="#38BDF8" fontSize="11" fontWeight="950" fontFamily="Inter, sans-serif">
+          <rect x="-66" y="-12" width="132" height="24" rx="8" fill="#0B1324" stroke="#38BDF8" strokeWidth="1.8" />
+          <text x="0" y="4" textAnchor="middle" fill="#38BDF8" fontSize="10.5" fontWeight="800" fontFamily="monospace">
             ↔ {lengthM}m LENGTH
           </text>
         </g>
@@ -786,20 +836,20 @@ export default function TrainingDiagramCanvas({
 
         {/* Right Dimension Badge */}
         <g transform={`translate(${rX - 10}, ${cy0}) rotate(90)`}>
-          <rect x="-60" y="-12" width="120" height="24" rx="12" fill="#0F172A" stroke="#38BDF8" strokeWidth="2" />
-          <text x="0" y="4.5" textAnchor="middle" fill="#38BDF8" fontSize="11" fontWeight="950" fontFamily="Inter, sans-serif">
+          <rect x="-62" y="-12" width="124" height="24" rx="8" fill="#0B1324" stroke="#38BDF8" strokeWidth="1.8" />
+          <text x="0" y="4" textAnchor="middle" fill="#38BDF8" fontSize="10.5" fontWeight="800" fontFamily="monospace">
             ↕ {widthM}m WIDTH
           </text>
         </g>
 
         {/* Scale Metric Legend */}
         <g transform="translate(30, 485)">
-          <rect x="0" y="-14" width="160" height="24" rx="8" fill="rgba(15, 23, 42, 0.85)" stroke="rgba(255,255,255,0.2)" strokeWidth="1" />
+          <rect x="0" y="-14" width="164" height="24" rx="8" fill="rgba(11, 19, 36, 0.9)" stroke="#334155" strokeWidth="1.2" />
           <line x1="12" y1="-2" x2="52" y2="-2" stroke="#FBBF24" strokeWidth="3" strokeLinecap="round" />
           <line x1="12" y1="-6" x2="12" y2="2" stroke="#FBBF24" strokeWidth="2" />
           <line x1="52" y1="-6" x2="52" y2="2" stroke="#FBBF24" strokeWidth="2" />
-          <text x="60" y="2" fill="#FFFFFF" fontSize="10" fontWeight="900">
-            = {(lengthM > 60 ? 20 : 10)}m Scale
+          <text x="60" y="2" fill="#E2E8F0" fontSize="10" fontWeight="800" fontFamily="monospace">
+            = {(lengthM > 60 ? 20 : 10)}m SCALE
           </text>
         </g>
       </g>
@@ -838,13 +888,22 @@ export default function TrainingDiagramCanvas({
             width={z.width * scaleX}
             height={z.height * scaleY}
             rx="12"
-            fill="rgba(255,255,255,0.08)"
-            stroke="#E2E8F0"
-            strokeWidth="2.5"
+            fill={isBlueprint ? 'rgba(56, 189, 248, 0.05)' : 'rgba(255,255,255,0.08)'}
+            stroke={isBlueprint ? 'rgba(56, 189, 248, 0.45)' : '#E2E8F0'}
+            strokeWidth="2"
             strokeDasharray="8 6"
           />
           {z.label && (
-            <text x={tx(z.x + z.width / 2)} y={ty(z.y) - 12} textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="900">
+            <text
+              x={tx(z.x + z.width / 2)}
+              y={ty(z.y) - 10}
+              textAnchor="middle"
+              fill={isBlueprint ? '#94A3B8' : '#FFFFFF'}
+              fontSize="11"
+              fontWeight="800"
+              fontFamily="monospace"
+              letterSpacing="0.8"
+            >
               {z.label}
             </text>
           )}
@@ -857,19 +916,20 @@ export default function TrainingDiagramCanvas({
             cx={tx(spec.contestCircle.x)}
             cy={ty(spec.contestCircle.y)}
             r={spec.contestCircle.r * Math.min(scaleX, scaleY)}
-            fill="rgba(249, 115, 22, 0.15)"
-            stroke={spec.contestCircle.color || '#F97316'}
-            strokeWidth="2.5"
+            fill="rgba(251, 191, 36, 0.1)"
+            stroke={spec.contestCircle.color || '#FBBF24'}
+            strokeWidth="2.2"
             strokeDasharray="6 4"
           />
           {spec.contestCircle.label && (
             <text
               x={tx(spec.contestCircle.x)}
-              y={ty(spec.contestCircle.y) + 4}
+              y={ty(spec.contestCircle.y) - spec.contestCircle.r * Math.min(scaleX, scaleY) - 8}
               textAnchor="middle"
-              fill="#FFFFFF"
-              fontSize="11"
-              fontWeight="900"
+              fill="#FBBF24"
+              fontSize="10.5"
+              fontWeight="800"
+              fontFamily="monospace"
             >
               {spec.contestCircle.label}
             </text>
@@ -877,17 +937,13 @@ export default function TrainingDiagramCanvas({
         </g>
       )}
 
-      {/* Cones / Markers */}
+      {/* Cones / Markers (Blueprint Cone Aesthetic matching StrengthMovementDiagram) */}
       {(spec.cones || []).map((c, i) => {
         const cx = tx(c.x);
         const cy = ty(c.y);
         return (
-          <path
+          <g
             key={`cone-${i}`}
-            d={`M${cx} ${cy - 10} L${cx - 9} ${cy + 9} L${cx + 9} ${cy + 9} Z`}
-            fill="#F97316"
-            stroke="#7C2D12"
-            strokeWidth="2"
             filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}
             className={onUpdateDiagram ? 'cursor-grab active:cursor-grabbing hover:brightness-110' : ''}
             onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'cone', i) : undefined}
@@ -896,8 +952,11 @@ export default function TrainingDiagramCanvas({
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={onRemoveElement ? (e) => { e.stopPropagation(); onRemoveElement('cone', i); } : undefined}
           >
-            {onRemoveElement && <title>{`Cone ${i + 1} (Double-click to remove)`}</title>}
-          </path>
+            {onRemoveElement && <title>{`Cone ${i + 1} (Drag to move · Double-click to remove)`}</title>}
+            <ellipse cx={cx} cy={cy + 9} rx="10" ry="3.5" fill="#0B1324" stroke="#475569" strokeWidth="1" />
+            <polygon points={`${cx - 8},${cy + 8} ${cx},${cy - 10} ${cx + 8},${cy + 8}`} fill="#F97316" stroke="#0B1324" strokeWidth="1.2" />
+            <line x1={cx - 3.5} y1={cy - 1} x2={cx + 3.5} y2={cy - 1} stroke="#FBBF24" strokeWidth="2" strokeLinecap="round" />
+          </g>
         );
       })}
 
@@ -1036,18 +1095,19 @@ export default function TrainingDiagramCanvas({
         !isDiamond &&
         (spec.arrows || []).map((a, i) => {
           const markerId =
-            a.color === '#F59E0B' ? `arrow-gold-${drill.id}` :
+            a.color === '#F59E0B' || a.color === '#FBBF24' ? `arrow-gold-${drill.id}` :
             a.color === '#38BDF8' ? `arrow-blue-${drill.id}` :
+            a.color === '#34D399' || a.color === '#10B981' ? `arrow-emerald-${drill.id}` :
             a.color === '#A855F7' || a.color === '#8B5CF6' || a.color === '#9333EA' ? `arrow-purple-${drill.id}` :
-            a.color === '#EF4444' ? `arrow-red-${drill.id}` :
+            a.color === '#EF4444' || a.color === '#F87171' ? `arrow-red-${drill.id}` :
             `arrow-lime-${drill.id}`;
           return (
             <path
               key={`arrow-${i}`}
               d={a.path}
               fill="none"
-              stroke={a.color || '#A3E635'}
-              strokeWidth="5.5"
+              stroke={a.color || '#34D399'}
+              strokeWidth="4.2"
               strokeDasharray={a.dash || (a.color === '#111827' ? '1 6' : '')}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -1087,8 +1147,8 @@ export default function TrainingDiagramCanvas({
                 onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
                 onClick={(e) => e.stopPropagation()}
               >
-                <circle r="14" fill="rgba(251, 191, 36, 0.3)" />
-                <ellipse rx="11" ry="6.5" fill={`url(#ballGradClassic-${drill.id})`} stroke="#3A2414" strokeWidth="1.8" />
+                <circle r="15" fill="rgba(251, 191, 36, 0.25)" stroke="#FBBF24" strokeWidth="1.4" strokeDasharray="3 3" />
+                <ellipse rx="11" ry="6.5" fill={`url(#ballGradClassic-${drill.id})`} stroke="#FCA5A5" strokeWidth="1.5" />
                 <path d="M-6 0 H6 M-4 -2.5 V2.5 M0 -3.5 V3.5 M4 -2.5 V2.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
               </g>
             );

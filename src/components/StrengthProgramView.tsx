@@ -182,10 +182,10 @@ export const StrengthProgramView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 text-slate-900">
+    <div className="space-y-6 text-slate-900">
       {/* Top Program Selector & Cohort Benchmarks Header */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-700">
               <Dumbbell className="w-4 h-4" />
@@ -218,8 +218,8 @@ export const StrengthProgramView: React.FC = () => {
                     {g.label}
                   </div>
                   <div
-                    className={`text-[10px] font-semibold truncate max-w-[130px] hidden sm:block ${
-                      active ? 'text-slate-300' : 'text-slate-500'
+                    className={`text-[11px] font-semibold leading-snug mt-0.5 hidden sm:block ${
+                      active ? 'text-slate-300' : 'text-slate-600'
                     }`}
                   >
                     {g.sub}
@@ -231,8 +231,8 @@ export const StrengthProgramView: React.FC = () => {
         </div>
 
         {/* Program Philosophy + Live Female Combine Benchmarks */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3 border-t border-slate-100">
-          <div className="lg:col-span-7 space-y-2.5">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 pt-4 border-t border-slate-100">
+          <div className="xl:col-span-7 space-y-3">
             <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
               {program.loadPhilosophy}
             </p>
@@ -242,7 +242,7 @@ export const StrengthProgramView: React.FC = () => {
                   key={idx}
                   className="bg-slate-50 rounded-xl p-3 border border-slate-200/80"
                 >
-                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-600 mb-1">
                     Coaching Focus {idx + 1}
                   </div>
                   <p className="text-xs text-slate-700 font-medium leading-snug">
@@ -254,7 +254,7 @@ export const StrengthProgramView: React.FC = () => {
           </div>
 
           {/* Synced Female Youth Combine Targets */}
-          <div className="lg:col-span-5 bg-slate-950 text-slate-100 rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div className="xl:col-span-5 bg-slate-950 text-slate-100 rounded-2xl p-5 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
@@ -262,7 +262,7 @@ export const StrengthProgramView: React.FC = () => {
                   Girls {ageGroup} Combine Targets
                 </span>
               </div>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+              <span className="text-[11px] font-mono tabular-nums text-slate-300">
                 {ageCompletedCount}/{allProgramExercises.length} done
               </span>
             </div>
@@ -275,7 +275,7 @@ export const StrengthProgramView: React.FC = () => {
                 <div className="text-lg font-black font-mono tabular-nums text-white mt-0.5">
                   &le; {femaleBenchmark?.sprint20m?.r5.toFixed(2)}s
                 </div>
-                <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                <div className="text-[11px] text-slate-300 font-mono tabular-nums">
                   Club goal: &le; {femaleBenchmark?.sprint20m?.r3Max.toFixed(2)}s
                 </div>
               </div>
@@ -287,19 +287,19 @@ export const StrengthProgramView: React.FC = () => {
                 <div className="text-lg font-black font-mono tabular-nums text-white mt-0.5">
                   &ge; {femaleBenchmark?.vertical?.r5} cm
                 </div>
-                <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                <div className="text-[11px] text-slate-300 font-mono tabular-nums">
                   Club goal: &ge; {femaleBenchmark?.vertical?.r3Min} cm
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
               <span className="truncate">{program.primaryAdaptation}</span>
               {ageCompletedCount > 0 && (
                 <button
                   type="button"
                   onClick={handleResetProgressForAge}
-                  className="text-slate-300 hover:text-white underline underline-offset-2 shrink-0 cursor-pointer"
+                  className="text-white hover:text-amber-300 underline underline-offset-2 shrink-0 cursor-pointer"
                 >
                   Reset week
                 </button>
@@ -310,7 +310,7 @@ export const StrengthProgramView: React.FC = () => {
       </div>
 
       {/* Session & Goal Filter Controls Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm px-5 py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
@@ -389,9 +389,9 @@ export const StrengthProgramView: React.FC = () => {
 
       {/* Main Two-Zone Biomechanics Stage + Prescription Deck */}
       {activeExercise && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left Zone (~60%): Interactive Movement Diagram */}
-          <div className="lg:col-span-7 space-y-3">
+          <div className="xl:col-span-7 space-y-3.5">
             <StrengthMovementDiagram
               exercise={activeExercise}
               phaseMode={phaseMode}
@@ -442,7 +442,7 @@ export const StrengthProgramView: React.FC = () => {
           </div>
 
           {/* Right Zone (~40%): Prescription, Phase Breakdown & Safety Card */}
-          <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
+          <div className="xl:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
@@ -487,19 +487,19 @@ export const StrengthProgramView: React.FC = () => {
             {/* Numeric Prescription Strip (Tabular Numerals) */}
             <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-2xl p-3 border border-slate-200/80">
               <div>
-                <div className="text-[10px] font-bold uppercase text-slate-500">Sets</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Sets</div>
                 <div className="text-base font-black font-mono tabular-nums text-slate-900">
                   {activeExercise.sets}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold uppercase text-slate-500">Reps / Dist</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Reps / Dist</div>
                 <div className="text-sm font-black font-mono tabular-nums text-slate-900">
                   {activeExercise.reps}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold uppercase text-slate-500">Rest</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Rest</div>
                 <div className="text-base font-black font-mono tabular-nums text-slate-900">
                   {activeExercise.restSec}s
                 </div>
@@ -508,7 +508,7 @@ export const StrengthProgramView: React.FC = () => {
                 <span className="font-semibold text-slate-700">
                   Load: <strong className="text-slate-900">{activeExercise.loadGuidance}</strong>
                 </span>
-                <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                <span className="font-mono tabular-nums text-[11px] text-slate-600">
                   {activeExercise.tempo}
                 </span>
               </div>
@@ -519,7 +519,7 @@ export const StrengthProgramView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400" />
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                  <div className="text-[11px] uppercase tracking-wider font-bold text-slate-300">
                     Set Recovery Timer
                   </div>
                   <div className="text-sm font-black font-mono tabular-nums">
@@ -577,7 +577,7 @@ export const StrengthProgramView: React.FC = () => {
               >
                 <div className="flex items-center justify-between text-xs font-black text-slate-900 mb-1">
                   <span>1 · {activeExercise.phase1Label}</span>
-                  <span className="text-[10px] font-bold uppercase text-amber-700">
+                  <span className="text-[11px] font-bold uppercase text-amber-700">
                     {phaseMode === 'load' ? 'Diagram Locked' : 'Inspect Pose'}
                   </span>
                 </div>
@@ -597,7 +597,7 @@ export const StrengthProgramView: React.FC = () => {
               >
                 <div className="flex items-center justify-between text-xs font-black text-slate-900 mb-1">
                   <span>2 · {activeExercise.phase2Label}</span>
-                  <span className="text-[10px] font-bold uppercase text-emerald-700">
+                  <span className="text-[11px] font-bold uppercase text-emerald-700">
                     {phaseMode === 'drive' ? 'Diagram Locked' : 'Inspect Pose'}
                   </span>
                 </div>
@@ -666,7 +666,7 @@ export const StrengthProgramView: React.FC = () => {
                       toggleCompleted(ex.id);
                     }}
                     className={`mt-0.5 sm:mt-0 shrink-0 cursor-pointer ${
-                      isDone ? 'text-emerald-600' : 'text-slate-300 hover:text-slate-500'
+                      isDone ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
                     }`}
                     title={isDone ? 'Completed' : 'Mark Completed'}
                   >
@@ -675,7 +675,7 @@ export const StrengthProgramView: React.FC = () => {
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-mono tabular-nums font-black text-slate-400">
+                      <span className="text-xs font-mono tabular-nums font-black text-slate-500">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
                       <span

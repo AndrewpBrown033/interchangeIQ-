@@ -444,27 +444,27 @@ export const DEFAULT_PLAYERS: Player[] = [
 export const DEFAULT_DRILLS: Drill[] = [
   {
     id: "drill-abc-loop",
-    title: "Drill ABC - Continuous Looping Handball",
+    title: "Continuous Looping Handball (Drill ABC)",
     cat: "Handball",
     mins: 10,
-    players: "6 players (2 rows of 3: A,B,C / D,E,F)",
-    overview: "6 players arranged in two parallel rows of 3 (A, B, C top / D, E, F bottom) executing one continuous, high-tempo looping handball sequence: A → D → B → F → C → E → A.",
-    coachingNote: "COACHING NOTE: The two straight vertical legs (A → D and F → C) act as vital reset points between the high-speed diagonal deliveries. Instruct players on the straight legs to take half a second to steady the ball, look up, and establish clean eye contact before unleashing the next rapid diagonal series.",
+    players: "6–12 players (2 rows of 3)",
+    overview: "Two parallel lines (A, B, C top / D, E, F bottom) execute a continuous high-tempo handball loop: A → D → B → F → C → E → A, pairing tempo resets on straight legs with rapid diagonal hands.",
+    coachingNote: "Straight vertical legs (A → D and F → C) act as calm reset beats: steady your hips, lift your eyes, establish eye contact, then fire crisp chest-height diagonal handballs across the lane.",
     drillType: "continuous_loop",
     focusPoints: [
       "Straight legs (A→D & F→C) = Tempo reset & vision check",
-      "Diagonal deliveries (D→B, B→F, C→E, E→A) = Rapid hands in traffic",
-      "Firm, weighted chest-height handballs on the move",
-      "Continuous unbroken loop rhythm without stationary pauses"
+      "Diagonal legs (D→B, B→F, C→E, E→A) = Rapid hands in traffic",
+      "Punch through the ball with firm chest-height spin",
+      "Keep active on toes ready to receive on the move"
     ],
-    equipment: ["1-2 Footballs", "6 Cones (optional marker points)"],
+    equipment: ["2 Footballs", "6 Marker Cones"],
     steps: [
-      ["1. Leg 1: A → D (Reset Point 1)", "Player A (top-left) delivers straight down to Player D (bottom-left). Player D acts as the first reset point, steadying the tempo before launching the diagonal sequence."],
-      ["2. Leg 2: D → B (Diagonal Delivery)", "Player D fires a crisp diagonal handball up-right across the grid to Player B (top-center) who is active on their toes."],
-      ["3. Leg 3: B → F (Diagonal Delivery)", "Player B receives and immediately delivers diagonal down-right through to Player F (bottom-right) on the far wing."],
-      ["4. Leg 4: F → C (Reset Point 2)", "Player F delivers straight up to Player C (top-right). Player C acts as the second reset point, composing play before the return diagonal series."],
-      ["5. Leg 5: C → E (Diagonal Delivery)", "Player C fires diagonal down-left into Player E (bottom-center) who receives and pivots immediately in a single motion."],
-      ["6. Leg 6: E → A (Loop Complete)", "Player E handballs diagonal up-left back to Player A (top-left) to complete the continuous 6-station loop and restart the sequence seamlessly."]
+      ["Leg 1: A → D (Reset Point 1)", "Player A delivers straight down to Player D. D absorbs the ball calmly and scans upfield before firing diagonally."],
+      ["Leg 2: D → B (Diagonal Delivery)", "Player D fires a crisp diagonal handball up-right across traffic to Player B advancing off the line."],
+      ["Leg 3: B → F (Diagonal Delivery)", "Player B catches on the move and releases cleanly diagonal down-right to Player F on the far wing."],
+      ["Leg 4: F → C (Reset Point 2)", "Player F delivers straight up to Player C. C resets posture and sights E before the return leg."],
+      ["Leg 5: C → E (Diagonal Delivery)", "Player C snaps diagonal down-left into Player E who opens hips early to receive."],
+      ["Leg 6: E → A (Loop Complete)", "Player E fires diagonal up-left back to Station A to keep the continuous 6-station rhythm unbroken."]
     ],
     diagram: {
       surface: "aussie",
@@ -478,6 +478,9 @@ export const DEFAULT_DRILLS: Drill[] = [
         { label: "D", x: 220, y: 380 },
         { label: "E", x: 450, y: 380 },
         { label: "F", x: 680, y: 380 }
+      ],
+      cones: [
+        { x: 185, y: 115 }, { x: 715, y: 115 }, { x: 185, y: 405 }, { x: 715, y: 405 }
       ],
       numberedBadges: [
         { num: 1, x: 195, y: 260, isReset: true, label: "1: RESET", note: "Straight A → D" },
@@ -507,24 +510,24 @@ export const DEFAULT_DRILLS: Drill[] = [
   },
   {
     id: "five-person-diamond",
-    title: "The 5-Person Diamond Drill",
+    title: "5-Person Dual-Ball Diamond",
     cat: "Handball",
     mins: 10,
-    players: "5 players (Diamond + Central Pivot E)",
-    overview: "A high-tempo synchronized diamond formation (A, B top / D, C sides / E center-bottom) running two color-coded looping sequences simultaneously: Amber Loop (A → E → D → A) and Sky Blue Loop (B → E → C → B).",
-    coachingNote: "COACHING NOTE: Player E is the central pivot who must handball cleanly off BOTH hands in the same beat — delivering left-handed to D on the Amber loop and right-handed to C on the Sky Blue loop with rhythm, posture, and sharp peripheral vision.",
+    players: "5–10 players (Diamond + Pivot E)",
+    overview: "Synchronized diamond setup where two footballs run simultaneously through central pivot E — Amber Loop (A → E → D → A) and Sky Blue Loop (B → E → C → B) — training dual-sided handball composure.",
+    coachingNote: "Central pivot E rotates every 60 seconds and must distribute cleanly off BOTH hands without turning their back to play: left-handed to D, right-handed to C.",
     drillType: "dual_loop",
     focusPoints: [
-      "Dual-hand proficiency: Player E delivers left-handed to D and right-handed to C",
-      "Simultaneous dual-ball flow: Both loops operate concurrently with synchronized timing",
-      "Lead timing: Wing receivers (D, C) time their acceleration off the line",
-      "Clean execution in crowded central space without collisions"
+      "Left & right hand parity from central pivot E",
+      "Simultaneous dual-ball cadence with loud voice cues",
+      "Outside wing players (D, C) sprint onto the give cleanly",
+      "Rotate pivot every 60s to keep intensity sharp"
     ],
-    equipment: ["2 Footballs (Amber & Sky Blue)", "5 Cones / Marker points"],
+    equipment: ["2 Footballs", "5 Cones"],
     steps: [
-      ["1. Simultaneous Drop to E", "Amber Loop: Player A handballs down to central pivot E. | Sky Blue Loop: Player B simultaneously handballs down to central pivot E."],
-      ["2. Pivot Distribution (Left & Right Hands)", "Amber Loop: E receives and handballs LEFT-HANDED to D. | Sky Blue Loop: E receives and handballs RIGHT-HANDED to C."],
-      ["3. Outside Return to Top", "Amber Loop: D receives and handballs back up to A. | Sky Blue Loop: C receives and handballs back up to B to complete both continuous loops."]
+      ["Drop into Pivot E", "A (Amber) and B (Sky) simultaneously fire sharp handballs down to central pivot E."],
+      ["Split Left & Right Hands", "Pivot E fires LEFT-HANDED out to D (Amber) and RIGHT-HANDED out to C (Sky) with zero hesitation."],
+      ["Outside Return Loop", "Wing runners D and C accelerate forward and return clean handballs to A and B to restart."]
     ],
     diagram: {
       surface: "aussie",
@@ -591,1080 +594,694 @@ export const DEFAULT_DRILLS: Drill[] = [
     }
   },
   {
-    id: "one-v-one-kick-tennis",
-    title: "1v1 Kick Tennis",
-    cat: "Kicking",
-    mins: 10,
-    players: "Pairs",
-    overview: "A two-square kicking contest that develops control of the kick and the positioning needed to cover the ball's drop.",
+    id: "corridor-overlap-chain",
+    title: "Corridor Overlap & Inside Runner",
+    cat: "Handball",
+    mins: 14,
+    players: "12–18 players (6 stations A–F)",
+    overview: "Teaches the squad to break defensive zones through the corridor: a backline mark wheels inside to a streaming overlap runner, hitting a 45° lead upfield instead of kicking long down the boundary.",
+    coachingNote: "Timing of the inside runner (C) is everything — wait until marker B takes two back-steps and calls 'YES!', then accelerate past shoulder at full sprint.",
+    drillType: "standard",
+    focusPoints: [
+      "Inside runner arrives at peak sprint beside the carrier's hip",
+      "Kick low, flat weighted passes into the leading player's path",
+      "Every kicker follows 10m to cover or rotate cleanly",
+      "Loud vocal triggers between A, B, C, and D"
+    ],
+    equipment: ["4 Footballs", "8 Cones"],
     steps: [
-      ["Set up", "Mark two 10m x 10m squares, 15m apart. Put one player in each square."],
-      ["Kick to score", "Player 1 kicks into the opposing square, aiming for the ball to land inside or force a fumble."],
-      ["Read the drop", "Player 2 reads the kick and works to intercept-mark before the ball hits the ground."],
-      ["Return kick", "Player 2 sets up and kicks back into Player 1's square."],
-      ["Repeat", "Continue back and forth. A point is scored whenever a kick lands inside the opponent's square."]
+      ["Kick-Out to Edge (A → B)", "Full-back A hits lead B on the 45° flank. B marks strongly out in front."],
+      ["Inside Overlap (B → C)", "B back-pedals, hears C streaming inside at pace, and dishes a soft handball into C's stride."],
+      ["Break the Lines (C → D)", "Midfielder C takes 3 hard steps through the corridor and drills a flat pass to leading forward D."],
+      ["Far Wing Release (D → E)", "D wheels cleanly and spreads wide to wing E running into open space, resetting via F."]
     ],
     diagram: {
-      zones: [
-        { x: 120, y: 150, width: 220, height: 220, label: 'POSITION A' },
-        { x: 560, y: 150, width: 220, height: 220, label: 'POSITION B' }
+      surface: "aussie",
+      fieldView: "full",
+      dimensions: { lengthM: 90, widthM: 55, fieldView: "full", showDimensionLines: true },
+      players: [
+        { label: "A", x: 120, y: 340 },
+        { label: "B", x: 280, y: 210 },
+        { label: "C", x: 430, y: 260 },
+        { label: "D", x: 610, y: 170 },
+        { label: "E", x: 760, y: 290 },
+        { label: "Def", x: 470, y: 325, kind: "opp" }
       ],
       cones: [
-        { x: 120, y: 150 }, { x: 340, y: 150 }, { x: 120, y: 370 }, { x: 340, y: 370 },
-        { x: 560, y: 150 }, { x: 780, y: 150 }, { x: 560, y: 370 }, { x: 780, y: 370 }
-      ],
-      players: [
-        { label: '1', x: 230, y: 260 },
-        { label: '2', x: 670, y: 260, kind: 'opp' }
+        { x: 120, y: 340 }, { x: 280, y: 210 }, { x: 610, y: 170 }, { x: 760, y: 290 }
       ],
       arrows: [
-        { path: 'M255 245 C390 100,510 100,645 245', color: '#C6FF32', dash: '10 8' },
-        { path: 'M645 275 C510 420,390 420,255 275', color: '#C6FF32', dash: '10 8' }
+        { path: "M 140 325 C 190 280, 230 245, 265 220", color: "#F59E0B", dash: "9 6" },
+        { path: "M 295 215 C 345 230, 385 245, 415 255", color: "#34D399", dash: "8 6" },
+        { path: "M 450 250 C 510 215, 555 195, 595 178", color: "#38BDF8", dash: "9 6" },
+        { path: "M 630 185 C 680 220, 720 250, 745 278", color: "#A855F7", dash: "8 6" }
       ],
       ballPositions: [
-        { x: 230, y: 260 },
-        { x: 450, y: 140 },
-        { x: 645, y: 245 },
-        { x: 450, y: 380 },
-        { x: 255, y: 275 }
+        { x: 120, y: 340 },
+        { x: 280, y: 210 },
+        { x: 430, y: 260 },
+        { x: 610, y: 170 }
       ]
     }
   },
   {
-    id: "hot-spot-kick",
-    title: "Hot Spot Kick & Front Square",
-    cat: "Kicking",
-    mins: 12,
-    players: "12+",
-    overview: "Kicking the ball under pressure to the hot spot, then getting front and square.",
-    steps: [
-      ["Setup", "Players start wide of goal with support runners front and square."],
-      ["Kick", "A kicks under pressure to the marked hot spot."],
-      ["Front square", "E moves toward the drop zone while support players attack the crumb."],
-      ["Reset", "Players reset and rotate through the stations."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 250, y: 300 },
-        { label: 'E', x: 560, y: 350 },
-        { label: 'D', x: 740, y: 300, kind: 'opp' }
-      ],
-      contestCircle: { x: 700, y: 255, r: 55, color: '#F97316', label: 'HOT SPOT' },
-      arrows: [
-        { path: 'M270 285 C420 190,560 170,690 240', color: '#DC2626', dash: '10 8' },
-        { path: 'M560 340 C620 300,660 275,685 265', color: '#38BDF8', dash: '6 6' }
-      ],
-      ballPositions: [
-        { x: 250, y: 300 },
-        { x: 480, y: 200 },
-        { x: 700, y: 255 },
-        { x: 700, y: 255 }
-      ]
-    }
-  },
-  {
-    id: "criss-cross-handball",
-    title: "Criss-Cross Handball",
-    cat: "Handball",
-    mins: 12,
-    players: "8-20",
-    overview: "Using peripheral vision to sense incoming players is necessary to avoid being tackled or bumped. This drill simulates players approaching from the side, which requires evasive skills to avoid a collision.",
-    steps: [
-      ["Setup", "(A) runs and handballs diagonally across to (B)."],
-      ["Peripheral vision", "(A) should keep their eyes on (B), but use peripheral vision to avoid colliding with the intersecting group."],
-      ["Avoid collision", "If a collision is imminent, players must avoid this by spinning, side-stepping or holding their ground."],
-      ["Call", "(B) must call with a loud voice as they will be in traffic."],
-      ["Simultaneous line", "Simultaneously (C) runs and handballs diagonally across to (D), and must also avoid colliding with the intersecting group."],
-      ["Repeat", "The process is repeated with (B) handballing to the next (A), and (D) handballing to the next (C)."]
-    ],
-    diagram: {
-      cones: [{ x: 170, y: 390 }, { x: 730, y: 105 }, { x: 170, y: 105 }, { x: 730, y: 390 }],
-      players: [
-        { label: 'A', x: 170, y: 390 },
-        { label: 'B', x: 730, y: 105 },
-        { label: 'C', x: 170, y: 105, kind: 'opp' },
-        { label: 'D', x: 730, y: 390, kind: 'opp' }
-      ],
-      arrows: [
-        { path: 'M190 372 C340 260,540 210,710 120', color: '#1D4ED8', dash: '12 8' },
-        { path: 'M190 122 C350 235,545 285,710 372', color: '#A3E635', dash: '12 8' }
-      ],
-      contestCircle: { x: 450, y: 250, r: 45, color: '#F97316' },
-      ballPositions: [
-        { x: 190, y: 372 },
-        { x: 400, y: 220 },
-        { x: 450, y: 250 },
-        { x: 710, y: 120 },
-        { x: 400, y: 290 },
-        { x: 190, y: 372 }
-      ]
-    }
-  },
-  {
-    id: "marking-contest",
-    title: "Marking Contest 1-on-1",
+    id: "contested-marking-pack",
+    title: "Aerial Launch & Pack Marking",
     cat: "Marking",
-    mins: 10,
-    players: "Pairs",
-    overview: "It's handy having smaller players who are strong overhead and can take a mark up forward. This drill pits players of similar stature against one another in a marking contest to improve marking ability.",
+    mins: 12,
+    players: "8–16 players (Tall + Small pairs)",
+    overview: "Directly transfers vertical leap mechanics into match marking: forwards time a staggered approach to jump off one or two feet at the highest point while defenders spoil or contest cleanly.",
+    coachingNote: "Pair directly with our Vertical Leap work: eyes glued to the ball flight, jump BEFORE contact arrives, extend arms high, and stick a quiet balanced two-foot landing.",
+    drillType: "standard",
+    focusPoints: [
+      "Protect space early with shoulder positioning, not arms",
+      "Time take-off to meet the Sherrin at peak reach above eyebrows",
+      "Soft hands absorb ball shock, quiet knees-over-toes landing",
+      "Rotate attackers and defenders every 3 deliveries"
+    ],
+    equipment: ["6 Footballs", "4 Cones", "Bibs for defenders"],
     steps: [
-      ["Pair up", "(A) and (B) set up shoulder-to-shoulder of similar stature."],
-      ["Delivery", "Coach kicks to the contest."],
-      ["Contest", "Players compete to mark or spoil."],
-      ["Rotate", "Next pair enters."]
+      ["Set Match Positioning", "Coach C sets 35m out. Attacker A1 & A2 position shoulder-to-shoulder with defenders D1 & D2 inside the hot spot."],
+      ["High Inside-50 Kick", "Coach C drives a high ball into the 15m hot-spot circle as leads cross."],
+      ["Peak Vertical Launch", "A1 drives hard through hips and arms to mark cleanly at maximum reach while D1 contests."],
+      ["Snap & Finish", "Marker lands balanced, wheels onto preferred foot, and snaps through goal."]
     ],
     diagram: {
-      cones: [{ x: 350, y: 285 }, { x: 560, y: 285 }, { x: 450, y: 420 }],
+      surface: "aussie",
+      fieldView: "half",
+      dimensions: { lengthM: 45, widthM: 35, fieldView: "half", showDimensionLines: true },
+      contestCircle: { x: 610, y: 260, r: 62, color: "#F59E0B", label: "MARKING ZONE" },
       players: [
-        { label: 'C', x: 450, y: 400, kind: 'coach' },
-        { label: 'A', x: 410, y: 235 },
-        { label: 'B', x: 495, y: 235, kind: 'opp' }
+        { label: "C", x: 310, y: 260, kind: "coach" },
+        { label: "A1", x: 560, y: 225 },
+        { label: "A2", x: 575, y: 310 },
+        { label: "D1", x: 645, y: 230, kind: "opp" },
+        { label: "D2", x: 650, y: 305, kind: "opp" }
       ],
-      arrows: [{ path: 'M450 385 C445 325,450 285,455 245', color: '#DC2626' }],
-      ballPositions: [
-        { x: 450, y: 385 },
-        { x: 450, y: 300 },
-        { x: 452, y: 245 },
-        { x: 452, y: 245 }
-      ]
-    }
-  },
-  {
-    id: "three-man-weave",
-    title: "Three Man Weave",
-    cat: "Handball",
-    mins: 10,
-    players: "Groups of 3",
-    overview: "After handballing to a teammate, players must instinctively protect them. This drill simulates protecting teammates by weaving behind and feigning a shepherd after handballing to them.",
-    steps: [
-      ["Start", "The middle player (A) always starts with the ball, runs and handballs sideways to either (B) or (C) who are calling for the ball."],
-      ["Shepherd", "After giving, (A) must then run behind the recipient with arms outstretched, instructing them."],
-      ["Weave", "The first receiver then handballs sideways to the third player who is running at pace and calling for the ball."],
-      ["Shepherd again", "After giving, this player must then run behind the recipient with arms outstretched, instructing them."],
-      ["Finish", "The last recipient handballs to the middle player (A) at the other end."],
-      ["Repeat", "The second line repeats the process."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 455, y: 400 },
-        { label: 'B', x: 310, y: 260 },
-        { label: 'C', x: 600, y: 260 },
-        { label: 'A2', x: 455, y: 90 }
+      cones: [
+        { x: 520, y: 170 }, { x: 520, y: 350 }, { x: 700, y: 170 }, { x: 700, y: 350 }
       ],
       arrows: [
-        { path: 'M455 386 C400 332,360 287,320 268', color: '#1D4ED8', dash: '12 8' },
-        { path: 'M320 260 C420 190,500 190,590 255', color: '#A3E635', dash: '9 8' },
-        { path: 'M590 250 C540 180,500 130,460 105', color: '#1D4ED8', dash: '12 8' },
-        { path: 'M455 392 C385 370,340 320,320 280', color: '#A3E635', dash: '5 8' }
+        { path: "M 335 255 C 440 190, 530 195, 600 250", color: "#F59E0B", dash: "10 6" },
+        { path: "M 565 228 L 602 252", color: "#38BDF8", dash: "6 5" },
+        { path: "M 615 258 L 785 260", color: "#34D399", dash: "8 5" }
       ],
       ballPositions: [
-        { x: 455, y: 392 },
-        { x: 320, y: 268 },
-        { x: 590, y: 255 },
-        { x: 460, y: 105 },
-        { x: 460, y: 105 },
-        { x: 455, y: 392 }
+        { x: 310, y: 260 },
+        { x: 475, y: 205 },
+        { x: 605, y: 255 },
+        { x: 785, y: 260 }
       ]
     }
   },
   {
-    id: "handball-soccer",
-    title: "Handball Soccer",
-    cat: "Game Sense",
-    mins: 15,
-    players: "Two teams",
-    overview: "Occasionally, games can make training more enjoyable while still making players work hard. This physically demanding drill practices working the ball with handball through traffic while the opposing team defends and looks to create a turnover.",
-    steps: [
-      ["Setup", "Use cones to create a field of play 30 x 40m, with 2m wide goals at each end. Players may stand anywhere within the field, and may elect to have a goalkeeper. The coach or an assistant umpires."],
-      ["Attack", "Team (A) starts with the ball, using handball to move the ball past the opposition and into a position where they can handball a goal."],
-      ["Contact rules", "For U/10 and older, opposition players may tackle the player with the ball; younger players should only be allowed to grab the jumper or shorts. Kicking is not allowed."],
-      ["Turnover", "Once a turnover occurs, team (B) attacks their goal and team (A) must defend."],
-      ["Score", "Keep score and have a short break between halves."]
-    ],
-    diagram: {
-      surface: 'soccer',
-      players: [
-        { label: 'A', x: 230, y: 260 },
-        { label: 'B', x: 335, y: 190 },
-        { label: 'C', x: 335, y: 330 },
-        { label: '1', x: 520, y: 260, kind: 'opp' },
-        { label: '2', x: 620, y: 190, kind: 'opp' },
-        { label: '3', x: 635, y: 330, kind: 'opp' }
-      ],
-      arrows: [{ path: 'M235 260 C395 120,565 145,780 255', color: '#1D4ED8', dash: '12 7' }],
-      ballPositions: [
-        { x: 255, y: 250 },
-        { x: 420, y: 175 },
-        { x: 570, y: 235 },
-        { x: 775, y: 255 },
-        { x: 775, y: 255 }
-      ]
-    }
-  },
-  {
-    id: "eight-point-front-square",
-    title: "8-Point Front and Square Handball",
-    cat: "Handball",
+    id: "front-square-crumbing-web",
+    title: "Hot Spot Entry & Front-and-Square Crumb",
+    cat: "Marking",
     mins: 12,
-    players: "8+",
-    overview: "This drill teaches players to make the correct position front and square to make a handball as easy as possible for their teammate. If they are in the wrong position or leave too early, the handball will be prone to error.",
+    players: "10–16 players",
+    overview: "Midfielder kicks under token pressure into the Forward 50 hot spot while small forwards read the contest early to swoop front-and-square at full speed.",
+    coachingNote: "Small forwards must NEVER fly in the same pack as talls — hold 4m front-and-centre, knees bent ready to scoop a spilled crumb at pace.",
+    drillType: "standard",
+    focusPoints: [
+      "Delay entry by 1 beat so crumber hits the drop zone at top speed",
+      "Hands out early, scoop cleanly off the turf on the move",
+      "First receiver snaps goal or dishes off to overlap pocket",
+      "Defenders apply realistic tackle-touch pressure on exit"
+    ],
+    equipment: ["6 Footballs", "6 Cones"],
     steps: [
-      ["Setup", "Set players up around the 8-point pattern with a ball carrier at each station."],
-      ["Front and square", "Each receiver must time their run to be front and square before the handball is delivered."],
-      ["Handball", "The ball carrier delivers a handball once the receiver is in the correct position."],
-      ["Rotate", "Players rotate through each station around the pattern."]
+      ["Entry Under Pressure", "Midfielder M carries through the 50m arc and kicks long to the hot spot as Def1 closes."],
+      ["Tall Contest", "Key Forward FF leaps against defender D to bring the ball cleanly to ground front-and-centre."],
+      ["Crumb Swoop", "Small Forward Cr accelerates low through the front-and-square arc and gathers one-touch."],
+      ["Pocket Finish", "Cr disposes quickly or finishes cleanly around the body toward goal."]
     ],
     diagram: {
-      cones: [
-        { x: 450, y: 90 }, { x: 650, y: 140 }, { x: 730, y: 270 }, { x: 650, y: 400 },
-        { x: 450, y: 450 }, { x: 250, y: 400 }, { x: 170, y: 270 }, { x: 250, y: 140 }
-      ],
+      surface: "aussie",
+      fieldView: "half",
+      dimensions: { lengthM: 60, widthM: 45, fieldView: "half", showDimensionLines: true },
+      contestCircle: { x: 620, y: 260, r: 55, color: "#F59E0B", label: "HOT SPOT" },
       players: [
-        { label: 'A', x: 450, y: 90 },
-        { label: 'B', x: 650, y: 140 }
+        { label: "M", x: 250, y: 315 },
+        { label: "FF", x: 600, y: 245 },
+        { label: "D", x: 645, y: 245, kind: "opp" },
+        { label: "Cr", x: 540, y: 345 },
+        { label: "FP", x: 690, y: 165 }
       ],
-      arrows: [{ path: 'M475 105 C540 115,595 125,635 145', color: '#A3E635', dash: '8 8' }],
+      cones: [{ x: 250, y: 345 }, { x: 530, y: 375 }],
+      arrows: [
+        { path: "M 272 302 C 410 215, 520 205, 610 248", color: "#F59E0B", dash: "10 6" },
+        { path: "M 550 330 C 575 305, 595 285, 612 270", color: "#38BDF8", dash: "7 5" },
+        { path: "M 622 268 L 785 258", color: "#34D399", dash: "8 6" }
+      ],
       ballPositions: [
-        { x: 450, y: 90 },
-        { x: 550, y: 110 },
-        { x: 650, y: 140 },
-        { x: 500, y: 95 }
+        { x: 250, y: 315 },
+        { x: 615, y: 255 },
+        { x: 585, y: 295 },
+        { x: 780, y: 258 }
       ]
     }
   },
   {
-    id: "switch-through-centre",
-    title: "Switch Through the Centre Handball & Kick",
+    id: "first-step-chase-evasion",
+    title: "Reactive Evasion & 5m Chase Pressure",
+    cat: "Speed & Agility",
+    mins: 12,
+    players: "8–16 players (2 lanes)",
+    overview: "Translates skater bounds and 45° sprint acceleration into football evasion: ball carrier attacks a narrow gate while a chasing defender closes across the angle to force disposal or lay a touch.",
+    coachingNote: "Low shin angles on the plant foot (matching Session C Skater Cuts) generate sharp side-step separation without knee valgus — head stays still, sell the hip.",
+    drillType: "standard",
+    focusPoints: [
+      "Commit defender squarely before snapping a crisp lateral step",
+      "Chaser keeps inside hip shoulder-square and closes with fast steps",
+      "45° forward drive out of every cut into open exit gate",
+      "Rest 35–45s between sprints to preserve maximum speed"
+    ],
+    equipment: ["4 Footballs", "10 Cones"],
+    steps: [
+      ["Trigger Sprint", "On coach call, carrier A bursts out of the start gate while chaser D sprints on the parallel line."],
+      ["Evasion Plant & Cut", "A attacks the central cone, plants outside foot firmly (no knee cave), and cuts past D."],
+      ["Chase & Corral", "D drops hips, adjusts angle smoothly, and attempts a two-hand touch before the 15m exit line."],
+      ["Release Pass", "Once clear, A hits support teammate B cleanly on the chest before walking back to recover."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "grid",
+      dimensions: { lengthM: 28, widthM: 18, fieldView: "grid", showDimensionLines: true },
+      zones: [{ x: 350, y: 150, width: 220, height: 220, label: "EVASION BOX" }],
+      players: [
+        { label: "A", x: 180, y: 260 },
+        { label: "D", x: 430, y: 195, kind: "opp" },
+        { label: "B", x: 740, y: 315 },
+        { label: "C", x: 450, y: 85, kind: "coach" }
+      ],
+      cones: [
+        { x: 180, y: 210 }, { x: 180, y: 310 }, { x: 450, y: 260 }, { x: 740, y: 210 }, { x: 740, y: 360 }
+      ],
+      arrows: [
+        { path: "M 205 260 C 310 260, 390 250, 440 275", color: "#38BDF8", dash: "8 6" },
+        { path: "M 455 280 C 540 315, 640 325, 720 318", color: "#34D399", dash: "8 6" },
+        { path: "M 430 210 L 455 270", color: "#EF4444", dash: "5 5" }
+      ],
+      ballPositions: [
+        { x: 180, y: 260 },
+        { x: 445, y: 278 },
+        { x: 590, y: 312 },
+        { x: 740, y: 315 }
+      ]
+    }
+  },
+  {
+    id: "three-player-weave-shepherd",
+    title: "Three-Player Weave & Shepherd Chain",
+    cat: "Handball",
+    mins: 10,
+    players: "Groups of 3–9",
+    overview: "Builds the automatic team habit of protecting the ball carrier immediately after giving a handball — weaving behind the receiver to lay a legal protective shepherd.",
+    coachingNote: "Never admire your own handball. Give the ball to space in front of your teammate, then run straight behind their hip with arms out to create time.",
+    drillType: "standard",
+    focusPoints: [
+      "Give and immediately wrap behind the receiver's running line",
+      "Soft leading handballs out in front so receiver never breaks stride",
+      "Loud 'SHEPHERD LEFT / RIGHT' communication at full pace",
+      "Finish cleanly with a weighted 25m pass to end station"
+    ],
+    equipment: ["3 Footballs", "4 Cones"],
+    steps: [
+      ["Middle Launch (A → B)", "Centre player A drives forward and fires a soft leading handball out wide to B."],
+      ["Wrap & Shepherd", "A sprints behind B's hips to block token pressure while B weaves diagonally across."],
+      ["Cross-Over Give (B → C)", "B hits C accelerating through the opposite corridor, then wraps behind C."],
+      ["Finish & Reset (C → A2)", "C balances for two steps and delivers cleanly to end station A2 to start the return wave."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 35, widthM: 25, fieldView: "centre_square", showDimensionLines: true },
+      players: [
+        { label: "A", x: 190, y: 260 },
+        { label: "B", x: 380, y: 155 },
+        { label: "C", x: 540, y: 365 },
+        { label: "A2", x: 740, y: 260 }
+      ],
+      cones: [{ x: 190, y: 120 }, { x: 190, y: 400 }, { x: 740, y: 120 }, { x: 740, y: 400 }],
+      arrows: [
+        { path: "M 210 250 C 275 215, 325 185, 365 165", color: "#F59E0B", dash: "8 6" },
+        { path: "M 400 175 C 455 235, 495 295, 525 348", color: "#34D399", dash: "8 6" },
+        { path: "M 560 355 C 625 320, 675 290, 725 268", color: "#38BDF8", dash: "8 6" },
+        { path: "M 205 270 C 280 285, 345 235, 385 180", color: "#A855F7", dash: "4 6" }
+      ],
+      ballPositions: [
+        { x: 190, y: 260 },
+        { x: 380, y: 155 },
+        { x: 540, y: 365 },
+        { x: 740, y: 260 }
+      ]
+    }
+  },
+  {
+    id: "afl-hashtag-kicking-grid",
+    title: "Hashtag (#) Dual-Square Kicking Flow",
+    cat: "Kicking",
+    mins: 15,
+    players: "8–16 players (2 squares)",
+    overview: "Twin connected kicking squares forming a hashtag (#) pattern where players kick on the lead, follow their kick to the next corner, and keep 2–3 balls moving simultaneously.",
+    coachingNote: "Receivers must sprint 4m off their cone to meet the ball out in front — never wait flat-footed on the marker.",
+    drillType: "standard",
+    focusPoints: [
+      "Square hips cleanly toward target before dropping the ball",
+      "Kick low, spinning drop punts to leading hands",
+      "Follow your kick at ¾ pace to keep the station moving",
+      "Introduce 2nd football once Square 1 & 2 flow cleanly"
+    ],
+    equipment: ["3 Footballs", "8 Cones"],
+    steps: [
+      ["Square 1 Open (A → B)", "Player A hits leading Player B along the top lane and follows their kick to B's line."],
+      ["Turn & Drive (B → D)", "B wheels left cleanly and drives a crisp pass down the corridor to D."],
+      ["Across & Return (D → C → A)", "D hits C across the middle, and C completes the square back to A."],
+      ["Dual-Ball Sync (E–H)", "Square 2 mirrors Square 1 simultaneously, creating high awareness in central traffic."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 45, widthM: 45, fieldView: "centre_square", showDimensionLines: true },
+      zones: [
+        { x: 260, y: 75, width: 380, height: 150, label: "SQUARE 1" },
+        { x: 260, y: 295, width: 380, height: 150, label: "SQUARE 2" }
+      ],
+      cones: [
+        { x: 260, y: 75 }, { x: 640, y: 75 }, { x: 260, y: 225 }, { x: 640, y: 225 },
+        { x: 260, y: 295 }, { x: 640, y: 295 }, { x: 260, y: 445 }, { x: 640, y: 445 }
+      ],
+      players: [
+        { label: "A", x: 260, y: 75 },
+        { label: "B", x: 640, y: 75 },
+        { label: "C", x: 260, y: 225 },
+        { label: "D", x: 640, y: 225 },
+        { label: "E", x: 260, y: 295 },
+        { label: "F", x: 640, y: 295 },
+        { label: "G", x: 260, y: 445 },
+        { label: "H", x: 640, y: 445 }
+      ],
+      arrows: [
+        { path: "M 285 75 L 615 75", color: "#34D399", dash: "9 6" },
+        { path: "M 640 95 L 640 205", color: "#34D399", dash: "9 6" },
+        { path: "M 615 225 L 285 225", color: "#34D399", dash: "9 6" },
+        { path: "M 260 205 L 260 95", color: "#34D399", dash: "9 6" },
+        { path: "M 285 295 L 615 295", color: "#38BDF8", dash: "9 6" },
+        { path: "M 640 315 L 640 425", color: "#38BDF8", dash: "9 6" },
+        { path: "M 615 445 L 285 445", color: "#38BDF8", dash: "9 6" },
+        { path: "M 260 425 L 260 315", color: "#38BDF8", dash: "9 6" }
+      ],
+      ballPositions: [
+        { x: 260, y: 75 },
+        { x: 640, y: 75 },
+        { x: 640, y: 225 },
+        { x: 260, y: 225 }
+      ]
+    }
+  },
+  {
+    id: "lead-45-kick-to-space",
+    title: "45° Angled Lead & Kick to Advantage",
     cat: "Kicking",
     mins: 12,
-    players: "8+",
-    overview: "Quickly switching play is vital to open up space to lead into. This drill practices creating space by handballing or kicking to a player front and square in a central position, who then gives to a wider running option.",
+    players: "8–16 players (Pairs)",
+    overview: "Trains kickers to judge a teammate's running speed and drop the ball into space ahead of a sharp 45° lead rather than kicking at the player's body.",
+    coachingNote: "Aim 3–4 metres in front of the leading player's eyes so they catch at full sprint without breaking stride — defenders cannot spoil space in front.",
+    drillType: "standard",
+    focusPoints: [
+      "Sharp push-off plant step at 45° to create separation",
+      "Kick out in front so receiver runs onto the ball at pace",
+      "Alternate left and right-side leads every set",
+      "Include token trailing defender after 4 mins"
+    ],
+    equipment: ["4 Footballs", "6 Cones"],
     steps: [
-      ["Setup", "Players form lines either side of a central target station."],
-      ["Central delivery", "Deliver by handball or kick to the player front and square in the centre."],
-      ["Switch wide", "The central player gives on to a wider running option to switch the play."],
-      ["Rotate", "Players rotate through the lines and repeat."]
+      ["Initial Check & 45° Break", "Forward B checks toward goal then explodes 45° toward the open pocket cone."],
+      ["Weighted Pass to Space", "Carrier A sights the sprint lane and drives a low flat drop punt out in front of B."],
+      ["Mark & Wheel Inside", "B marks on the chest/hands at pace and immediately wheels toward middle target C."],
+      ["Continue Loop", "B hits C cleanly, then rotates across to the opposite kicking line."]
     ],
     diagram: {
-      cones: [{ x: 450, y: 320 }],
+      surface: "aussie",
+      fieldView: "half",
+      dimensions: { lengthM: 55, widthM: 40, fieldView: "half", showDimensionLines: true },
       players: [
-        { label: 'A', x: 200, y: 260 },
-        { label: 'T', x: 450, y: 260 },
-        { label: 'W', x: 720, y: 140 }
+        { label: "A", x: 190, y: 360 },
+        { label: "B", x: 430, y: 265 },
+        { label: "D", x: 475, y: 285, kind: "opp" },
+        { label: "C", x: 650, y: 155 }
       ],
+      cones: [{ x: 430, y: 265 }, { x: 525, y: 165 }, { x: 650, y: 155 }],
       arrows: [
-        { path: 'M225 258 C300 258,370 258,430 260', color: '#1D4ED8', dash: '8 8' },
-        { path: 'M470 250 C560 200,650 165,700 148', color: '#A3E635', dash: '8 8' }
+        { path: "M 435 250 L 520 175", color: "#38BDF8", dash: "6 5" },
+        { path: "M 215 348 C 330 275, 435 215, 515 172", color: "#F59E0B", dash: "9 6" },
+        { path: "M 535 168 L 635 156", color: "#34D399", dash: "8 6" }
       ],
       ballPositions: [
-        { x: 200, y: 260 },
-        { x: 450, y: 260 },
-        { x: 650, y: 180 },
-        { x: 200, y: 260 }
+        { x: 190, y: 360 },
+        { x: 385, y: 245 },
+        { x: 520, y: 170 },
+        { x: 650, y: 155 }
       ]
     }
   },
   {
-    id: "crumbing-triangle",
-    title: "Crumbing Triangle",
+    id: "centre-bounce-clearance-4v4",
+    title: "Centre Bounce Tap & Stoppage Exit",
     cat: "Contested Ball",
+    mins: 15,
+    players: "10–14 players (4v4 + Wings)",
+    overview: "Structured 4v4 centre-square clearance drill teaching rucks to hit pre-called zones while midfielders set depth, sweep the back edge, and exit cleanly to leading half-forwards.",
+    coachingNote: "Hold space until the ball leaves the coach's hand — don't crowd the drop zone. One midfielder hunts the tap, one protects defensive side, one sweeps outside.",
+    drillType: "standard",
+    focusPoints: [
+      "Clear ruck-to-rover call before the ball goes up",
+      "Rovers accelerate through the tap rather than waiting stationary",
+      "First-give handball outside to break the pressure ring",
+      "Clean forward entry kick to leading target HF"
+    ],
+    equipment: ["6 Footballs", "4 Centre Square Cones", "Contrast Bibs"],
+    steps: [
+      ["Coach Bounce / Throw-Up", "Rucks R and OppR contest centrally while M1/M2 hold staggered depth around the 10m circle."],
+      ["Tap to Sweep Lane", "R guides the tap cleanly down into M1's burst path."],
+      ["Inside-Out Release", "M1 absorbs contact and fires an immediate handball out wide to outside runner W."],
+      ["Forward 50 Entry", "W sprints clear of the square and hits leading forward HF cleanly."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 50, widthM: 50, fieldView: "centre_square", showDimensionLines: true },
+      contestCircle: { x: 450, y: 260, r: 58, color: "#38BDF8", label: "BOUNCE" },
+      players: [
+        { label: "C", x: 450, y: 140, kind: "coach" },
+        { label: "R", x: 430, y: 260 },
+        { label: "OppR", x: 472, y: 260, kind: "opp" },
+        { label: "M1", x: 375, y: 345 },
+        { label: "M2", x: 525, y: 335, kind: "opp" },
+        { label: "W", x: 645, y: 310 },
+        { label: "HF", x: 765, y: 195 }
+      ],
+      arrows: [
+        { path: "M 430 275 L 390 330", color: "#F59E0B", dash: "7 5" },
+        { path: "M 400 345 C 485 355, 565 340, 628 315", color: "#34D399", dash: "8 6" },
+        { path: "M 662 295 L 752 210", color: "#38BDF8", dash: "9 6" }
+      ],
+      ballPositions: [
+        { x: 450, y: 260 },
+        { x: 382, y: 340 },
+        { x: 645, y: 310 },
+        { x: 765, y: 195 }
+      ]
+    }
+  },
+  {
+    id: "crumbing-triangle-chaos",
+    title: "Chaos Ground-Ball Triangle",
+    cat: "Contested Ball",
+    mins: 12,
+    players: "Groups of 5–6",
+    overview: "High-intensity 15m triangle forcing clean one-touch ground ball pick-ups and immediate pressure handballs with low hip posture and loud communication.",
+    coachingNote: "Sink through the hips (like our Goblet Squat depth) rather than bending from the lower back — keep two hands hovering low over the bounce and release immediately.",
+    drillType: "standard",
+    focusPoints: [
+      "Low athletic hip stance — eyes behind the ball on pickup",
+      "Soft hands absorb awkward Sherrin bounces",
+      "Instant 1-step release handball to outside triangle runner",
+      "Rotate inside attacker/defender every 45 seconds"
+    ],
+    equipment: ["3 Footballs", "3 Cones"],
+    steps: [
+      ["Erratic Roll In", "Top feeder B rolls a spinning loose ball into the central contest triangle."],
+      ["1v1 Low Pickup", "Attacker A beats Defender D by getting low through hips and securing clean possession."],
+      ["Instant Release", "A immediately handballs out to moving wing E or F without getting wrapped up."],
+      ["Continuous Feed", "E returns a crisp ball back to B as the next rep fires in."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "grid",
+      dimensions: { lengthM: 20, widthM: 20, fieldView: "grid", showDimensionLines: true },
+      zones: [{ x: 300, y: 110, width: 300, height: 300, label: "15m CRUMB ZONE" }],
+      cones: [{ x: 450, y: 110 }, { x: 295, y: 405 }, { x: 605, y: 405 }],
+      players: [
+        { label: "B", x: 450, y: 115 },
+        { label: "E", x: 295, y: 400 },
+        { label: "F", x: 605, y: 400 },
+        { label: "A", x: 425, y: 295 },
+        { label: "D", x: 485, y: 295, kind: "opp" }
+      ],
+      arrows: [
+        { path: "M 450 135 L 440 275", color: "#EF4444", dash: "4 5" },
+        { path: "M 415 310 L 315 385", color: "#F59E0B", dash: "8 6" },
+        { path: "M 320 400 L 580 400", color: "#34D399", dash: "8 6" }
+      ],
+      ballPositions: [
+        { x: 450, y: 115 },
+        { x: 440, y: 280 },
+        { x: 295, y: 400 },
+        { x: 605, y: 400 }
+      ]
+    }
+  },
+  {
+    id: "switch-fat-side-rebound",
+    title: "Defensive 50 Exit & Fat-Side Switch",
+    cat: "Decision Making",
+    mins: 15,
+    players: "10–16 players",
+    overview: "When one boundary flank is locked down, players learn to hit a calm backwards/lateral switch across half-back to unleash unguarded overlap runners down the open 'fat side'.",
+    coachingNote: "Switch quickly with low flat kicks or backwards handballs — never float high lobs across defensive 50 where interceptors can read the flight.",
+    drillType: "standard",
+    focusPoints: [
+      "Back-pocket carrier scans inside first before forcing down the line",
+      "Fast 1-2 lateral switch past defensive zone Opp1 & Opp2",
+      "Far wing E times sprint down the open boundary lane",
+      "Finish with an inside-50 forward target pass"
+    ],
+    equipment: ["4 Footballs", "6 Cones", "Contrast Bibs"],
+    steps: [
+      ["Boundary Hold & Scan", "Defender A wins possession deep on the boundary while Opp1 locks down the line."],
+      ["Backdoor / Lateral Switch", "A switches calmly inside to pivot B who immediately shifts play to CHB C."],
+      ["Break the Fat Side", "C delivers a flat diagonal pass out to wide wing W running unopposed."],
+      ["Attack Downfield", "W carries 15m at pace and hits forward F inside 50."]
+    ],
+    diagram: {
+      surface: "aussie",
+      fieldView: "full",
+      dimensions: { lengthM: 110, widthM: 80, fieldView: "full", showDimensionLines: true },
+      players: [
+        { label: "A", x: 165, y: 150 },
+        { label: "Opp1", x: 245, y: 120, kind: "opp" },
+        { label: "B", x: 245, y: 270 },
+        { label: "C", x: 350, y: 375 },
+        { label: "Opp2", x: 430, y: 260, kind: "opp" },
+        { label: "W", x: 545, y: 420 },
+        { label: "F", x: 755, y: 315 }
+      ],
+      arrows: [
+        { path: "M 180 165 L 235 255", color: "#F59E0B", dash: "8 6" },
+        { path: "M 265 285 L 335 360", color: "#38BDF8", dash: "8 6" },
+        { path: "M 370 385 C 430 410, 485 420, 525 420", color: "#34D399", dash: "8 6" },
+        { path: "M 565 408 C 630 375, 685 350, 740 325", color: "#F59E0B", dash: "9 6" }
+      ],
+      ballPositions: [
+        { x: 165, y: 150 },
+        { x: 245, y: 270 },
+        { x: 350, y: 375 },
+        { x: 545, y: 420 }
+      ]
+    }
+  },
+  {
+    id: "draw-and-give-overload",
+    title: "3v2 Overload: Draw & Give Lane",
+    cat: "Decision Making",
     mins: 12,
     players: "Groups of 5",
-    overview: "Working low to the ground helps strengthen a player through the hips. Requires intense concentration by the crumber, especially when tired.",
+    overview: "Trains ball carriers to run straight at an overloaded defender to fix their feet before firing a clean handball to the free overlap teammate.",
+    coachingNote: "Run straight at the defender's outside shoulder so they MUST commit. If you dish too early, the defender slides across and covers both options.",
+    drillType: "standard",
+    focusPoints: [
+      "Commit the defender by carrying directly toward them at pace",
+      "Support runners hold 4m width — never drift into the same tackle",
+      "Look at the receiver only at the moment of release",
+      "Swap attackers and defenders every 3 reps"
+    ],
+    equipment: ["4 Footballs", "6 Cones"],
     steps: [
-      ["Setup", "Mark playing triangles with cones about 5m apart. Split into groups of 5 and give each group 2 balls. Choose an attacker and a defender."],
-      ["Work the sides", "The attacker has a ball, as does one outside player. The remaining 3 players work the length of one side of the triangle each."],
-      ["Crumb", "Players focus on working low to the ground to win the crumb under pressure."],
-      ["Rotate", "Rotate roles so every player has a turn as attacker and defender."]
+      ["Attack the Lane", "Middle carrier A bursts straight toward defender D1 with flankers B and C wide."],
+      ["Fix the Defender", "A draws D1 into committing a step forward before releasing laterally."],
+      ["Commit & Give", "A fires a sharp chest-height handball to open teammate C on the wide side of D2."],
+      ["Clear Through Gate", "C accelerates smoothly through the exit gate and kicks long to restart."]
     ],
     diagram: {
-      cones: [{ x: 450, y: 120 }, { x: 320, y: 400 }, { x: 580, y: 400 }],
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 35, widthM: 25, fieldView: "centre_square", showDimensionLines: true },
+      zones: [{ x: 200, y: 120, width: 500, height: 280, label: "3v2 CORRIDOR" }],
       players: [
-        { label: 'B', x: 450, y: 130 },
-        { label: 'E', x: 320, y: 400 },
-        { label: 'F', x: 580, y: 400 },
-        { label: 'A', x: 430, y: 345 },
-        { label: 'D', x: 470, y: 355, kind: 'opp' }
-      ],
-      arrows: [{ path: 'M450 145 C450 220,450 280,450 330', color: '#DC2626', dash: '8 6' }],
-      ballPositions: [
-        { x: 450, y: 130 },
-        { x: 450, y: 250 },
-        { x: 450, y: 350 },
-        { x: 450, y: 350 }
-      ]
-    }
-  },
-  {
-    id: "red-rover-handball",
-    title: "Red Rover Handball",
-    cat: "Decision Making",
-    mins: 12,
-    players: "Two teams",
-    overview: "Quick thinking and smart decision making are vital attributes a good player must possess. This drill makes a player weigh up whether to 'have a shot' at an opponent, or move the ball to a teammate in a better position. It also teaches evasive skills.",
-    steps: [
-      ["Setup", "Mark a playing area 30m long x 20m wide with 6 or more cones."],
-      ["Split teams", "Form two teams: one starts scattered within the area, the other spreads across one end of the zone."],
-      ["Decide", "Ball carriers must decide whether to take on the defender or move it to a better-placed teammate."],
-      ["Rotate", "Swap roles and repeat with a fresh group."]
-    ],
-    diagram: {
-      zones: [{ x: 150, y: 150, width: 600, height: 220, label: 'PLAY ZONE' }],
-      players: [
-        { label: 'A', x: 300, y: 260 },
-        { label: 'D', x: 500, y: 260, kind: 'opp' },
-        { label: 'T', x: 650, y: 200 }
+        { label: "A", x: 220, y: 260 },
+        { label: "B", x: 220, y: 155 },
+        { label: "C", x: 220, y: 365 },
+        { label: "D1", x: 460, y: 240, kind: "opp" },
+        { label: "D2", x: 560, y: 300, kind: "opp" }
       ],
       arrows: [
-        { path: 'M320 255 C420 210,530 200,635 205', color: '#A3E635', dash: '8 8' },
-        { path: 'M320 260 C380 260,440 260,480 260', color: '#DC2626', dash: '4 6' }
+        { path: "M 245 260 L 420 250", color: "#38BDF8", dash: "8 6" },
+        { path: "M 420 255 C 455 315, 505 360, 625 365", color: "#F59E0B", dash: "8 6" },
+        { path: "M 245 365 L 650 365", color: "#34D399", dash: "7 5" }
       ],
       ballPositions: [
-        { x: 300, y: 260 },
-        { x: 300, y: 260 },
-        { x: 400, y: 250 },
-        { x: 635, y: 205 }
+        { x: 220, y: 260 },
+        { x: 410, y: 252 },
+        { x: 530, y: 360 },
+        { x: 650, y: 365 }
       ]
     }
   },
   {
-    id: "decision-making-lanework",
-    title: "Decision Making Lanework",
-    cat: "Decision Making",
-    mins: 12,
-    players: "Groups in lanes",
-    overview: "Players must quickly decide which option is best when two are presented. Don't panic, keep a cool head under pressure and see where the overloaded defender is committing.",
-    steps: [
-      ["Setup", "One third of players are given a defender's strip and start in the middle of 3 lanes that begin about 30m apart, with cones (A-B-C) only a few metres apart."],
-      ["Read the defender", "Ball carriers read which way the defender commits before choosing their option."],
-      ["Execute", "Deliver to the free option in the lane."],
-      ["Rotate", "Rotate through defender and attacker roles."]
-    ],
-    diagram: {
-      cones: [{ x: 300, y: 260 }, { x: 450, y: 260 }, { x: 600, y: 260 }],
-      players: [
-        { label: 'Def', x: 450, y: 300, kind: 'opp' },
-        { label: 'X', x: 450, y: 420 },
-        { label: 'A', x: 300, y: 420 },
-        { label: 'C', x: 600, y: 420 }
-      ],
-      arrows: [
-        { path: 'M440 405 C400 360,350 320,310 275', color: '#38BDF8', dash: '8 8' },
-        { path: 'M460 405 C500 360,550 320,590 275', color: '#38BDF8', dash: '8 8' }
-      ],
-      ballPositions: [
-        { x: 450, y: 420 },
-        { x: 450, y: 380 },
-        { x: 350, y: 300 },
-        { x: 450, y: 420 }
-      ]
-    }
-  },
-  {
-    id: "loose-ball-1on1",
-    title: "Loose Ball 1-on-1",
-    cat: "Contested Ball",
+    id: "circle-work-reflex-kick",
+    title: "Circle Work: Reflex Lead & Hit-Up",
+    cat: "Kicking",
     mins: 10,
-    players: "2 lines",
-    overview: "Being first to the ball is critical, as is attacking it fiercely. This drill makes players engage in a 1-on-1 duel to win the crumb.",
+    players: "7–11 players (Outside ring + Middle)",
+    overview: "High-speed reaction kicking drill where a central player leads sharply to mark off the outer ring, then spins quickly onto the opposite foot or body side to hit another perimeter teammate.",
+    coachingNote: "Swap the middle player every 45 seconds so every rep stays explosive — outer ring players present two hands early and call loudly.",
+    drillType: "standard",
+    focusPoints: [
+      "Sharp 3-step deceleration before hitting chest/hands mark",
+      "Fast 180° balance turn on balls of feet",
+      "Crisp 15–20m kicks to space ahead of outer circle",
+      "Encourage non-dominant foot reps on every second turn"
+    ],
+    equipment: ["3 Footballs", "8 Cones"],
     steps: [
-      ["Setup", "Coach (C) stands 15m away from 2 lines of players."],
-      ["Delivery", "Coach delivers a loose ball between the front two players in each line."],
-      ["Contest", "The pair engage in a 1-on-1 duel to win the crumb."],
-      ["Rotate", "Next pair steps forward and repeat."]
+      ["Lead to Edge", "Middle player M accelerates sharply toward outer station 7."],
+      ["Mark & Balance", "Station 7 hits M on the lead; M secures cleanly and scans opposite side."],
+      ["Turn & Deliver", "M wheels sharply and hits outer station 2 presenting hands early."],
+      ["Continuous Cycle", "M immediately sprints back through centre toward station 4 for the next ball."]
     ],
     diagram: {
+      surface: "aussie",
+      fieldView: "centre_square",
+      dimensions: { lengthM: 40, widthM: 40, fieldView: "centre_square", showDimensionLines: true },
       players: [
-        { label: 'C', x: 450, y: 120, kind: 'coach' },
-        { label: 'A', x: 400, y: 260 },
-        { label: 'B', x: 500, y: 260, kind: 'opp' }
+        { label: "1", x: 660, y: 260 },
+        { label: "2", x: 595, y: 385 },
+        { label: "3", x: 450, y: 435 },
+        { label: "4", x: 305, y: 385 },
+        { label: "5", x: 240, y: 260 },
+        { label: "6", x: 305, y: 135 },
+        { label: "7", x: 450, y: 85 },
+        { label: "8", x: 595, y: 135 },
+        { label: "M", x: 450, y: 260 }
       ],
-      arrows: [{ path: 'M450 140 C450 175,450 205,450 225', color: '#DC2626', dash: '6 6' }],
+      arrows: [
+        { path: "M 450 105 L 450 240", color: "#F59E0B", dash: "8 6" },
+        { path: "M 465 275 L 580 370", color: "#34D399", dash: "8 6" },
+        { path: "M 435 275 L 320 370", color: "#38BDF8", dash: "6 6" }
+      ],
       ballPositions: [
-        { x: 450, y: 120 },
-        { x: 450, y: 220 },
+        { x: 450, y: 85 },
         { x: 450, y: 260 },
-        { x: 450, y: 260 }
+        { x: 595, y: 385 },
+        { x: 305, y: 385 }
       ]
     }
   },
   {
-    id: "kick-follow-up-hands",
-    title: "Kick & Follow-Up Hands",
-    cat: "Kicking",
-    mins: 12,
-    players: "4 stations",
-    overview: "Defenders and midfielders are encouraged to run forward to the next contest after kicking. This drill teaches players to sprint after their kick to become a running handball option for players upfield.",
-    steps: [
-      ["Setup", "Two lines form at each of stations (A), (B), (C) and (D)."],
-      ["Mark and return", "The left cone player marks, gives a return handball and stays at the station."],
-      ["Kick and follow", "The right cone player kicks and then runs to the next station to follow up."],
-      ["Rotate", "Continue through all stations."]
-    ],
-    diagram: {
-      cones: [{ x: 250, y: 260 }, { x: 650, y: 260 }, { x: 450, y: 150 }],
-      players: [
-        { label: 'L', x: 230, y: 260 },
-        { label: 'R', x: 670, y: 260 }
-      ],
-      arrows: [
-        { path: 'M650 250 C550 200,400 200,260 250', color: '#DC2626', dash: '10 8' },
-        { path: 'M670 250 C620 200,540 170,460 155', color: '#38BDF8', dash: '6 6' }
-      ],
-      ballPositions: [
-        { x: 650, y: 260 },
-        { x: 260, y: 255 },
-        { x: 450, y: 170 },
-        { x: 250, y: 260 }
-      ]
-    }
-  },
-  {
-    id: "backdoor-switch-handball",
-    title: "Backdoor Switch Handball",
-    cat: "Strategy",
-    mins: 10,
-    players: "Small groups",
-    overview: "When the field ahead is congested, a sideways switch is a good option as it opens up space for players to lead into. This drill replicates a mark or free to a player, who uses a player running through the backdoor who then switches laterally to an open running player.",
-    steps: [
-      ["Mark or free", "(A) starts with the ball, replicating a situation where they have taken a mark or been awarded a free, by backpedaling from their station. Hearing a call from (B), (A) turns and handballs backwards to (B)."],
-      ["Time the run", "(B) is running towards (C) and must time their run to make (A)'s handball easy."],
-      ["Switch", "(B) switches the ball laterally to the open running player."],
-      ["Rotate", "Rotate through the stations and repeat."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 350, y: 320 },
-        { label: 'B', x: 480, y: 230 },
-        { label: 'X', x: 715, y: 300 }
-      ],
-      arrows: [
-        { path: 'M370 305 C420 275,450 250,470 235', color: '#1D4ED8', dash: '8 8' },
-        { path: 'M500 225 C600 210,680 240,715 300', color: '#A3E635', dash: '8 8' }
-      ],
-      ballPositions: [
-        { x: 350, y: 320 },
-        { x: 480, y: 230 },
-        { x: 715, y: 300 },
-        { x: 350, y: 320 }
-      ]
-    }
-  },
-  {
-    id: "kick-to-space-numbers",
-    title: "Kick to Space with Numbers",
-    cat: "Kicking",
-    mins: 12,
-    players: "Pairs",
-    overview: "Kicking to a player who is leading at 45 degrees is a difficult skill, as players must judge their teammate's speed and angle and put the ball to a spot they can run onto. This drill practices kicking to players leading at 45 degrees, both defensively and into attack, working in pairs.",
-    steps: [
-      ["Start", "Pair (A) starts by kicking to pair (B)."],
-      ["Lead", "(B) leads wide and defensively."],
-      ["Kick to the spot", "Players should kick so the leading player can run onto the ball, not have to wait under it. Don't let players 'cheat' by always coming across the front - receiving around the back is more realistic."],
-      ["Continue the loop", "Pairs (C), (D) and (A) repeat the actions of pair (B) to complete the loop."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 200, y: 380 },
-        { label: 'B', x: 480, y: 150 }
-      ],
-      arrows: [{ path: 'M225 365 C320 280,400 210,460 165', color: '#DC2626', dash: '10 8' }],
-      ballPositions: [
-        { x: 200, y: 380 },
-        { x: 350, y: 260 },
-        { x: 480, y: 150 },
-        { x: 480, y: 150 }
-      ]
-    }
-  },
-  {
-    id: "huddle-and-break",
-    title: "Huddle and Break",
-    cat: "Strategy",
-    mins: 12,
-    players: "Full group",
-    overview: "The huddle is a formation where all players bunch together as the full-back prepares for the kick-in. It's an effective way to play long and safe when looking to hold onto a lead, as it allows a team to gather numbers and be first to the kick-in area.",
-    steps: [
-      ["Assign roles", "Designate one player as the decoy (B), one as centre half forward (D), and one as full forward (E)."],
-      ["Huddle", "All players bunch together in the huddle formation as the full-back prepares the kick-in."],
-      ["Break", "On the kick-in, players break from the huddle to their assigned targets."],
-      ["Rotate", "Rotate roles and repeat."]
-    ],
-    diagram: {
-      players: [
-        { label: 'H', x: 200, y: 260 },
-        { label: 'B', x: 400, y: 140 },
-        { label: 'D', x: 550, y: 280 },
-        { label: 'E', x: 750, y: 150 }
-      ],
-      arrows: [
-        { path: 'M220 250 C280 210,340 175,390 150', color: '#A3E635', dash: '8 8' },
-        { path: 'M220 265 C320 275,440 280,540 280', color: '#DC2626', dash: '10 8' },
-        { path: 'M220 255 C400 200,600 175,740 155', color: '#38BDF8', dash: '6 6' }
-      ],
-      ballPositions: [
-        { x: 200, y: 260 },
-        { x: 200, y: 260 },
-        { x: 550, y: 280 },
-        { x: 200, y: 260 }
-      ]
-    }
-  },
-  {
-    id: "left-right-combo",
-    title: "Left and Right Combo",
-    cat: "Fitness",
-    mins: 10,
-    players: "Groups of 3",
-    overview: "This drill should be used pre-season and during warm-up to sharpen ball-taking reflexes and develop reflex handball with both hands. Concentration is required to keep errors from keeping in when players become tired.",
-    steps: [
-      ["Solo start", "One player goes solo, in this case (A), who handballs to (B)."],
-      ["Reflex catch", "As the ball is in flight towards (B), (C) handballs to (A), who must take a reflex catch."],
-      ["Continue", "Repeat the pattern continuously to build reflex speed."],
-      ["Rotate", "Rotate positions so each player gets reps in every role."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 300, y: 260 },
-        { label: 'B', x: 500, y: 180 },
-        { label: 'C', x: 500, y: 340 }
-      ],
-      arrows: [
-        { path: 'M320 250 C380 220,440 200,485 185', color: '#A3E635', dash: '8 8' },
-        { path: 'M485 330 C420 310,360 285,320 268', color: '#1D4ED8', dash: '8 8' }
-      ],
-      ballPositions: [
-        { x: 300, y: 260 },
-        { x: 480, y: 190 },
-        { x: 320, y: 270 },
-        { x: 480, y: 340 }
-      ]
-    }
-  },
-  {
-    id: "tap-and-crumb",
-    title: "Tap and Crumb",
-    cat: "Fitness",
-    mins: 10,
-    players: "Pairs",
-    overview: "This drill is good pre-season as it develops aerobic fitness through an intense 60-90 second period of jumping up high and bending down low. It's also useful for improving the crumbing skills of taller players.",
-    steps: [
-      ["Setup", "Pair up players, one at the tap and one crumbing."],
-      ["Tap", "(B) handballs a ball at the feet of (A)."],
-      ["Crumb", "(A) works low to the ground to gather the crumb."],
-      ["Repeat", "Continue for 60-90 seconds then rotate roles."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 400, y: 280 },
-        { label: 'B', x: 400, y: 180 }
-      ],
-      arrows: [{ path: 'M400 195 C400 220,400 250,400 268', color: '#DC2626', dash: '6 6' }],
-      ballPositions: [
-        { x: 400, y: 180 },
-        { x: 400, y: 230 },
-        { x: 400, y: 280 },
-        { x: 400, y: 180 }
-      ]
-    }
-  },
-  {
-    id: "shuttle-run-stop-kick",
-    title: "Shuttle Run Stop Kick",
-    cat: "Kicking",
-    mins: 10,
-    players: "Pairs",
-    overview: "A form of evasion is for players to stop suddenly, but this often requires a quick kick as they won't have time to regain momentum. This drill makes players run hard, then forces them to concentrate on balancing before kicking so they hit the target.",
-    steps: [
-      ["Setup", "Split into pairs, each pair with a footy and 2 cones. Cones go on the boundary 5m apart, leaving a 1m gap from the next pair. A third cone is set 20m infield, level with the middle of the two outer cones."],
-      ["Shuttle run", "Players run hard between the cones."],
-      ["Stop and kick", "Players stop suddenly, balance, and kick to the target cone."],
-      ["Rotate", "Swap roles and repeat."]
-    ],
-    diagram: {
-      cones: [{ x: 150, y: 450 }, { x: 250, y: 450 }, { x: 200, y: 200 }],
-      players: [{ label: 'A', x: 200, y: 460 }],
-      arrows: [{ path: 'M200 440 C200 380,200 300,200 220', color: '#DC2626', dash: '8 8' }],
-      ballPositions: [
-        { x: 200, y: 460 },
-        { x: 200, y: 460 },
-        { x: 200, y: 250 },
-        { x: 200, y: 460 }
-      ]
-    }
-  },
-  {
-    id: "second-effort-circuit",
-    title: "Second Effort Circuit",
-    cat: "Fitness",
-    mins: 15,
-    players: "Even numbers",
-    overview: "Players should never give the ball then stop. This drill teaches players to continue running after disposal to provide a support upfield and get a second possession.",
-    steps: [
-      ["Setup", "Even numbers behind four stations in a rectangle approximately 70m x 30m for seniors. The basic pattern is a player receives, disposes, runs to be the receiver at the next station, then has a second disposal."],
-      ["First effort", "(A) handballs to (B) running past. (B) receives, turns, runs their distance then kicks long to leading (C), while (A) sprints up the ground after (B)'s kick."],
-      ["U-turn", "After kicking, (B) does a U-turn and joins station (A) - emphasize kickers must do this rather than continue running to (C)."],
-      ["Second line", "(A) handballs to (D), who in turn handballs back to (C)."],
-      ["Second effort", "(C) kicks long to (B), while (D) sprints up the ground to get to the next contest, then does a U-turn and joins station (D)."],
-      ["Finish", "(B) marks and handballs to (D), who has run up the ground to receive; (D) then handballs to (A), who handballs to (B)."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 150, y: 400 },
-        { label: 'B', x: 500, y: 400 },
-        { label: 'C', x: 750, y: 150 },
-        { label: 'D', x: 150, y: 150 }
-      ],
-      arrows: [
-        { path: 'M175 385 C350 300,550 220,725 165', color: '#DC2626', dash: '10 8' },
-        { path: 'M175 150 C350 220,480 300,500 385', color: '#38BDF8', dash: '8 8' }
-      ],
-      ballPositions: [
-        { x: 150, y: 400 },
-        { x: 750, y: 150 },
-        { x: 500, y: 380 },
-        { x: 150, y: 150 },
-        { x: 500, y: 380 },
-        { x: 150, y: 400 }
-      ]
-    }
-  },
-  {
-    id: "inside-runners",
-    title: "Inside Runners",
-    cat: "Kicking",
-    mins: 15,
-    players: "6 stations (A-F)",
-    overview: "Kicks to players on long leads are difficult and require precision to maintain possession. Players leading towards the boundary make their next kick easier to defend, so to break the lines, an inside runner is the tonic for gaining yards and setting up a longer next kick.",
-    steps: [
-      ["Setup", "Form even numbers behind stations (A) to (F)."],
-      ["Kick-out", "(A) starts with a kick-out from full-back to (B), who has led from the edge of the square at CHB. Players join the next station in sequence after disposal."],
-      ["Inside run", "(B) marks, wheels around looking to play on, but instead hears a call from (C) streaming through on the inside and handballs to them. The timing of (C)'s run is crucial - too early won't work, too late and they'll be covered."],
-      ["Break the lines", "(C) must be steaming through at pace, then makes yards before kicking long to leading (D). A bounce is acceptable for weaker kicks."],
-      ["Far wing lead", "(D) simulates a defensive mark, back-pedals, then honours a lead made by (E) to the far wing. (F) cuts inside and delivers a kick to (A), who marks and the circuit begins again."],
-      ["Progression", "Optional: introduce defenders to stand the marks of (B & E), who can tackle runners (C & F) or apply token pressure."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 100, y: 450 },
-        { label: 'B', x: 260, y: 360 },
-        { label: 'C', x: 430, y: 260 },
-        { label: 'D', x: 600, y: 170 },
-        { label: 'E', x: 760, y: 110 },
-        { label: 'F', x: 820, y: 300 }
-      ],
-      arrows: [
-        { path: 'M125 435 C170 405,215 385,250 370', color: '#DC2626', dash: '10 8' },
-        { path: 'M280 350 C330 320,375 290,415 270', color: '#A3E635', dash: '9 8' },
-        { path: 'M450 250 C500 220,550 195,585 178', color: '#1D4ED8', dash: '10 8' },
-        { path: 'M620 160 C670 140,715 122,748 115', color: '#38BDF8', dash: '8 8' },
-        { path: 'M800 290 C700 380,400 440,130 460', color: '#7C3AED', dash: '6 8' }
-      ],
-      ballPositions: [
-        { x: 100, y: 450 },
-        { x: 260, y: 360 },
-        { x: 430, y: 260 },
-        { x: 600, y: 170 },
-        { x: 760, y: 110 },
-        { x: 820, y: 300 }
-      ]
-    }
-  },
-  {
-    id: "front-square-cutover",
-    title: "Front and Square Cutover",
-    cat: "Handball",
-    mins: 12,
-    players: "Even numbers",
-    overview: "A warm-up drill that focuses on accurate delivery of kicks, plus the timing of a front & square runner who releases a link player out wide.",
-    steps: [
-      ["Setup", "Players form even numbers behind cones. If there are 24+ players, split into two groups using both ends of the ground, or use 2 balls."],
-      ["First handball", "(A) starts by running out and handballing to (B) cutting across, who has timed their run to be front and square."],
-      ["Second handball", "(B) takes and handballs to (C) running wider."],
-      ["Long kick", "(C) runs, steadies and kicks long to leading (D), who marks and gives quickly to (E) cutting across front and square."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 200, y: 380 },
-        { label: 'B', x: 350, y: 300 },
-        { label: 'C', x: 520, y: 260 },
-        { label: 'D', x: 700, y: 160 },
-        { label: 'E', x: 760, y: 220 }
-      ],
-      arrows: [
-        { path: 'M225 365 C270 340,310 320,335 305', color: '#A3E635', dash: '8 8' },
-        { path: 'M370 295 C420 280,470 270,505 262', color: '#A3E635', dash: '8 8' },
-        { path: 'M540 250 C600 220,650 195,685 170', color: '#DC2626', dash: '10 8' },
-        { path: 'M715 165 C730 180,745 195,755 210', color: '#38BDF8', dash: '5 6' }
-      ],
-      ballPositions: [
-        { x: 200, y: 380 },
-        { x: 350, y: 300 },
-        { x: 520, y: 260 },
-        { x: 700, y: 160 }
-      ]
-    }
-  },
-  {
-    id: "fat-side-avenue",
-    title: "Fat Side Avenue to Goal",
-    cat: "Game Sense",
-    mins: 18,
-    players: "Large group + opposition",
-    overview: "Collingwood are famous for 'going wide' instead of down the middle as their avenue to goal. This opens up play and allows a team to utilise the space on the 'fat' side. This competitive drill simulates switching to the fat side and attacking down the open wing.",
-    steps: [
-      ["Setup", "Choose 4 red opposition players (1-4). Everyone else forms even numbers behind stations, with (C) and opposition (1) starting in the northern goalsquare, (G), (H) and defender (4) in the southern goalsquare, and opposition (5) and (6) held in reserve."],
-      ["Win the overlap", "On the whistle (A) starts by simulating a defensive mark, backpedaling and looking upfield. Teammates (A) and (B), plus opposition (1), immediately engage - the goal is to win the 3-on-1 and work the ball through the northern goalsquare by hand and foot under full match conditions (including tackling)."],
-      ["Break the fat side", "Either (A), (B) or (C) must hit (D) with a kick. These 4 players carry the ball past opposition (1) and (2) using the open fat side, with kicks allowed but everything play-on."],
-      ["Wing support", "The next recipient is either (E) or (F), who have sprinted from the far wing, with defender (3) trying to cover both."],
-      ["Finish", "After a target is hit, take a shot, or runners assist to kick the goal if the ball hits the ground. Attacking players (A-D) then join stations (E-H) and vice versa, rotating around one station each time; swap opposition players after 2 ends and introduce extra defenders (5) and (6) for added difficulty."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 600, y: 340 },
-        { label: '1', x: 630, y: 310, kind: 'opp' },
-        { label: 'D', x: 480, y: 420 },
-        { label: 'E', x: 200, y: 460 }
-      ],
-      arrows: [
-        { path: 'M600 355 C560 390,520 415,485 420', color: '#DC2626', dash: '10 8' },
-        { path: 'M460 415 C380 440,290 455,215 460', color: '#A3E635', dash: '8 8' },
-        { path: 'M220 445 C350 380,550 300,690 260', color: '#38BDF8', dash: '6 8' }
-      ],
-      ballPositions: [
-        { x: 600, y: 340 },
-        { x: 600, y: 340 },
-        { x: 480, y: 420 },
-        { x: 200, y: 460 },
-        { x: 700, y: 258 }
-      ]
-    }
-  },
-  {
-    id: "draw-the-opponent",
-    title: "Draw the Opponent 3-on-1",
-    cat: "Decision Making",
-    mins: 12,
-    players: "2 lines + defenders",
-    overview: "When an opponent must cover two players, they must choose to keep covering the ball carrier, cover the next probable recipient, or commit to tackling the player with the ball. Players must learn to draw the opponent, then give to a free player.",
-    steps: [
-      ["Draw", "The middle player in Line (A) starts with the ball, running towards opposition player (B), 10m away."],
-      ["Handball off", "When (A) has drawn the opponent, they fire a handball sideways to a teammate, looking at the teammate rather than the opponent."],
-      ["Continue", "Once Line (A) is past (B), they handball to the middle player in Line (D)."],
-      ["Repeat", "Line (D) then repeats the process, with (C) defending them."],
-      ["Increase difficulty", "To increase difficulty, (B) and (C) defend against both lines; lengthen the drill if you choose this option."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 230, y: 320 },
-        { label: 'B', x: 420, y: 320, kind: 'opp' },
-        { label: 'T1', x: 230, y: 200 },
-        { label: 'D', x: 650, y: 320 },
-        { label: 'C', x: 650, y: 200, kind: 'opp' },
-        { label: 'T2', x: 650, y: 200 }
-      ],
-      arrows: [
-        { path: 'M250 305 C310 300,360 305,400 315', color: '#DC2626', dash: '4 6' },
-        { path: 'M235 305 C235 275,232 240,230 215', color: '#A3E635', dash: '8 8' },
-        { path: 'M280 200 C400 210,540 215,635 210', color: '#1D4ED8', dash: '8 8' }
-      ],
-      ballPositions: [
-        { x: 230, y: 320 },
-        { x: 230, y: 200 },
-        { x: 650, y: 320 },
-        { x: 650, y: 200 },
-        { x: 650, y: 200 }
-      ]
-    }
-  },
-  {
-    id: "rolling-ball-rising-handball",
-    title: "Rolling Ball, Rising Handball",
-    cat: "Handball",
-    mins: 10,
-    players: "Groups of 4",
-    overview: "A crumbing player with their head over the ball must often dispose of it immediately as they will be hit hard. This drill teaches players to pick up an erratically bouncing ball, get front and square of a crumber using a loud voice to guide them, and handball on-the-up.",
-    steps: [
-      ["Roll", "(A) rolls the ball out in front of (B), making it bounce oddly to make it difficult to pick up."],
-      ["Gather and give", "(B) gathers and handballs on-the-up to (C)."],
-      ["Call and receive", "(C) must be front and square and call with a loud voice."],
-      ["Continue", "(C) rolls the ball out in front of (D), who gathers and handballs on-the-up to (A) to continue the cycle."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 200, y: 300 },
-        { label: 'B', x: 380, y: 300 },
-        { label: 'C', x: 560, y: 300 },
-        { label: 'D', x: 740, y: 300 }
-      ],
-      arrows: [
-        { path: 'M220 305 C260 320,320 320,360 308', color: '#F97316', dash: '3 6' },
-        { path: 'M400 295 C440 275,500 270,540 290', color: '#A3E635', dash: '8 8' },
-        { path: 'M580 305 C620 320,680 320,720 308', color: '#F97316', dash: '3 6' }
-      ],
-      ballPositions: [
-        { x: 290, y: 300 },
-        { x: 380, y: 300 },
-        { x: 560, y: 300 },
-        { x: 740, y: 300 }
-      ]
-    }
-  },
-  {
-    id: "hashtag-drill",
-    title: "AFL Hashtag Drill",
-    cat: "Kicking",
-    mins: 15,
-    players: "8-16",
-    overview: "A continuous rotation drill using two connected squares (a '#' hashtag shape) that develops kicking accuracy, leading patterns, timing of movement, communication, ball movement and decision making, plus aerobic conditioning through continuous rotation.",
-    steps: [
-      ["Setup", "Set up two squares connected together to form a hashtag (#) shape using 8 cones (A-H), with a player starting at each cone and one football at Cone (A)."],
-      ["Kick A to B", "Player (A) kicks to Player (B) - hit the leading target and kick to advantage."],
-      ["Follow your kick", "After kicking, (A) sprints to follow their kick and joins the back of Cone (B)'s line."],
-      ["Kick B to D", "Player (B) marks the ball and immediately kicks to Player (D), then follows their kick and joins Cone (D)."],
-      ["Kick D to C", "Player (D) turns and kicks to Player (C), then follows their kick and joins Cone (C)."],
-      ["Kick C to A", "Player (C) kicks back to Player (A)'s line and follows their kick - this completes the first square."],
-      ["Continue second square", "The same pattern continues through the second square: (E) to (F), (F) to (H), (H) to (G), (G) back to (E), with every player following their kick."],
-      ["Progress the drill", "Once the pattern is understood, introduce a second football, increase pace, and have receivers lead before receiving so the drill becomes continuous with multiple balls moving around the hashtag."]
-    ],
-    diagram: {
-      zones: [
-        { x: 300, y: 90, width: 300, height: 140, label: 'SQUARE 1' },
-        { x: 300, y: 290, width: 300, height: 140, label: 'SQUARE 2' }
-      ],
-      cones: [
-        { x: 300, y: 90 }, { x: 600, y: 90 }, { x: 300, y: 230 }, { x: 600, y: 230 },
-        { x: 300, y: 290 }, { x: 600, y: 290 }, { x: 300, y: 430 }, { x: 600, y: 430 }
-      ],
-      players: [
-        { label: 'A', x: 300, y: 90 },
-        { label: 'B', x: 600, y: 90 },
-        { label: 'C', x: 300, y: 230 },
-        { label: 'D', x: 600, y: 230 },
-        { label: 'E', x: 300, y: 290 },
-        { label: 'F', x: 600, y: 290 },
-        { label: 'G', x: 300, y: 430 },
-        { label: 'H', x: 600, y: 430 }
-      ],
-      arrows: [
-        { path: 'M320 90 L580 90', color: '#A3E635', dash: '10 8' },
-        { path: 'M600 110 L600 210', color: '#A3E635', dash: '10 8' },
-        { path: 'M580 230 L320 230', color: '#A3E635', dash: '10 8' },
-        { path: 'M300 210 L300 110', color: '#A3E635', dash: '10 8' },
-        { path: 'M320 290 L580 290', color: '#1D4ED8', dash: '10 8' },
-        { path: 'M600 310 L600 410', color: '#1D4ED8', dash: '10 8' },
-        { path: 'M580 430 L320 430', color: '#1D4ED8', dash: '10 8' },
-        { path: 'M300 410 L300 310', color: '#1D4ED8', dash: '10 8' }
-      ],
-      ballPositions: [
-        { x: 300, y: 90 },
-        { x: 450, y: 90 },
-        { x: 600, y: 90 },
-        { x: 600, y: 160 },
-        { x: 450, y: 230 },
-        { x: 300, y: 160 },
-        { x: 300, y: 290 },
-        { x: 600, y: 430 }
-      ]
-    }
-  },
-  {
-    id: "circle-work",
-    title: "Circle Work",
-    cat: "Kicking",
-    mins: 10,
-    players: "7-11 (6-10 outside + 1 middle)",
-    overview: "Kicking to leading targets, using the ball under pressure, and quick decision making with a middle player leading to receive from, and kick back out to, players spread around a circle.",
-    steps: [
-      ["Setup", "Form a circle of 6-10 players with 1 player in the middle."],
-      ["Lead", "The middle player leads sharply towards a player on the outside."],
-      ["Kick to the lead", "The outside player presents hands early and kicks to the lead - kicking to space, not directly at the player."],
-      ["Mark", "The middle player marks the ball."],
-      ["Kick out", "The middle player turns and kicks to another outside player, then continue for 30-60 seconds before rotating the middle player."]
-    ],
-    diagram: {
-      players: [
-        { label: '1', x: 680, y: 270 },
-        { label: '2', x: 613, y: 390 },
-        { label: '3', x: 450, y: 440 },
-        { label: '4', x: 287, y: 390 },
-        { label: '5', x: 220, y: 270 },
-        { label: '6', x: 287, y: 150 },
-        { label: '7', x: 450, y: 100 },
-        { label: '8', x: 613, y: 150 },
-        { label: 'M', x: 450, y: 270 }
-      ],
-      arrows: [
-        { path: 'M450 115 L450 255', color: '#DC2626', dash: '8 8' },
-        { path: 'M465 280 L600 375', color: '#A3E635', dash: '8 8' }
-      ],
-      ballPositions: [
-        { x: 450, y: 100 },
-        { x: 450, y: 185 },
-        { x: 450, y: 270 },
-        { x: 531, y: 330 },
-        { x: 613, y: 390 }
-      ]
-    }
-  },
-  {
-    id: "diamond-drill",
-    title: "Diamond Drill",
-    cat: "Kicking",
-    mins: 10,
-    players: "Groups of 4",
-    overview: "Angled kicking, leading patterns and supporting runs, using a diamond formation where each player kicks to the next point and follows their kick around the diamond.",
-    steps: [
-      ["Setup", "Form a diamond with (A) at left, (B) at top, (C) at right and (D) at bottom."],
-      ["A to B", "(A) kicks to (B), hitting the lead, and follows their kick to join (B)'s line."],
-      ["B to C", "(B) kicks to (C), using both sides of the body, and follows their kick to join (C)'s line."],
-      ["C to D", "(C) kicks to (D) and follows their kick to join (D)'s line."],
-      ["D to A", "(D) kicks back to (A), completing the diamond, and follows their kick to keep moving into (A)'s line."]
-    ],
-    diagram: {
-      players: [
-        { label: 'A', x: 280, y: 270 },
-        { label: 'B', x: 450, y: 120 },
-        { label: 'C', x: 620, y: 270 },
-        { label: 'D', x: 450, y: 420 }
-      ],
-      arrows: [
-        { path: 'M300 250 C350 200,400 160,435 135', color: '#A3E635', dash: '10 8' },
-        { path: 'M470 135 C520 170,570 210,605 250', color: '#A3E635', dash: '10 8' },
-        { path: 'M610 290 C570 330,520 370,470 405', color: '#A3E635', dash: '10 8' },
-        { path: 'M430 410 C380 370,330 320,295 285', color: '#A3E635', dash: '10 8' }
-      ],
-      ballPositions: [
-        { x: 280, y: 270 },
-        { x: 450, y: 120 },
-        { x: 620, y: 270 },
-        { x: 450, y: 420 },
-        { x: 280, y: 270 }
-      ]
-    }
-  },
-  {
-    id: "chaos-ball",
-    title: "Chaos Ball Drill",
-    cat: "Contested Ball",
-    mins: 12,
-    players: "Small groups",
-    overview: "Ground ball gets, quick decisions and pressure handling, with the coach rolling multiple footballs into a small contested square to force fast, clean hands under traffic.",
-    steps: [
-      ["Setup", "Mark a 15m x 15m square. Have several footballs ready with the coach positioned at one edge."],
-      ["Roll into contest", "The coach rolls a ball into the contest - players stay low and read the ball early."],
-      ["Compete", "Players compete hard for possession, prioritising first hands clean."],
-      ["Handball immediately", "The player who wins the ball reacts quickly and handballs immediately rather than holding it."],
-      ["Add balls", "The coach continually adds more balls into the square to increase chaos and decision-making load."]
-    ],
-    diagram: {
-      zones: [{ x: 340, y: 170, width: 220, height: 220, label: 'CONTEST ZONE' }],
-      players: [
-        { label: 'C', x: 450, y: 80, kind: 'coach' },
-        { label: 'A', x: 400, y: 300 },
-        { label: 'B', x: 500, y: 300, kind: 'opp' },
-        { label: 'D', x: 450, y: 340 }
-      ],
-      arrows: [{ path: 'M450 100 C450 160,450 210,450 250', color: '#DC2626', dash: '4 6' }],
-      ballPositions: [
-        { x: 450, y: 120 },
-        { x: 450, y: 270 },
-        { x: 450, y: 270 },
-        { x: 420, y: 250 },
-        { x: 470, y: 285 }
-      ]
-    }
-  },
-  {
-    id: "numbers-game",
-    title: "Numbers Game",
+    id: "wave-transition-end-to-end",
+    title: "Full-Ground Wave Transition",
     cat: "Game Sense",
     mins: 15,
-    players: "Variable (2v1 up to 4v3)",
-    overview: "Decision making and transition offence/defence, using a zone between two goals where the coach calls a number of attackers and defenders to enter and play out an advantage situation (e.g. 2v1, 3v2, 4v3).",
+    players: "14–22 players (Full squad)",
+    overview: "Squad attacks end-to-end in waves of 6–8, finishes with a shot at goal, then instantly sprints back to organize a defensive press when the coach releases a rebound ball.",
+    coachingNote: "Demands repeat-sprint courage and immediate defensive communication ('LOCK DOWN THE CORRIDOR!') the second the shot leaves the boot.",
+    drillType: "standard",
+    focusPoints: [
+      "Spread width rapidly on attack to stretch defensive lines",
+      "Finish inside 50 cleanly on the run",
+      "Immediate sprint-back transition after shot — zero jogging",
+      "Protect the central corridor first when defending"
+    ],
+    equipment: ["6 Footballs", "4 Wing Cones"],
     steps: [
-      ["Setup", "Mark a full-width zone between two goals. All players wait outside the zone until called."],
-      ["Coach calls numbers", "The coach calls a number (e.g. 2v1, 3v2, 4v3) and that many attackers and defenders enter the zone."],
-      ["Play the advantage", "Attackers spread quickly and use overlap runners to work the ball toward the danger space, while defenders work to defend it."],
-      ["Score or reset", "Attackers finish with a shot on goal or the ball goes out of the zone; players reset and the coach calls new numbers."]
+      ["Offensive Wave Launch", "Backline starts rapid ball movement up the corridor through midfielders M1 & M2."],
+      ["Forward Entry & Shot", "M2 hits leading forward F who snaps a set/running shot at the right-hand goal."],
+      ["Coach Rebound Trigger", "Coach C immediately fires a fresh ball at the far end to trigger defensive transition."],
+      ["Sprint-Back Defensive Wall", "The entire squad sprints back across the centre square to form a defensive press."]
     ],
     diagram: {
-      zones: [{ x: 150, y: 150, width: 600, height: 220, label: 'PLAY ZONE' }],
+      surface: "aussie",
+      fieldView: "full",
+      dimensions: { lengthM: 140, widthM: 95, fieldView: "full", showDimensionLines: true },
       players: [
-        { label: 'C', x: 450, y: 80, kind: 'coach' },
-        { label: 'A1', x: 250, y: 260 },
-        { label: 'A2', x: 300, y: 300 },
-        { label: 'D1', x: 600, y: 260, kind: 'opp' }
+        { label: "C", x: 450, y: 75, kind: "coach" },
+        { label: "B", x: 165, y: 260 },
+        { label: "M1", x: 380, y: 190 },
+        { label: "M2", x: 540, y: 265 },
+        { label: "F", x: 745, y: 245 },
+        { label: "Def", x: 645, y: 315, kind: "opp" }
       ],
-      arrows: [{ path: 'M320 290 C450 320,600 300,700 260', color: '#A3E635', dash: '8 8' }],
+      arrows: [
+        { path: "M 185 248 C 260 215, 315 200, 365 192", color: "#F59E0B", dash: "9 6" },
+        { path: "M 400 198 C 460 225, 495 245, 525 258", color: "#34D399", dash: "9 6" },
+        { path: "M 560 262 L 728 248", color: "#38BDF8", dash: "9 6" },
+        { path: "M 730 305 C 580 355, 360 355, 195 305", color: "#EF4444", dash: "8 6" }
+      ],
       ballPositions: [
-        { x: 250, y: 260 },
-        { x: 250, y: 260 },
-        { x: 500, y: 280 },
-        { x: 700, y: 258 }
+        { x: 165, y: 260 },
+        { x: 380, y: 190 },
+        { x: 540, y: 265 },
+        { x: 745, y: 245 }
       ]
     }
   },
   {
-    id: "wave-drill",
-    title: "Wave Drill",
-    cat: "Fitness",
+    id: "numbers-advantage-goal",
+    title: "Small-Sided Numbers & Scoring Zone",
+    cat: "Game Sense",
     mins: 15,
-    players: "Full group",
-    overview: "Team transition, running patterns and conditioning, where the team attacks one goal, then must sprint the length of the ground to transition and defend a new ball released by the coach at the opposite end.",
+    players: "12–18 players (2v1 to 4v3)",
+    overview: "Coach calls dynamic attacker-vs-defender numbers (2v1, 3v2, 4v3) entering a live Forward-50 corridor so players learn to spot and exploit numerical advantages under match speed.",
+    coachingNote: "Attackers push width immediately to stretch defenders; defenders delay and force play toward the boundary line until help recovers.",
+    drillType: "standard",
+    focusPoints: [
+      "Immediate width spread upon coach's number call",
+      "Draw the nearest defender cleanly before releasing overlap",
+      "Keep calm inside 50 to pick the highest-percentage target",
+      "Defenders communicate 'MINE / YOURS' loudly"
+    ],
+    equipment: ["6 Footballs", "4 Boundary Cones", "Contrast Bibs"],
     steps: [
-      ["Attack", "The team attacks one goal, working the ball forward with quick decisions."],
-      ["Shot", "A shot is taken at goal to finish the attacking sequence."],
-      ["Release", "As the shot goes up, the coach releases a new ball at the opposite end of the ground."],
-      ["Transition", "The entire group sprints to transition back, spreading wide, protecting the corridor, and recovering quickly to defend the new ball."]
+      ["Coach Calls Numbers (e.g. 3v2)", "Coach shouts '3v2 GO!' and feeds ball to lead attacker A1 outside 50."],
+      ["Spread & Overlap", "A2 and A3 sprint into opposite lanes while defenders D1 & D2 protect the corridor."],
+      ["Exploit Free Number", "A1 draws D1, dishes to A2, who finds wide pocket A3 sneaking goal-side."],
+      ["Shot & Reset", "A3 finishes on goal, groups clear the zone immediately, and next call fires in."]
     ],
     diagram: {
+      surface: "aussie",
+      fieldView: "half",
+      dimensions: { lengthM: 65, widthM: 50, fieldView: "half", showDimensionLines: true },
+      zones: [{ x: 180, y: 95, width: 520, height: 330, label: "NUMBERS PLAY ZONE" }],
       players: [
-        { label: 'C', x: 450, y: 80, kind: 'coach' },
-        { label: 'A1', x: 300, y: 260 },
-        { label: 'A2', x: 350, y: 300 }
+        { label: "C", x: 130, y: 260, kind: "coach" },
+        { label: "A1", x: 255, y: 260 },
+        { label: "A2", x: 345, y: 165 },
+        { label: "A3", x: 485, y: 355 },
+        { label: "D1", x: 495, y: 230, kind: "opp" },
+        { label: "D2", x: 615, y: 295, kind: "opp" }
       ],
       arrows: [
-        { path: 'M280 260 C450 220,600 220,760 255', color: '#DC2626', dash: '8 8' },
-        { path: 'M760 300 C600 340,400 340,250 320', color: '#38BDF8', dash: '8 8' }
+        { path: "M 275 250 L 330 180", color: "#F59E0B", dash: "8 6" },
+        { path: "M 365 178 C 415 245, 445 305, 475 342", color: "#38BDF8", dash: "8 6" },
+        { path: "M 505 345 C 610 315, 700 285, 775 262", color: "#34D399", dash: "9 6" }
       ],
       ballPositions: [
-        { x: 280, y: 260 },
-        { x: 760, y: 255 },
-        { x: 450, y: 80 },
-        { x: 250, y: 320 }
-      ]
-    }
-  },
-  {
-    id: "front-and-centre",
-    title: "Front-and-Centre Drill",
-    cat: "Contested Ball",
-    mins: 12,
-    players: "Small groups",
-    overview: "Crumbing, reading contests and goal kicking, with the coach kicking long to a marking contest while crumbing players position front and centre to gather any loose ball and shoot on goal.",
-    steps: [
-      ["Coach kicks long", "The coach kicks long to a contest near goal."],
-      ["Contest the mark", "Two players read the ball early and compete for it in the air."],
-      ["Crumb position", "Crumbing players position front and centre, staying balanced and ready to pounce on any loose ball."],
-      ["Gather and shoot", "The crumber gathers cleanly, accelerates through the ball, and shoots on goal."]
-    ],
-    diagram: {
-      players: [
-        { label: 'C', x: 450, y: 80, kind: 'coach' },
-        { label: 'M1', x: 680, y: 255 },
-        { label: 'M2', x: 700, y: 230, kind: 'opp' },
-        { label: 'Cr', x: 660, y: 290 }
-      ],
-      arrows: [
-        { path: 'M450 100 C550 150,640 200,690 240', color: '#DC2626', dash: '8 8' },
-        { path: 'M660 295 C680 280,695 265,705 255', color: '#A3E635', dash: '6 6' }
-      ],
-      ballPositions: [
-        { x: 450, y: 100 },
-        { x: 690, y: 240 },
-        { x: 660, y: 290 },
-        { x: 700, y: 255 }
+        { x: 255, y: 260 },
+        { x: 345, y: 165 },
+        { x: 485, y: 355 },
+        { x: 775, y: 262 }
       ]
     }
   }

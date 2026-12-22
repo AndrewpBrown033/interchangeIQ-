@@ -2,9 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Drill, TrainingState, ApiKeySettings, TeamProfile, UserProfile, FieldViewMode, DiagramSpec
 } from './types';
-import {
-  DEFAULT_DRILLS, APP_VERSION, DEMO_TEAM_ID
-} from './constants';
+import { DEFAULT_DRILLS, APP_VERSION, DEMO_TEAM_ID } from './constants';
+import { sanitizeDrillList, parseDrillList } from './utils/drillSerialization';
+import { loadInitialTeamDrills } from './utils/drillMigration';
 import { auth, db, ensureFirebaseAuthSession } from './lib/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, getDoc, collection, onSnapshot, setDoc } from 'firebase/firestore';
@@ -23,63 +23,6 @@ import {
 interface TrainingPlannerAppProps {
   onSwitchApp?: (app: 'chooser' | 'app' | 'portal' | 'training') => void;
 }
-
-// Helper functions to serialize/deserialize Drill steps for Firestore
-const sanitizeDrillList = (drillsList: any[]) => {
-  return (drillsList || []).map((drill: any) => ({
-    id: drill.id || '',
-    title: drill.title || '',
-    cat: drill.cat || 'General',
-    mins: Number(drill.mins) || 10,
-    players: drill.players || 'Custom',
-    overview: drill.overview || '',
-    coachingNote: drill.coachingNote || '',
-    drillType: drill.drillType || 'standard',
-    focusPoints: Array.isArray(drill.focusPoints) ? drill.focusPoints : [],
-    equipment: Array.isArray(drill.equipment) ? drill.equipment : [],
-    diagram: drill.diagram || null,
-    steps: (drill.steps || []).map((step: any) => {
-      if (Array.isArray(step)) {
-        return {
-          title: step[0] || '',
-          content: step[1] || ''
-        };
-      } else if (step && typeof step === 'object') {
-        return {
-          title: step.title || '',
-          content: step.content || ''
-        };
-      }
-      return { title: '', content: '' };
-    })
-  }));
-};
-
-const parseDrillList = (drillsList: any[]) => {
-  return (drillsList || []).map((d: any) => ({
-    id: d.id,
-    title: d.title || '',
-    cat: d.cat || 'General',
-    mins: Number(d.mins) || 10,
-    players: d.players || 'Custom',
-    overview: d.overview || '',
-    coachingNote: d.coachingNote || undefined,
-    drillType: d.drillType || undefined,
-    focusPoints: Array.isArray(d.focusPoints) ? d.focusPoints : undefined,
-    equipment: Array.isArray(d.equipment) ? d.equipment : undefined,
-    diagram: d.diagram || undefined,
-    steps: Array.isArray(d.steps)
-      ? d.steps.map((step: any) => {
-          if (Array.isArray(step)) {
-            return [step[0] || '', step[1] || ''] as [string, string];
-          } else if (step && typeof step === 'object') {
-            return [step.title || '', step.content || ''] as [string, string];
-          }
-          return ['', ''] as [string, string];
-        })
-      : [['Step', '']]
-  }));
-};
 
 export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppProps) {
   // Authentication State
@@ -119,16 +62,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
   });
 
   // Drills & Training State
-  const [drills, setDrills] = useState<Drill[]>(() => {
-    try {
-      const saved = localStorage.getItem('iiq_drills');
-      const parsed = saved ? JSON.parse(saved) : null;
-      if (Array.isArray(parsed) && parsed.length > 0) return parseDrillList(parsed);
-    } catch (e) {
-      console.warn("Failed to parse drills from storage:", e);
-    }
-    return DEFAULT_DRILLS;
-  });
+  const [drills, setDrills] = useState<Drill[]>(() => loadInitialTeamDrills());
 
   const [trainingState, setTrainingState] = useState<TrainingState>(() => {
     try {
@@ -140,22 +74,28 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     } catch (e) {
       console.warn("Failed to parse training state:", e);
     }
+    const defaultPlanIds = [
+      DEFAULT_DRILLS[0]?.id,
+      DEFAULT_DRILLS[2]?.id,
+      DEFAULT_DRILLS[3]?.id,
+      DEFAULT_DRILLS[1]?.id,
+    ].filter(Boolean) as string[];
     return {
-      view: 'viewer', // Open Tactical Drill Studio by default
+      view: 'viewer',
       filter: 'All',
-      activeId: DEFAULT_DRILLS[0]?.id || 'd1',
+      activeId: DEFAULT_DRILLS[0]?.id || 'drill-abc-loop',
       step: 0,
       motionPaused: false,
       plans: [
         {
           id: 'tp_standard_60',
           name: '60-Min Game Readiness & Clearance Session',
-          drills: ['d1', 'd3', 'd4', 'd2']
+          drills: defaultPlanIds
         },
         {
           id: 'tp_warmup_30',
           name: '30-Min Dynamic Skills & Corridor Warmup',
-          drills: ['d1', 'd2']
+          drills: defaultPlanIds.slice(0, 2)
         }
       ],
       activePlanId: 'tp_standard_60'
@@ -327,76 +267,68 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
       {/* Top Header */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-[var(--line)] sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-sm">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 px-3 sm:px-6 py-2.5">
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           
-          {/* Logo & Portal Identity */}
+          {/* Logo & Workspace Title */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shrink-0 border border-indigo-400/30">
-              <BookOpen className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center text-white shrink-0">
+              <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs sm:text-sm font-black text-[var(--navy)] tracking-tight flex items-center gap-1.5">
-                  Training Planner
-                  <span className="text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.2 rounded-md">
-                    Portal
-                  </span>
-                </span>
-                <span className="text-[10px] text-[var(--muted)] font-bold hidden md:inline">
-                  {APP_VERSION}
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--muted)] font-medium truncate hidden sm:block">
-                Tactical Drill Studio & Practice Session Designer
+              <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
+                Training Planner
+              </h1>
+              <p className="text-xs text-slate-600 font-medium truncate hidden sm:block">
+                Drills, Strength & Weekly Timelines
               </p>
             </div>
           </div>
 
-          {/* Center Tabs: Studio / Library / Session Plans / Strength */}
-          <div className="hidden lg:flex flex-wrap items-center bg-slate-50 border border-[var(--line)] p-1 rounded-2xl">
+          {/* Center Tabs: Studio / Library / Session Plans / Strength / Timeline */}
+          <nav className="hidden lg:flex items-center gap-1 bg-slate-100 border border-slate-200 p-1 rounded-xl">
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'viewer'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>Tactical Studio</span>
+              <span>Studio</span>
             </button>
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'library' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'library'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Drill Library ({drills.length})</span>
+              <span>Drills ({drills.length})</span>
             </button>
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'plans' })}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'plans'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>Session Plans</span>
+              <span>Plans</span>
             </button>
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'strength'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
               }`}
             >
               <Dumbbell className="w-3.5 h-3.5" />
@@ -405,16 +337,16 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'timeline' })}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'timeline'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
               }`}
             >
               <CalendarDays className="w-3.5 h-3.5" />
               <span>Timeline</span>
             </button>
-          </div>
+          </nav>
 
           {/* Right Action Bar & Workspace Switchers */}
           <div className="flex items-center gap-2">
@@ -423,7 +355,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               <select
                 value={activeTeamId}
                 onChange={(e) => handleSelectTeam(e.target.value)}
-                className="bg-white border border-[var(--line)] rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[120px] sm:max-w-[160px]"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[120px] sm:max-w-[160px]"
                 title="Select Target Squad"
               >
                 {teams.map((t) => (
@@ -443,17 +375,17 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                 setShowPracticeClock(true);
               }}
               title="Launch Practice Timer"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-black transition cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold transition cursor-pointer"
             >
-              <Clock className="w-3.5 h-3.5 text-amber-600" />
-              <span className="hidden sm:inline">Practice Timer</span>
+              <Clock className="w-3.5 h-3.5 text-amber-700" />
+              <span className="hidden sm:inline">Timer</span>
             </button>
 
             {/* Print / Export */}
             <button
               onClick={handlePrintSession}
               title="Print Session Cards for Clipboard"
-              className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer hidden md:flex items-center"
+              className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer hidden md:flex items-center"
             >
               <Printer className="w-4 h-4" />
             </button>
@@ -461,37 +393,37 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             {/* Quick Switch to Game Management */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('app') : window.location.href = '/app'}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-black transition cursor-pointer"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-extrabold transition cursor-pointer"
               title="Open Match Day Game Management"
             >
-              <Trophy className="w-3.5 h-3.5 text-blue-600" />
+              <Trophy className="w-3.5 h-3.5 text-blue-700" />
               <span>Game Day</span>
             </button>
 
             {/* Quick Switch to Team Portal */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('portal') : window.location.href = '/portal'}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-black transition cursor-pointer"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold transition cursor-pointer"
               title="Open Team Portal"
             >
-              <CalendarDays className="w-3.5 h-3.5 text-emerald-600" />
+              <CalendarDays className="w-3.5 h-3.5 text-emerald-700" />
               <span>Team Portal</span>
             </button>
 
             {/* Back to All Apps */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              title="Workspace Chooser"
+              className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+              title="All InterchangeIQ Apps"
             >
               <LayoutGrid className="w-4 h-4" />
             </button>
 
             {/* User Profile / Auth */}
             {isAuthenticated ? (
-              <div className="flex items-center gap-1.5 pl-1">
+              <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
                 <div
-                  className="w-7 h-7 rounded-lg bg-indigo-600/30 border border-indigo-400/30 text-indigo-300 flex items-center justify-center text-xs font-black"
+                  className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold"
                   title={userName}
                 >
                   {userName.slice(0, 2).toUpperCase()}
@@ -499,7 +431,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                 <button
                   onClick={handleLogout}
                   title="Sign Out"
-                  className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition cursor-pointer"
+                  className="p-1.5 text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -507,7 +439,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             ) : (
               <button
                 onClick={() => setShowLoginModal(true)}
-                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black transition cursor-pointer shadow-md"
+                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer"
               >
                 Sign In
               </button>
@@ -516,53 +448,53 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
         </div>
 
         {/* Mobile Sub-Navigation Bar */}
-        <div className="flex lg:hidden items-center justify-between gap-1 pt-2.5 mt-2 border-t border-slate-800/80 overflow-x-auto scrollbar-none">
+        <div className="flex lg:hidden items-center justify-between gap-1 pt-2.5 mt-2 border-t border-slate-200 overflow-x-auto scrollbar-none">
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold text-center transition whitespace-nowrap cursor-pointer ${
               trainingState.view === 'viewer'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             Studio
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'library' })}
-            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold text-center transition whitespace-nowrap cursor-pointer ${
               trainingState.view === 'library'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             Drills ({drills.length})
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'plans' })}
-            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold text-center transition whitespace-nowrap cursor-pointer ${
               trainingState.view === 'plans'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             Plans
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
-            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold text-center transition whitespace-nowrap cursor-pointer ${
               trainingState.view === 'strength'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             Strength
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'timeline' })}
-            className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-black text-center transition whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold text-center transition whitespace-nowrap cursor-pointer ${
               trainingState.view === 'timeline'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             Timeline
@@ -571,7 +503,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       </header>
 
       {/* Main Content Area: Core Tactical Drill Studio Engine */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 lg:p-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-6">
         <TrainingScreen
           drills={drills}
           onUpdateDrills={handleUpdateDrills}
@@ -581,6 +513,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             if (onSwitchApp) onSwitchApp('app');
           }}
           apiKeys={apiKeys}
+          embeddedInPortal={true}
         />
       </main>
 
@@ -589,7 +522,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-6 text-center">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-sky-400 font-black text-xs uppercase tracking-wider">
                 <Clock className="w-4 h-4" />
                 <span>Live Practice Clock</span>
               </div>
@@ -597,7 +530,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                 <button
                   onClick={() => setSoundMuted(!soundMuted)}
                   title={soundMuted ? 'Unmute Whistle' : 'Mute Whistle'}
-                  className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white"
+                  className="p-2 rounded-xl bg-slate-800 text-slate-200 hover:text-white cursor-pointer"
                 >
                   {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
@@ -606,7 +539,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                     setShowPracticeClock(false);
                     setPracticeTimerRunning(false);
                   }}
-                  className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white"
+                  className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
@@ -615,18 +548,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             {/* Drill Info */}
             <div className="space-y-1">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Current Drill</span>
+              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">Current Drill</span>
               <h3 className="text-2xl font-black text-white">{activeDrill?.title || 'Tactical Drill'}</h3>
-              <p className="text-xs text-indigo-300 font-semibold">{activeDrill?.cat} &bull; {activeDrill?.players} players</p>
+              <p className="text-xs text-sky-300 font-semibold">{activeDrill?.cat} &bull; {activeDrill?.players}</p>
             </div>
 
             {/* Digital Timer Display */}
             <div className="py-6 bg-slate-950 rounded-2xl border border-slate-800 shadow-inner">
-              <div className="text-6xl sm:text-7xl font-mono font-black text-amber-600 tracking-wider">
+              <div className="text-6xl sm:text-7xl font-mono tabular-nums font-black text-amber-400 tracking-wider">
                 {Math.floor(practiceSecondsLeft / 60).toString().padStart(2, '0')}:
                 {(practiceSecondsLeft % 60).toString().padStart(2, '0')}
               </div>
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest block mt-2">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest block mt-2">
                 {practiceTimerRunning ? 'Drill in progress' : 'Timer paused'}
               </span>
             </div>
@@ -637,8 +570,8 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                 onClick={() => setPracticeTimerRunning(!practiceTimerRunning)}
                 className={`px-6 py-3 rounded-2xl font-black text-sm flex items-center gap-2 shadow-lg transition cursor-pointer ${
                   practiceTimerRunning
-                    ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                 }`}
               >
                 {practiceTimerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -650,7 +583,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                   setPracticeTimerRunning(false);
                   setPracticeSecondsLeft((activeDrill?.mins || 10) * 60);
                 }}
-                className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-sm flex items-center gap-2 transition cursor-pointer"
+                className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-black text-sm flex items-center gap-2 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Reset</span>
@@ -659,11 +592,11 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             {/* Coaching Quick Notes */}
             {activeDrill?.coachingNote && (
-              <div className="bg-slate-800/60 border border-slate-700/60 p-3.5 rounded-2xl text-left">
-                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400 block mb-1">
+              <div className="bg-slate-800/80 border border-slate-700 p-3.5 rounded-2xl text-left">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400 block mb-1">
                   Key Coaching Cue
                 </span>
-                <p className="text-xs text-slate-300 font-medium leading-relaxed">
+                <p className="text-xs text-slate-200 font-medium leading-relaxed">
                   {activeDrill.coachingNote}
                 </p>
               </div>
@@ -673,8 +606,8 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       )}
 
       {/* Footer */}
-      <footer className="bg-slate-950 border-t border-slate-800/80 py-3 text-center text-xs text-slate-500 font-medium">
-        InterchangeIQ Training Planner &bull; Tactical Drill Studio & Practice Session Hub &bull; {APP_VERSION}
+      <footer className="bg-white border-t border-slate-200 py-3.5 text-center text-xs text-slate-600 font-medium">
+        InterchangeIQ Training Planner &bull; Tactical Drills, Strength & Athlete Progression
       </footer>
     </div>
   );

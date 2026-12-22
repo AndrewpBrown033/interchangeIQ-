@@ -526,8 +526,8 @@ export default function ChatChannelsView({
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-xs font-black text-[var(--navy)] uppercase tracking-wider">Team Channels</h3>
-              <p className="text-[10px] text-slate-400 font-semibold">{teamName}</p>
+              <h3 className="font-display text-xs font-black text-[var(--navy)] uppercase tracking-wider">Team Channels</h3>
+              <p className="text-[11px] text-slate-600 font-semibold">{teamName}</p>
             </div>
           </div>
 
@@ -547,7 +547,7 @@ export default function ChatChannelsView({
             <Users className="w-3.5 h-3.5 text-indigo-600" />
             <span>Assigned Users</span>
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">
+          <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-black font-mono tabular-nums">
             {teamAssignedUsers.length} squad members
           </span>
         </div>
@@ -556,9 +556,9 @@ export default function ChatChannelsView({
         <div className="flex-1 overflow-y-auto p-2 space-y-4 divide-y divide-slate-100">
           {/* Public Chat Grounds */}
           <div className="space-y-1">
-            <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-400">
+            <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-slate-600">
               <span>Public Grounds (Players & Parents)</span>
-              <span className="text-emerald-600 font-extrabold">Open</span>
+              <span className="text-emerald-700 font-extrabold">Open</span>
             </div>
 
             {visibleChannels
@@ -579,21 +579,21 @@ export default function ChatChannelsView({
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <Hash className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-200' : 'text-slate-400'}`} />
+                      <Hash className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-200' : 'text-slate-500'}`} />
                       <span className="truncate">{channel.name}</span>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       {channelUnreadCounts[channel.id] > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+                        <span className="px-1.5 py-0.5 rounded-full text-[11px] font-black bg-rose-500 text-white font-mono tabular-nums">
                           {channelUnreadCounts[channel.id]}
                         </span>
                       )}
 
                       {channel.assignedUserIds && channel.assignedUserIds.length > 0 && (
                         <span
-                          className={`text-[9px] font-black px-1.5 py-0.5 rounded shrink-0 ${
-                            isActive ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-200 text-slate-600'
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 ${
+                            isActive ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-200 text-slate-700'
                           }`}
                           title={`Assigned to ${channel.assignedUserIds.length} users`}
                         >
@@ -609,18 +609,18 @@ export default function ChatChannelsView({
           {/* Coach-Only Channels (strictly visible only to coaches/admins) */}
           {isCoach && (
             <div className="space-y-1 pt-3">
-              <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-amber-700">
+              <div className="px-2 pt-1 pb-1 flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-amber-800">
                 <div className="flex items-center gap-1">
-                  <Lock className="w-3 h-3 text-amber-600" />
+                  <Lock className="w-3 h-3 text-amber-700" />
                   <span>Coach Only (Hidden from Others)</span>
                 </div>
-                <span className="bg-amber-100 text-amber-900 text-[9px] px-1.5 py-0.2 rounded font-black">
+                <span className="bg-amber-100 text-amber-900 text-[10px] px-1.5 py-0.5 rounded font-black">
                   Staff
                 </span>
               </div>
 
               {visibleChannels.filter((c) => c.type === 'coach_only').length === 0 ? (
-                <div className="px-2.5 py-2 text-[11px] text-slate-400 italic">
+                <div className="px-2.5 py-2 text-[11px] text-slate-600 italic">
                   No coach-only channels yet. Create one to chat privately.
                 </div>
               ) : (
@@ -648,14 +648,14 @@ export default function ChatChannelsView({
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {channelUnreadCounts[channel.id] > 0 && (
-                            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+                            <span className="px-1.5 py-0.5 rounded-full text-[11px] font-black bg-rose-500 text-white font-mono tabular-nums">
                               {channelUnreadCounts[channel.id]}
                             </span>
                           )}
 
                           <span
-                            className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
-                              isActive ? 'bg-amber-700 text-amber-100' : 'bg-amber-200/80 text-amber-800'
+                            className={`text-[10px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
+                              isActive ? 'bg-amber-700 text-amber-100' : 'bg-amber-200/80 text-amber-900'
                             }`}
                           >
                             Private
@@ -680,7 +680,7 @@ export default function ChatChannelsView({
                 </span>
               )}
             </div>
-            <span className="text-[10px] text-slate-400 font-semibold block truncate">
+            <span className="text-[11px] text-slate-600 font-semibold block truncate">
               {userRole} • {teamName}
             </span>
           </div>
@@ -715,21 +715,21 @@ export default function ChatChannelsView({
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-black text-[var(--navy)] truncate">
+                      <h2 className="font-display text-sm font-black text-[var(--navy)] truncate">
                         {activeChannel.name}
                       </h2>
                       {activeChannel.type === 'coach_only' ? (
-                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 uppercase">
+                        <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 uppercase">
                           Coach Only
                         </span>
                       ) : (
-                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 uppercase">
+                        <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 uppercase">
                           Public Ground
                         </span>
                       )}
                     </div>
                     {activeChannel.description && (
-                      <p className="text-[11px] text-slate-400 font-medium truncate">
+                      <p className="text-xs text-slate-600 font-medium truncate">
                         {activeChannel.description}
                       </p>
                     )}
@@ -741,12 +741,12 @@ export default function ChatChannelsView({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => setShowMembersModal(true)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                   title="Channel Members"
                 >
                   <Users className="w-3.5 h-3.5 text-slate-500" />
                   <span className="hidden sm:inline">Members</span>
-                  <span className="text-[10px] font-black bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded-full">
+                  <span className="text-[11px] font-black bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded-full font-mono tabular-nums">
                     {activeChannel.assignedUserIds ? activeChannel.assignedUserIds.length : teamAssignedUsers.length}
                   </span>
                 </button>
@@ -754,7 +754,7 @@ export default function ChatChannelsView({
                 {isCoach && !activeChannel.isDefault && (
                   <button
                     onClick={() => handleDeleteChannel(activeChannel)}
-                    className="p-1.5 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    className="p-1.5 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                     title="Delete Channel"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -778,7 +778,7 @@ export default function ChatChannelsView({
             {/* Messages Feed */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50/30">
               {loadingMessages ? (
-                <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                <div className="h-full flex items-center justify-center text-xs text-slate-600 font-semibold">
                   Loading messages...
                 </div>
               ) : messages.length === 0 ? (
@@ -786,8 +786,8 @@ export default function ChatChannelsView({
                   <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center">
                     <MessageSquare className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-black text-slate-700">Welcome to #{activeChannel.name}!</h4>
-                  <p className="text-xs text-slate-400 max-w-sm">
+                  <h4 className="font-display text-sm font-black text-slate-800">Welcome to #{activeChannel.name}!</h4>
+                  <p className="text-xs text-slate-600 max-w-sm">
                     {activeChannel.type === 'coach_only'
                       ? 'This is the private channel for coaches to discuss strategies, lineups, and team updates.'
                       : 'This is the start of the public chat ground. Players, parents, and coaches can chat here.'}
@@ -805,17 +805,17 @@ export default function ChatChannelsView({
                     >
                       {/* Message meta */}
                       <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px]">
-                        <span className="font-bold text-slate-700">{msg.authorName}</span>
+                        <span className="font-bold text-slate-800">{msg.authorName}</span>
                         {isAuthorCoach ? (
-                          <span className="inline-flex items-center gap-0.5 text-[9px] font-black px-1.5 py-0.2 rounded bg-blue-100 text-blue-800 uppercase">
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 uppercase">
                             <ShieldCheck className="w-2.5 h-2.5" /> Coach
                           </span>
                         ) : (
-                          <span className="text-[9px] font-semibold text-slate-400">
+                          <span className="text-[11px] font-semibold text-slate-500">
                             {msg.authorRole || 'Member'}
                           </span>
                         )}
-                        <span className="text-[10px] text-slate-400">• {formatTime(msg.createdAt)}</span>
+                        <span className="text-[11px] text-slate-500">• {formatTime(msg.createdAt)}</span>
                       </div>
 
                       {/* Bubble & quick action */}
@@ -911,7 +911,7 @@ export default function ChatChannelsView({
             </form>
           </>
         ) : (
-          <div className="h-full flex items-center justify-center p-8 text-center text-slate-400">
+          <div className="h-full flex items-center justify-center p-8 text-center text-slate-600 font-semibold">
             Select a channel from the left to start chatting.
           </div>
         )}
@@ -927,13 +927,13 @@ export default function ChatChannelsView({
                   <Plus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-[var(--navy)]">Create Channel</h3>
-                  <p className="text-[11px] text-slate-400 font-semibold">{teamName}</p>
+                  <h3 className="font-display text-sm font-black text-[var(--navy)]">Create Channel</h3>
+                  <p className="text-[11px] text-slate-600 font-semibold">{teamName}</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -997,7 +997,7 @@ export default function ChatChannelsView({
                   </button>
                 </div>
                 {!isCoach && (
-                  <p className="text-[10px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-slate-500 mt-1">
                     * Only coaches and managers can create coach-only channels.
                   </p>
                 )}
@@ -1009,14 +1009,14 @@ export default function ChatChannelsView({
                   Channel Name
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-slate-400 font-bold text-xs">#</span>
+                  <span className="absolute left-3.5 top-2.5 text-slate-500 font-bold text-xs">#</span>
                   <input
                     type="text"
                     required
                     value={newChannelName}
                     onChange={(e) => setNewChannelName(e.target.value)}
                     placeholder="match-day-banter"
-                    className="w-full pl-8 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full pl-8 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
@@ -1031,7 +1031,7 @@ export default function ChatChannelsView({
                   value={newChannelDesc}
                   onChange={(e) => setNewChannelDesc(e.target.value)}
                   placeholder="e.g. Chat before and after Saturday matches"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -1041,12 +1041,12 @@ export default function ChatChannelsView({
                   <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
                     Assigned Users Requirement
                   </label>
-                  <span className="text-[10px] text-slate-400 font-medium">
+                  <span className="text-[11px] text-slate-600 font-medium">
                     {teamAssignedUsers.length} assigned to squad
                   </span>
                 </div>
 
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-600">
                   {newChannelType === 'coach_only'
                     ? 'Only coaches and administrators assigned to this squad can join this channel.'
                     : 'To chat in this channel, members must be registered assigned users of this team.'}
@@ -1088,7 +1088,7 @@ export default function ChatChannelsView({
                               className="rounded text-indigo-600"
                             />
                             <span className="font-bold text-slate-800">{u.name}</span>
-                            <span className="text-[10px] text-slate-400">({u.role})</span>
+                            <span className="text-[11px] text-slate-500">({u.role})</span>
                           </div>
                           {isCoachRole(u.role) && (
                             <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
@@ -1104,7 +1104,7 @@ export default function ChatChannelsView({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-3.5 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1130,13 +1130,13 @@ export default function ChatChannelsView({
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-[var(--navy)]">Channel Members</h3>
-                  <p className="text-[11px] text-slate-400 font-semibold">#{activeChannel.name}</p>
+                  <h3 className="font-display text-sm font-black text-[var(--navy)]">Channel Members</h3>
+                  <p className="text-[11px] text-slate-600 font-semibold">#{activeChannel.name}</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowMembersModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1164,19 +1164,19 @@ export default function ChatChannelsView({
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-black text-slate-800">{u.name}</span>
                           {isUserCoach && (
-                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-blue-100 text-blue-800 uppercase">
+                            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 uppercase">
                               Coach
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-slate-400 font-medium block">{u.email}</span>
+                        <span className="text-[11px] text-slate-600 font-medium block">{u.email}</span>
                       </div>
 
                       <span
                         className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
                           isAssignedToThisChannel
                             ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-100 text-slate-400'
+                            : 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         {isAssignedToThisChannel ? 'Assigned' : 'Not In Channel'}
@@ -1190,7 +1190,7 @@ export default function ChatChannelsView({
                 <button
                   type="button"
                   onClick={() => setShowMembersModal(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black cursor-pointer"
                 >
                   Close
                 </button>

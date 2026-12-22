@@ -3,6 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.api = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const api_app_1 = require("./api-app");
+const acceptInvite_1 = require("./acceptInvite");
+// Privileged invite acceptance (Admin SDK) — role/teamIds assigned server-side only.
+(0, acceptInvite_1.registerAcceptInviteRoute)(api_app_1.app);
 // Deployed as the "api" Cloud Function. firebase.json rewrites
 // /api/** on Hosting to this function, so requests like
 // fetch('/api/jarvis') actually reach this Express app in production

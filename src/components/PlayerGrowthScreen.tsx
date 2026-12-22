@@ -556,10 +556,10 @@ export default function PlayerGrowthScreen({
               <TrendingUp className="w-3.5 h-3.5" />
               <span>AFL Girls Year-on-Year Progression</span>
             </div>
-            <h2 className="text-2xl md:text-3xl font-black tracking-tight">
+            <h2 className="font-display text-2xl md:text-3xl font-black tracking-tight">
               Player Growth & Skill Testing
             </h2>
-            <p className="text-xs md:text-sm text-blue-200/90 font-medium max-w-2xl leading-relaxed">
+            <p className="text-xs md:text-sm text-blue-100 font-medium max-w-2xl leading-relaxed">
               Track individual player evolution across aerobic fitness, 2km time trials, dominant kicking distance, and non-preferred foot mastery.
             </p>
           </div>
@@ -603,64 +603,64 @@ export default function PlayerGrowthScreen({
             onClick={() => setTileFilter(tileFilter === 'tested' ? 'all' : 'tested')}
             className={`p-3 rounded-2xl text-left transition cursor-pointer border ${
               tileFilter === 'tested'
-                ? 'bg-blue-500/25 border-blue-400 ring-2 ring-blue-400/80 shadow-md scale-[1.01]'
+                ? 'bg-blue-500/25 border-blue-400 ring-2 ring-blue-400/80 shadow-md'
                 : 'bg-white/5 border-white/10 hover:bg-white/10'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-blue-300 uppercase tracking-wider block">Tested Roster</span>
-              {tileFilter === 'tested' && <span className="text-[9px] bg-blue-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
+              <span className="text-[11px] font-bold text-blue-200 uppercase tracking-wider block">Tested Roster</span>
+              {tileFilter === 'tested' && <span className="text-[10px] bg-blue-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
             </div>
-            <span className="text-lg font-black text-white">{squadTestedCount} / {players.length} Players</span>
-            <span className="text-[10px] text-blue-200/70 block mt-0.5">Click to filter tested list</span>
+            <span className="text-lg font-black text-white font-mono tabular-nums">{squadTestedCount} / {players.length} Players</span>
+            <span className="text-[11px] text-blue-100/90 block mt-0.5">Click to filter tested list</span>
           </button>
 
           <button
             onClick={() => setTileFilter(tileFilter === 'assessments' ? 'all' : 'assessments')}
             className={`p-3 rounded-2xl text-left transition cursor-pointer border ${
               tileFilter === 'assessments'
-                ? 'bg-indigo-500/25 border-indigo-400 ring-2 ring-indigo-400/80 shadow-md scale-[1.01]'
+                ? 'bg-indigo-500/25 border-indigo-400 ring-2 ring-indigo-400/80 shadow-md'
                 : 'bg-white/5 border-white/10 hover:bg-white/10'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Total Assessments</span>
-              {tileFilter === 'assessments' && <span className="text-[9px] bg-indigo-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
+              <span className="text-[11px] font-bold text-indigo-200 uppercase tracking-wider block">Total Assessments</span>
+              {tileFilter === 'assessments' && <span className="text-[10px] bg-indigo-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
             </div>
-            <span className="text-lg font-black text-white">{totalAssessments} Completed</span>
-            <span className="text-[10px] text-indigo-200/70 block mt-0.5">Click to view roster with logs</span>
+            <span className="text-lg font-black text-white font-mono tabular-nums">{totalAssessments} Completed</span>
+            <span className="text-[11px] text-indigo-100/90 block mt-0.5">Click to view roster with logs</span>
           </button>
 
           <button
             onClick={() => setTileFilter(tileFilter === 'tested' ? 'all' : 'tested')}
             className={`p-3 rounded-2xl text-left transition cursor-pointer border ${
               tileFilter === 'tested'
-                ? 'bg-emerald-500/25 border-emerald-400 ring-2 ring-emerald-400/80 shadow-md scale-[1.01]'
+                ? 'bg-emerald-500/25 border-emerald-400 ring-2 ring-emerald-400/80 shadow-md'
                 : 'bg-white/5 border-white/10 hover:bg-white/10'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-wider block">Squad Avg Rating</span>
-              {tileFilter === 'tested' && <span className="text-[9px] bg-emerald-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
+              <span className="text-[11px] font-bold text-emerald-200 uppercase tracking-wider block">Squad Avg Rating</span>
+              {tileFilter === 'tested' && <span className="text-[10px] bg-emerald-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
             </div>
-            <span className="text-lg font-black text-emerald-400">{teamAvgScore} / 5.0</span>
-            <span className="text-[10px] text-emerald-200/70 block mt-0.5">Click to filter tested players</span>
+            <span className="text-lg font-black text-emerald-300 font-mono tabular-nums">{teamAvgScore} / 5.0</span>
+            <span className="text-[11px] text-emerald-100/90 block mt-0.5">Click to filter tested players</span>
           </button>
 
           <button
             onClick={() => setTileFilter(tileFilter === 'kick' ? 'all' : 'kick')}
             className={`p-3 rounded-2xl text-left transition cursor-pointer border ${
               tileFilter === 'kick'
-                ? 'bg-amber-500/25 border-amber-400 ring-2 ring-amber-400/80 shadow-md scale-[1.01]'
+                ? 'bg-amber-500/25 border-amber-400 ring-2 ring-amber-400/80 shadow-md'
                 : 'bg-white/5 border-white/10 hover:bg-white/10'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider block">Avg Kick Penetration</span>
-              {tileFilter === 'kick' && <span className="text-[9px] bg-amber-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
+              <span className="text-[11px] font-bold text-amber-200 uppercase tracking-wider block">Avg Kick Penetration</span>
+              {tileFilter === 'kick' && <span className="text-[10px] bg-amber-400 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">Filtered</span>}
             </div>
-            <span className="text-lg font-black text-amber-300">{teamAvgKickDist}m ({teamAvgOppFoot}/10 Opp Foot)</span>
-            <span className="text-[10px] text-amber-200/70 block mt-0.5">Click to filter kicking logs</span>
+            <span className="text-lg font-black text-amber-200 font-mono tabular-nums">{teamAvgKickDist}m ({teamAvgOppFoot}/10 Opp Foot)</span>
+            <span className="text-[11px] text-amber-100/90 block mt-0.5">Click to filter kicking logs</span>
           </button>
         </div>
       </div>
@@ -673,13 +673,13 @@ export default function PlayerGrowthScreen({
               <BarChart3 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-black text-gray-900 tracking-tight flex items-center gap-2">
+              <h3 className="font-display text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
                 <span>Combine & Skills Testing Summary Dashboard</span>
-                <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-black rounded-lg border border-emerald-200">
+                <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 text-[11px] font-black rounded-lg border border-emerald-200">
                   InterchangeIQ Grading
                 </span>
               </h3>
-              <p className="text-xs text-gray-500 font-semibold mt-0.5">
+              <p className="text-xs text-slate-600 font-semibold mt-0.5">
                 Physical combine benchmarks, skill evaluations, and interchange tier analytics.
               </p>
             </div>
@@ -687,13 +687,13 @@ export default function PlayerGrowthScreen({
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Scope Switcher: All Squad vs Selected Player Dropdown */}
-            <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200">
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
               <button
                 onClick={() => setDashboardViewScope('squad')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
                   dashboardViewScope === 'squad'
-                    ? 'bg-white text-indigo-900 shadow-sm border border-gray-200'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-white text-indigo-900 shadow-sm border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Users className="w-3.5 h-3.5 text-indigo-600" />
@@ -702,8 +702,8 @@ export default function PlayerGrowthScreen({
 
               <div className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition ${
                 dashboardViewScope === 'selected'
-                  ? 'bg-white text-indigo-900 shadow-sm border border-gray-200'
-                  : 'text-gray-600 hover:text-gray-900'
+                  ? 'bg-white text-indigo-900 shadow-sm border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}>
                 <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <select
@@ -715,7 +715,7 @@ export default function PlayerGrowthScreen({
                       setDashboardViewScope('selected');
                     }
                   }}
-                  className="bg-transparent text-xs font-black text-gray-900 border-none outline-none cursor-pointer pr-1 py-0.5"
+                  className="bg-transparent text-xs font-black text-slate-900 border-none outline-none cursor-pointer pr-1 py-0.5"
                 >
                   <option value="" disabled={dashboardViewScope === 'selected'}>
                     Select Player...
@@ -726,19 +726,19 @@ export default function PlayerGrowthScreen({
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400 pointer-events-none -ml-1" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none -ml-1" />
               </div>
             </div>
 
             {/* Season Filter Dropdown */}
             {availableSeasons.length > 0 && (
-              <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5">
-                <Filter className="w-3.5 h-3.5 text-gray-400" />
-                <span className="text-xs font-bold text-gray-500">Event:</span>
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <Filter className="w-3.5 h-3.5 text-slate-500" />
+                <span className="text-xs font-bold text-slate-600">Event:</span>
                 <select
                   value={dashboardSeasonFilter}
                   onChange={(e) => setDashboardSeasonFilter(e.target.value)}
-                  className="bg-transparent text-xs font-black text-gray-800 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-xs font-black text-slate-900 focus:outline-none cursor-pointer"
                 >
                   <option value="All">All Testing Events ({growthRecords.length})</option>
                   {availableSeasons.map(season => (
@@ -750,7 +750,7 @@ export default function PlayerGrowthScreen({
 
             <button
               onClick={() => setShowDashboardSummary(!showDashboardSummary)}
-              className="p-2 text-gray-400 hover:text-gray-600 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition cursor-pointer"
+              className="p-2 text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition cursor-pointer"
               title={showDashboardSummary ? "Collapse Dashboard" : "Expand Dashboard"}
             >
               {showDashboardSummary ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -826,11 +826,11 @@ export default function PlayerGrowthScreen({
                   return (
                     <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
                       <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                        <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                        <h4 className="font-display text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                           <Award className="w-4 h-4 text-emerald-600" />
                           <span>Player Skill Profile</span>
                         </h4>
-                        <span className="text-[9px] text-gray-400 font-semibold">From Team Roster Profile</span>
+                        <span className="text-[11px] text-slate-600 font-semibold">From Team Roster Profile</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                         {bars.map(([label, value, valueColor, pct, barColor]) => (
@@ -999,41 +999,41 @@ export default function PlayerGrowthScreen({
 
                       {/* Positional Skill Ratings Row */}
                       <div className="pt-2 border-t border-gray-200/80">
-                        <span className="text-[10px] font-extrabold text-gray-500 uppercase tracking-wider block mb-2">
+                        <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider block mb-2">
                           Positional Rubric Attributes:
                         </span>
                         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Spoiling</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.spoilingRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Spoiling</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.spoilingRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Overhead Mark</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.overheadMarkingRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Overhead Mark</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.overheadMarkingRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Crumbing</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.crumbingRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Crumbing</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.crumbingRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Pressure Acts</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.pressureActsRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Pressure Acts</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.pressureActsRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Ruck Tap</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.ruckTapRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Ruck Tap</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.ruckTapRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Leading Timing</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.leadingTimingRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Leading Timing</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.leadingTimingRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Snap Goal</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.snapGoalRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Snap Goal</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.snapGoalRating || 7}/10</span>
                           </div>
                           <div className="bg-white p-2 rounded-lg border border-gray-200 text-center">
-                            <span className="text-[9px] font-bold text-gray-500 block">Def Transition</span>
-                            <span className="text-xs font-black text-slate-800">{activePlayerLatestRecord.defensiveTransitionRating || 7}/10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Def Transition</span>
+                            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">{activePlayerLatestRecord.defensiveTransitionRating || 7}/10</span>
                           </div>
                         </div>
                       </div>
@@ -1187,13 +1187,13 @@ export default function PlayerGrowthScreen({
                         </div>
                       </div>
                     ) : (
-                      <span className="text-xs text-gray-400 italic">No sprint data</span>
+                      <span className="text-xs text-slate-500 italic">No sprint data</span>
                     )}
                   </div>
 
                   {/* Agility Leader */}
                   <div className="bg-gradient-to-br from-purple-50/80 to-indigo-50/60 border border-purple-200/80 p-3.5 rounded-2xl relative overflow-hidden">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-800 block mb-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-purple-900 block mb-1">
                       🏃 Agility Shuttle Leader
                     </span>
                     {fastestAgilityItem ? (
@@ -1202,22 +1202,22 @@ export default function PlayerGrowthScreen({
                           {(fastestAgilityItem as any).player?.name || 'Unknown'}
                         </span>
                         <div className="flex items-baseline justify-between mt-1">
-                          <span className="text-xl font-black text-purple-700">
+                          <span className="text-xl font-black text-purple-700 font-mono tabular-nums">
                             {(fastestAgilityItem as any).strVal}
                           </span>
-                          <span className="text-[10px] font-bold text-purple-600">
+                          <span className="text-[11px] font-bold text-purple-700 font-mono">
                             #{(fastestAgilityItem as any).player?.number}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <span className="text-xs text-gray-400 italic">No agility data</span>
+                      <span className="text-xs text-slate-500 italic">No agility data</span>
                     )}
                   </div>
 
                   {/* Vertical Jump Leader */}
                   <div className="bg-gradient-to-br from-amber-50/80 to-orange-50/60 border border-amber-200/80 p-3.5 rounded-2xl relative overflow-hidden">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 block mb-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-900 block mb-1">
                       🦘 Standing Vertical Jump
                     </span>
                     {highestVerticalItem ? (
@@ -1226,22 +1226,22 @@ export default function PlayerGrowthScreen({
                           {(highestVerticalItem as any).player?.name || 'Unknown'}
                         </span>
                         <div className="flex items-baseline justify-between mt-1">
-                          <span className="text-xl font-black text-amber-700">
+                          <span className="text-xl font-black text-amber-700 font-mono tabular-nums">
                             {(highestVerticalItem as any).cm} cm
                           </span>
-                          <span className="text-[10px] font-bold text-amber-600">
+                          <span className="text-[11px] font-bold text-amber-700 font-mono">
                             #{(highestVerticalItem as any).player?.number}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <span className="text-xs text-gray-400 italic">No jump data</span>
+                      <span className="text-xs text-slate-500 italic">No jump data</span>
                     )}
                   </div>
 
                   {/* 2km Time Trial Leader */}
                   <div className="bg-gradient-to-br from-emerald-50/80 to-teal-50/60 border border-emerald-200/80 p-3.5 rounded-2xl relative overflow-hidden">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block mb-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 block mb-1">
                       🫁 2km Aerobic Trial
                     </span>
                     {bestTimeTrialItem ? (
@@ -1250,22 +1250,22 @@ export default function PlayerGrowthScreen({
                           {(bestTimeTrialItem as any).player?.name || 'Unknown'}
                         </span>
                         <div className="flex items-baseline justify-between mt-1">
-                          <span className="text-xl font-black text-emerald-700">
+                          <span className="text-xl font-black text-emerald-700 font-mono tabular-nums">
                             {(bestTimeTrialItem as any).strVal}
                           </span>
-                          <span className="text-[10px] font-bold text-emerald-600">
+                          <span className="text-[11px] font-bold text-emerald-700 font-mono">
                             #{(bestTimeTrialItem as any).player?.number}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <span className="text-xs text-gray-400 italic">No time trial data</span>
+                      <span className="text-xs text-slate-500 italic">No time trial data</span>
                     )}
                   </div>
 
                   {/* Kick Power Leader */}
                   <div className="bg-gradient-to-br from-rose-50/80 to-pink-50/60 border border-rose-200/80 p-3.5 rounded-2xl relative overflow-hidden">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-rose-800 block mb-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-rose-900 block mb-1">
                       🦵 Kicking Penetration
                     </span>
                     {longestKickItem ? (
@@ -1274,16 +1274,16 @@ export default function PlayerGrowthScreen({
                           {(longestKickItem as any).player?.name || 'Unknown'}
                         </span>
                         <div className="flex items-baseline justify-between mt-1">
-                          <span className="text-xl font-black text-rose-700">
+                          <span className="text-xl font-black text-rose-700 font-mono tabular-nums">
                             {(longestKickItem as any).m} meters
                           </span>
-                          <span className="text-[10px] font-bold text-rose-600">
+                          <span className="text-[11px] font-bold text-rose-700 font-mono">
                             #{(longestKickItem as any).player?.number}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <span className="text-xs text-gray-400 italic">No kicking data</span>
+                      <span className="text-xs text-slate-500 italic">No kicking data</span>
                     )}
                   </div>
                 </div>
@@ -1443,9 +1443,9 @@ export default function PlayerGrowthScreen({
         <div className="bg-white rounded-2xl border border-[var(--line)] shadow-sm overflow-hidden flex flex-col">
           <div className="p-4 border-b border-gray-100 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-black text-sm text-[var(--navy)]">Squad Progression Roster</h3>
+              <h3 className="font-display font-black text-sm text-[var(--navy)]">Squad Progression Roster</h3>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-[var(--muted)]">{filteredPlayers.length} Players</span>
+                <span className="text-[11px] font-bold text-slate-600">{filteredPlayers.length} Players</span>
                 <button
                   type="button"
                   onClick={() => setIsRosterListCollapsed(true)}
@@ -1459,13 +1459,13 @@ export default function PlayerGrowthScreen({
 
             {/* Search Input */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
                 type="text"
                 placeholder="Search player name or #..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[var(--blue)]"
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[var(--blue)]"
               />
             </div>
 
@@ -1475,10 +1475,10 @@ export default function PlayerGrowthScreen({
                 <button
                   key={zone}
                   onClick={() => setSelectedZone(zone)}
-                  className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition shrink-0 ${
+                  className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition shrink-0 cursor-pointer ${
                     selectedZone === zone
                       ? 'bg-[var(--blue)] text-white'
-                      : 'bg-gray-100 text-gray-500 hover:text-gray-800'
+                      : 'bg-slate-100 text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {zone}
@@ -1515,11 +1515,11 @@ export default function PlayerGrowthScreen({
                         {p.name}
                       </b>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-[10px] font-extrabold text-[var(--muted)] uppercase">
+                        <span className="text-[11px] font-extrabold text-slate-600 uppercase">
                           {p.primaryZone}
                         </span>
                         {latest && (
-                          <span className="text-[10px] font-mono text-emerald-600 font-bold">
+                          <span className="text-[11px] font-mono text-emerald-700 font-bold">
                             🦵 {latest.kickDistanceMeters}m
                           </span>
                         )}
@@ -1528,8 +1528,8 @@ export default function PlayerGrowthScreen({
                   </div>
 
                   <div className="flex flex-col items-end gap-1">
-                    <span className={`px-2 py-0.5 text-[9px] font-black rounded-md ${
-                      recCount > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-gray-100 text-gray-400'
+                    <span className={`px-2 py-0.5 text-[10px] font-black rounded-md ${
+                      recCount > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'
                     }`}>
                       {recCount} {recCount === 1 ? 'Test' : 'Tests'}
                     </span>
@@ -1547,7 +1547,7 @@ export default function PlayerGrowthScreen({
             <button
               type="button"
               onClick={() => setIsRosterListCollapsed(false)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[var(--line)] hover:bg-slate-50 text-slate-600 rounded-xl text-xs font-black transition cursor-pointer shadow-sm"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[var(--line)] hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-black transition cursor-pointer shadow-sm"
               title="Show Squad Roster list"
             >
               <PanelLeftOpen className="w-3.5 h-3.5" />
@@ -1565,14 +1565,14 @@ export default function PlayerGrowthScreen({
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-xl font-black text-gray-900 tracking-tight">
+                      <h3 className="font-display text-xl font-black text-slate-900 tracking-tight">
                         {activePlayer.name}
                       </h3>
-                      <span className="px-2.5 py-0.5 bg-[#EEF0FF] text-[var(--blue)] font-black text-[10px] rounded-lg uppercase">
+                      <span className="px-2.5 py-0.5 bg-[#EEF0FF] text-[var(--blue)] font-black text-[11px] rounded-lg uppercase">
                         {activePlayer.primaryZone}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 font-semibold mt-1">
+                    <p className="text-xs text-slate-600 font-semibold mt-1">
                       Year-on-Year Growth & InterchangeIQ Skill Grading
                     </p>
                   </div>
@@ -1875,11 +1875,11 @@ export default function PlayerGrowthScreen({
                   <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs space-y-4">
                     <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                       <div>
-                        <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                        <h4 className="font-display text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                           <TrendingUp className="w-4 h-4 text-indigo-600" />
                           <span>Season-on-Season Growth Trend</span>
                         </h4>
-                        <p className="text-[11px] text-gray-500 font-semibold mt-0.5">
+                        <p className="text-xs text-slate-600 font-semibold mt-0.5">
                           Overall InterchangeIQ Score across all {n} logged testing sessions for {activePlayer.name}
                         </p>
                       </div>
@@ -1895,7 +1895,7 @@ export default function PlayerGrowthScreen({
                               y1={yFor(tier)} y2={yFor(tier)}
                               stroke="#E2E8F0" strokeWidth={1}
                             />
-                            <text x={padL - 8} y={yFor(tier) + 3} textAnchor="end" fontSize="10" fontWeight="700" fill="#94A3B8">
+                            <text x={padL - 8} y={yFor(tier) + 3} textAnchor="end" fontSize="11" fontWeight="700" fill="#64748B">
                               {tier}
                             </text>
                           </g>
@@ -1908,11 +1908,11 @@ export default function PlayerGrowthScreen({
                         {seasonPoints.map((sp, i) => (
                           <g key={sp.record.id}>
                             <circle cx={xFor(i)} cy={yFor(sp.grade.overallScore)} r={6} fill={TIER_HEX[sp.grade.overallTier.rating]} stroke="#fff" strokeWidth={2} />
-                            <text x={xFor(i)} y={yFor(sp.grade.overallScore) - 12} textAnchor="middle" fontSize="11" fontWeight="900" fill="#1E293B">
+                            <text x={xFor(i)} y={yFor(sp.grade.overallScore) - 12} textAnchor="middle" fontSize="11" fontWeight="900" fill="#0F172A">
                               {sp.grade.overallScore.toFixed(1)}
                             </text>
                             <text
-                              x={xFor(i)} y={height - padB + 18} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#64748B"
+                              x={xFor(i)} y={height - padB + 18} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#475569"
                               transform={n > 5 ? `rotate(-25 ${xFor(i)} ${height - padB + 18})` : undefined}
                             >
                               {sp.record.seasonLabel}
@@ -1958,7 +1958,7 @@ export default function PlayerGrowthScreen({
               {/* Historical Testing Timeline & Skill Metrics */}
               {playerRecords.length > 0 && (
                 <div className="space-y-6 pt-2">
-                  <h4 className="text-xs font-black uppercase text-gray-400 tracking-wider">
+                  <h4 className="font-display text-xs font-black uppercase text-slate-600 tracking-wider">
                     Testing History & Metrics Evolution
                   </h4>
 
@@ -1984,18 +1984,18 @@ export default function PlayerGrowthScreen({
                       return (
                         <div
                           key={rec.id}
-                          className="bg-gray-50/80 border border-gray-200 rounded-2xl p-4 space-y-4 relative hover:border-gray-300 transition"
+                          className="bg-slate-50/80 border border-slate-200 rounded-2xl p-4 space-y-4 relative hover:border-slate-300 transition"
                         >
                           {/* Session Header */}
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-200/60 pb-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/60 pb-3">
                             <div className="flex items-center gap-2">
-                              <span className="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-[10px] flex items-center justify-center">
+                              <span className="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-[11px] flex items-center justify-center font-mono tabular-nums">
                                 #{index + 1}
                               </span>
-                              <span className="font-black text-sm text-[var(--navy)]">
+                              <span className="font-display font-black text-sm text-[var(--navy)]">
                                 {rec.seasonLabel}
                               </span>
-                              <span className="text-xs text-gray-400 font-medium">
+                              <span className="text-xs text-slate-600 font-semibold">
                                 ({rec.date})
                               </span>
                             </div>
@@ -2003,14 +2003,14 @@ export default function PlayerGrowthScreen({
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => handleOpenEditModal(rec)}
-                                className="p-1.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 rounded-lg transition"
+                                className="p-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-lg transition cursor-pointer"
                                 title="Edit test record"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => handleDeleteAssessment(rec.id)}
-                                className="p-1.5 bg-white border border-gray-200 hover:bg-red-50 text-red-600 rounded-lg transition"
+                                className="p-1.5 bg-white border border-slate-200 hover:bg-red-50 text-red-600 rounded-lg transition cursor-pointer"
                                 title="Delete test record"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2023,7 +2023,7 @@ export default function PlayerGrowthScreen({
                             <div className="flex items-center gap-3">
                               <span className="text-2xl">{recGrade.overallTier.emoji}</span>
                               <div>
-                                <span className="text-[9px] font-black uppercase text-indigo-300 tracking-wider block">
+                                <span className="text-[10px] font-black uppercase text-indigo-200 tracking-wider block">
                                   InterchangeIQ Overall Grade ({rec.gender || activePlayer?.gender || 'Female'} {rec.ageGroup || activePlayer?.ageGroup || 'U16'})
                                 </span>
                                 <div className="flex items-center gap-2">
@@ -2034,17 +2034,17 @@ export default function PlayerGrowthScreen({
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-200">
+                            <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-100">
                                 ⚡ Sprint: Grade {recGrade.sprintRating || '-'}
                               </span>
-                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-200">
+                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-100">
                                 🏃 Agility: Grade {recGrade.agilityRating || '-'}
                               </span>
-                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-200">
+                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-100">
                                 🦘 Vert: Grade {recGrade.jumpRating || '-'}
                               </span>
-                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-200">
+                              <span className="bg-white/10 px-2 py-0.5 rounded-md text-blue-100">
                                 🫁 Endurance: Grade {recGrade.enduranceRating || '-'}
                               </span>
                             </div>
@@ -2053,55 +2053,55 @@ export default function PlayerGrowthScreen({
                           {/* Metric Grid */}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                             {/* Combine Fitness metrics */}
-                            <div className="bg-white p-3 rounded-xl border border-gray-100">
-                              <span className="text-[10px] font-bold text-gray-400 uppercase block mb-1">⚡ Combine Speed & Agility</span>
-                              <span className="font-black text-gray-800 text-xs block">Sprint: {rec.sprint20m || 'N/A'}</span>
-                              <span className="text-[10px] text-gray-500 font-semibold block">Agility: {rec.agilityTime || 'N/A'}</span>
+                            <div className="bg-white p-3 rounded-xl border border-slate-200">
+                              <span className="text-[11px] font-bold text-slate-600 uppercase block mb-1">⚡ Combine Speed & Agility</span>
+                              <span className="font-black text-slate-900 text-xs block font-mono tabular-nums">Sprint: {rec.sprint20m || 'N/A'}</span>
+                              <span className="text-[11px] text-slate-600 font-semibold block">Agility: {rec.agilityTime || 'N/A'}</span>
                             </div>
 
                             {/* Vertical & Endurance */}
-                            <div className="bg-white p-3 rounded-xl border border-gray-100">
-                              <span className="text-[10px] font-bold text-indigo-600 uppercase block mb-1">🦘 Vertical & Aerobic</span>
-                              <span className="font-black text-indigo-700 text-xs block">Vert: {rec.standingVerticalCm ? `${rec.standingVerticalCm} cm` : 'N/A'}</span>
-                              <span className="text-[10px] text-gray-500 font-semibold block">2km: {rec.timeTrial2km || 'N/A'}</span>
+                            <div className="bg-white p-3 rounded-xl border border-slate-200">
+                              <span className="text-[11px] font-bold text-indigo-700 uppercase block mb-1">🦘 Vertical & Aerobic</span>
+                              <span className="font-black text-indigo-800 text-xs block font-mono tabular-nums">Vert: {rec.standingVerticalCm ? `${rec.standingVerticalCm} cm` : 'N/A'}</span>
+                              <span className="text-[11px] text-slate-600 font-semibold block">2km: {rec.timeTrial2km || 'N/A'}</span>
                             </div>
 
                             {/* Kick Distance */}
-                            <div className="bg-white p-3 rounded-xl border border-gray-100">
-                              <span className="text-[10px] font-bold text-gray-400 uppercase block mb-1">🦵 Kicking Distance</span>
-                              <span className="font-black text-emerald-600 text-sm block">{rec.kickDistanceMeters} meters</span>
-                              <span className="text-[10px] text-gray-500 font-semibold">Pref: {rec.preferredFoot} Foot</span>
+                            <div className="bg-white p-3 rounded-xl border border-slate-200">
+                              <span className="text-[11px] font-bold text-slate-600 uppercase block mb-1">🦵 Kicking Distance</span>
+                              <span className="font-black text-emerald-700 text-sm block font-mono tabular-nums">{rec.kickDistanceMeters} meters</span>
+                              <span className="text-[11px] text-slate-600 font-semibold">Pref: {rec.preferredFoot} Foot</span>
                             </div>
 
                             {/* Opposite Foot Rating */}
-                            <div className="bg-white p-3 rounded-xl border border-gray-100">
-                              <span className="text-[10px] font-bold text-amber-600 uppercase block mb-1">⭐ Opposite Foot</span>
+                            <div className="bg-white p-3 rounded-xl border border-slate-200">
+                              <span className="text-[11px] font-bold text-amber-700 uppercase block mb-1">⭐ Opposite Foot</span>
                               <div className="flex items-center gap-1">
-                                <span className="font-black text-amber-700 text-sm">{rec.oppositeFootRating} / 10</span>
+                                <span className="font-black text-amber-800 text-sm font-mono tabular-nums">{rec.oppositeFootRating} / 10</span>
                               </div>
-                              <div className="w-full h-1.5 bg-gray-100 rounded-full mt-1.5 overflow-hidden">
+                              <div className="w-full h-1.5 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
                                 <div className="h-full bg-amber-500 rounded-full" style={{ width: `${(rec.oppositeFootRating / 10) * 100}%` }} />
                               </div>
                             </div>
                           </div>
 
                         {/* Fundamentals breakdown */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-white p-3 rounded-xl border border-gray-100">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-white p-3 rounded-xl border border-slate-200">
                           <div>
-                            <span className="text-[10px] font-bold text-gray-400 block">Handball</span>
-                            <span className="font-black text-gray-800">{rec.handballRating} / 10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Handball</span>
+                            <span className="font-black text-slate-900 font-mono tabular-nums">{rec.handballRating} / 10</span>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold text-gray-400 block">Marking</span>
-                            <span className="font-black text-gray-800">{rec.markingRating} / 10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Marking</span>
+                            <span className="font-black text-slate-900 font-mono tabular-nums">{rec.markingRating} / 10</span>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold text-gray-400 block">Tackling</span>
-                            <span className="font-black text-gray-800">{rec.tacklingRating} / 10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Tackling</span>
+                            <span className="font-black text-slate-900 font-mono tabular-nums">{rec.tacklingRating} / 10</span>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold text-gray-400 block">Game Sense</span>
-                            <span className="font-black text-gray-800">{rec.gameSenseRating} / 10</span>
+                            <span className="text-[11px] font-bold text-slate-600 block">Game Sense</span>
+                            <span className="font-black text-slate-900 font-mono tabular-nums">{rec.gameSenseRating} / 10</span>
                           </div>
                         </div>
 
@@ -2110,13 +2110,13 @@ export default function PlayerGrowthScreen({
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                             {rec.developmentGoals && (
                               <div className="bg-blue-50/60 p-3 rounded-xl border border-blue-100 text-xs">
-                                <b className="text-[10px] uppercase font-black text-blue-800 block mb-1">🎯 Development Goal</b>
+                                <b className="text-[11px] uppercase font-black text-blue-800 block mb-1">🎯 Development Goal</b>
                                 <p className="text-blue-900 font-medium leading-relaxed">{rec.developmentGoals}</p>
                               </div>
                             )}
                             {rec.coachNotes && (
                               <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-100 text-xs">
-                                <b className="text-[10px] uppercase font-black text-emerald-800 block mb-1">📋 Coach Evaluation</b>
+                                <b className="text-[11px] uppercase font-black text-emerald-800 block mb-1">📋 Coach Evaluation</b>
                                 <p className="text-emerald-900 font-medium leading-relaxed">{rec.coachNotes}</p>
                               </div>
                             )}
@@ -2130,7 +2130,7 @@ export default function PlayerGrowthScreen({
               )}
             </div>
           ) : (
-            <div className="bg-white p-12 rounded-3xl border border-[var(--line)] text-center text-gray-400 font-semibold">
+            <div className="bg-white p-12 rounded-3xl border border-[var(--line)] text-center text-slate-600 font-semibold">
               Select a player from the squad roster to inspect or log testing milestones.
             </div>
           )}
@@ -2142,7 +2142,7 @@ export default function PlayerGrowthScreen({
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[2000] flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl w-full max-w-2xl border border-[var(--line)] shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-5">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-lg font-black text-[var(--navy)] flex items-center gap-2">
+              <h3 className="font-display text-lg font-black text-[var(--navy)] flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-emerald-600" />
                 <span>{editingRecord ? 'Edit Growth Record' : 'Record Skill & Fitness Benchmark'}</span>
               </h3>
@@ -2157,7 +2157,7 @@ export default function PlayerGrowthScreen({
                 </button>
                 <button
                   onClick={() => setShowAddModal(false)}
-                  className="text-gray-400 hover:text-gray-600 text-sm font-bold p-1 cursor-pointer"
+                  className="text-slate-500 hover:text-slate-800 text-sm font-bold p-1 cursor-pointer"
                 >
                   ✕
                 </button>
@@ -2272,13 +2272,13 @@ export default function PlayerGrowthScreen({
               {/* Player and Season Selection + InterchangeIQ Cohort Demographics */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-gray-50 p-3.5 rounded-2xl border border-gray-200">
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase text-gray-500">
+                  <label className="block mb-1 text-[11px] font-black uppercase text-slate-600">
                     Player *
                   </label>
                   <select
                     value={formPlayerId}
                     onChange={(e) => setFormPlayerId(e.target.value)}
-                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-gray-800 focus:outline-none"
+                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-slate-900 focus:outline-none"
                   >
                     {players.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -2289,13 +2289,13 @@ export default function PlayerGrowthScreen({
                 </div>
 
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase text-gray-500">
+                  <label className="block mb-1 text-[11px] font-black uppercase text-slate-600">
                     Cohort Gender *
                   </label>
                   <select
                     value={formGender}
                     onChange={(e) => setFormGender(e.target.value as Gender)}
-                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-gray-800 focus:outline-none"
+                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-slate-900 focus:outline-none"
                   >
                     <option value="Male">Male Benchmark</option>
                     <option value="Female">Female Benchmark</option>
@@ -2303,13 +2303,13 @@ export default function PlayerGrowthScreen({
                 </div>
 
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase text-gray-500">
+                  <label className="block mb-1 text-[11px] font-black uppercase text-slate-600">
                     Age Group *
                   </label>
                   <select
                     value={formAgeGroup}
                     onChange={(e) => setFormAgeGroup(e.target.value as AgeGroup)}
-                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-gray-800 focus:outline-none"
+                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-slate-900 focus:outline-none"
                   >
                     <option value="U12">U12 Cohort</option>
                     <option value="U14">U14 Cohort</option>
@@ -2319,13 +2319,13 @@ export default function PlayerGrowthScreen({
                 </div>
 
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase text-gray-500">
+                  <label className="block mb-1 text-[11px] font-black uppercase text-slate-600">
                     Testing Label / Season *
                   </label>
                   <select
                     value={formSeasonLabel}
                     onChange={(e) => setFormSeasonLabel(e.target.value)}
-                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-gray-800 focus:outline-none"
+                    className="w-full p-2 bg-white border border-gray-200 rounded-xl font-bold text-slate-900 focus:outline-none"
                   >
                     <option value="2025 Start of Season">2025 Start of Season</option>
                     <option value="2025 Mid-Season">2025 Mid-Season</option>

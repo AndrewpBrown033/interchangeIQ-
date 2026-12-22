@@ -1035,7 +1035,7 @@ export default function TeamScreen({
                     #{activePlayer.number}
                   </div>
                   <div>
-                    <h2 className="text-lg font-black text-white leading-tight">
+                    <h2 className="font-display text-lg font-extrabold text-white leading-tight">
                       {activePlayer.name} {activePlayer.nick && <span className="text-[var(--amber)] text-xs font-bold">({activePlayer.nick})</span>}
                     </h2>
                     <div className="flex items-center gap-2 mt-0.5">
@@ -1120,8 +1120,8 @@ export default function TeamScreen({
               <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-[var(--navy)] via-[#102A43] to-indigo-900">
                   <div className="flex items-center gap-2">
-                    <User className="w-4.5 h-4.5 text-[var(--amber)]" />
-                    <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                    <User className="w-4 h-4 text-[var(--amber)]" />
+                    <h3 className="font-display text-sm font-extrabold text-white uppercase tracking-wider">
                       Physical Details & Bio
                     </h3>
                   </div>
@@ -1138,44 +1138,44 @@ export default function TeamScreen({
                 {/* 4 Physical Metric Badges */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-center">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Height</span>
-                    <span className="text-base font-black text-slate-900 mt-0.5 block">{heightCm > 0 ? `${heightCm} cm` : '—'}</span>
+                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block">Height</span>
+                    <span className="text-base font-black font-mono tabular-nums text-slate-900 mt-0.5 block">{heightCm > 0 ? `${heightCm} cm` : '—'}</span>
                     {activePlayerHeightGrade ? (
-                      <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-black border ${activePlayerHeightGrade.tier.badgeText}`}>
+                      <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-black border ${activePlayerHeightGrade.tier.badgeText}`}>
                         {activePlayerHeightGrade.tier.emoji} {activePlayerHeightGrade.label} ({activePlayerHeightGrade.rating}/5)
                       </span>
                     ) : activePlayerHeightResult ? (
-                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-black border bg-slate-100 text-slate-600 border-slate-300">
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-black border bg-slate-100 text-slate-600 border-slate-300">
                         📏 {activePlayerHeightResult.group} (flagged)
                       </span>
                     ) : (
-                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-black border bg-slate-100 text-slate-400 border-slate-200">
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold border bg-slate-100 text-slate-500 border-slate-200">
                         Not recorded
                       </span>
                     )}
                   </div>
                   <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-center">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Weight</span>
-                    <span className="text-base font-black text-slate-900 mt-0.5 block">{weightKg > 0 ? `${weightKg} kg` : '—'}</span>
+                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block">Weight</span>
+                    <span className="text-base font-black font-mono tabular-nums text-slate-900 mt-0.5 block">{weightKg > 0 ? `${weightKg} kg` : '—'}</span>
                     {weightKg <= 0 && (
-                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-black border bg-slate-100 text-slate-400 border-slate-200">
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold border bg-slate-100 text-slate-500 border-slate-200">
                         Not recorded
                       </span>
                     )}
                   </div>
                   <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-center">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Preferred Foot</span>
+                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block">Preferred Foot</span>
                     <span className="text-base font-black text-indigo-900 mt-0.5 block">{preferredFoot}</span>
                   </div>
                   <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-center">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Gender & Age</span>
+                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block">Gender & Age</span>
                     <span className="text-xs font-black text-slate-800 mt-1 block">{gender} {ageGroup}</span>
                   </div>
                 </div>
 
                 {/* Status Selection */}
-                <div className="bg-gray-50 border border-gray-200/80 p-3.5 rounded-xl space-y-2">
-                  <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider block">
+                <div className="bg-slate-50 border border-slate-200/80 p-3.5 rounded-xl space-y-2">
+                  <span className="text-[11px] font-extrabold uppercase text-slate-600 tracking-wider block">
                     Squad Selection Status
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1225,7 +1225,7 @@ export default function TeamScreen({
                 {/* Preferred Positions */}
                 <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider block">
+                    <span className="text-[11px] font-extrabold uppercase text-slate-600 tracking-wider block">
                       Preferred Positions & Primary Zone
                     </span>
                     <button
@@ -1247,13 +1247,13 @@ export default function TeamScreen({
                             title={fullName}
                             className="px-2.5 py-1 bg-white border border-blue-200 text-blue-900 rounded-lg text-xs font-black shadow-2xs flex items-center gap-1.5"
                           >
-                            <span className="bg-blue-600 text-white px-1.5 py-0.2 rounded text-[10px] font-black">{normPos}</span>
+                            <span className="bg-blue-600 text-white px-1.5 py-0.5 rounded text-[10px] font-black">{normPos}</span>
                             <span>{fullName}</span>
                           </span>
                         );
                       })
                     ) : (
-                      <span className="text-xs text-gray-400 font-semibold italic">No positions assigned. Click Edit Positions to select.</span>
+                      <span className="text-xs text-slate-500 font-semibold italic">No positions assigned. Click Edit Positions to select.</span>
                     )}
                   </div>
                 </div>
@@ -1312,15 +1312,15 @@ export default function TeamScreen({
 
                 {/* Coaching Notes */}
                 <div className="space-y-1">
-                  <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider block">
+                  <span className="text-[11px] font-extrabold uppercase text-slate-600 tracking-wider block">
                     Coaching Notes
                   </span>
                   {activePlayer.note ? (
-                    <p className="text-xs text-gray-700 font-medium bg-slate-50 p-3 rounded-xl border border-gray-200 italic leading-relaxed">
+                    <p className="text-xs text-slate-700 font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 italic leading-relaxed">
                       "{activePlayer.note}"
                     </p>
                   ) : (
-                    <p className="text-xs text-gray-400 font-medium bg-slate-50 p-3 rounded-xl border border-gray-200 italic">
+                    <p className="text-xs text-slate-500 font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 italic">
                       No notes logged for this player. Click Edit Profile to add comments.
                     </p>
                   )}
@@ -1333,8 +1333,8 @@ export default function TeamScreen({
                 <div className="bg-gradient-to-br from-[var(--navy)] via-[#102A43] to-indigo-900 text-white p-5 rounded-2xl border border-indigo-800 shadow-md space-y-4">
                   <div className="flex items-center justify-between border-b border-indigo-800/80 pb-3">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-5 h-5 text-[var(--amber)] animate-pulse" />
-                      <h3 className="text-sm font-black text-[var(--amber)] uppercase tracking-wider">
+                      <Sparkles className="w-5 h-5 text-[var(--amber)]" />
+                      <h3 className="font-display text-sm font-extrabold text-[var(--amber)] uppercase tracking-wider">
                         AFL Positional Rubric & Recommended Fit
                       </h3>
                     </div>
@@ -1419,8 +1419,8 @@ export default function TeamScreen({
               <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-[var(--navy)] via-[#102A43] to-indigo-900">
                   <div className="flex items-center gap-2">
-                    <Award className="w-4.5 h-4.5 text-[var(--amber)]" />
-                    <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                    <Award className="w-4 h-4 text-[var(--amber)]" />
+                    <h3 className="font-display text-sm font-extrabold text-white uppercase tracking-wider">
                       Core Skill Attributes
                     </h3>
                   </div>
@@ -1548,8 +1548,8 @@ export default function TeamScreen({
               <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-[var(--navy)] via-[#102A43] to-indigo-900">
                   <div className="flex items-center gap-2">
-                    <Target className="w-4.5 h-4.5 text-[var(--amber)]" />
-                    <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                    <Target className="w-4 h-4 text-[var(--amber)]" />
+                    <h3 className="font-display text-sm font-extrabold text-white uppercase tracking-wider">
                       Positional Rubric Skills
                     </h3>
                   </div>
@@ -1559,36 +1559,36 @@ export default function TeamScreen({
 
                 <div className="grid grid-cols-2 gap-3 text-xs font-bold text-slate-800">
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Spoiling</span>
-                    <span className="text-sm font-black text-slate-900">{spoiling}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Spoiling</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{spoiling}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Overhead Mark</span>
-                    <span className="text-sm font-black text-slate-900">{overheadMarking}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Overhead Mark</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{overheadMarking}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Crumbing</span>
-                    <span className="text-sm font-black text-slate-900">{crumbing}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Crumbing</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{crumbing}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Pressure Acts</span>
-                    <span className="text-sm font-black text-slate-900">{pressureActs}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Pressure Acts</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{pressureActs}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Ruck Tap</span>
-                    <span className="text-sm font-black text-slate-900">{ruckTap}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Ruck Tap</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{ruckTap}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Leading Timing</span>
-                    <span className="text-sm font-black text-slate-900">{leadingTiming}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Leading Timing</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{leadingTiming}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Snap Goal</span>
-                    <span className="text-sm font-black text-slate-900">{snapGoal}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Snap Goal</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{snapGoal}/10</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] text-slate-400 uppercase block font-extrabold">Def Transition</span>
-                    <span className="text-sm font-black text-slate-900">{defTransition}/10</span>
+                    <span className="text-[11px] text-slate-600 uppercase block font-bold">Def Transition</span>
+                    <span className="text-sm font-black font-mono tabular-nums text-slate-900">{defTransition}/10</span>
                   </div>
                 </div>
               </div>
@@ -1598,8 +1598,8 @@ export default function TeamScreen({
               <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-[var(--navy)] via-[#102A43] to-indigo-900">
                   <div className="flex items-center gap-2">
-                    <Zap className="w-4.5 h-4.5 text-[var(--amber)]" />
-                    <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                    <Zap className="w-4 h-4 text-[var(--amber)]" />
+                    <h3 className="font-display text-sm font-extrabold text-white uppercase tracking-wider">
                       Combine Test Snapshot Results
                     </h3>
                   </div>
@@ -1706,7 +1706,7 @@ export default function TeamScreen({
                     <p><strong className="text-slate-800">Yo-Yo Test:</strong> repeat running ability and recovery between high-intensity efforts.</p>
                     <p><strong className="text-slate-800">2km Time Trial:</strong> aerobic running capacity, competitiveness, and ability to sustain effort.</p>
                   </div>
-                  <p className="text-[10px] text-slate-400 font-semibold">
+                  <p className="text-[11px] text-slate-600 font-semibold leading-relaxed">
                     Faster times are generally better for sprint, agility, and 2km testing; higher results are generally better for jump and Yo-Yo testing. Compare players by age, gender, conditions, and test protocol.
                   </p>
                 </div>
@@ -1719,9 +1719,9 @@ export default function TeamScreen({
                 <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-[var(--navy)] via-[#102A43] to-indigo-900">
                   <div className="flex items-center gap-2">
-                    <TrendingUp className="w-4.5 h-4.5 text-[var(--amber)]" />
+                    <TrendingUp className="w-4 h-4 text-[var(--amber)]" />
                     <div>
-                      <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                      <h3 className="font-display text-sm font-extrabold text-white uppercase tracking-wider">
                         InterchangeIQ Athlete Grade & Testing
                       </h3>
                     </div>
@@ -1877,9 +1877,9 @@ export default function TeamScreen({
               <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-[var(--navy)] via-[#102A43] to-indigo-900">
                   <div className="flex items-center gap-2">
-                    <Clock className="w-4.5 h-4.5 text-[var(--amber)]" />
+                    <Clock className="w-4 h-4 text-[var(--amber)]" />
                     <div>
-                      <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                      <h3 className="font-display text-sm font-extrabold text-white uppercase tracking-wider">
                         Testing History & Recorded Results ({playerRecords.length})
                       </h3>
                     </div>
@@ -1943,7 +1943,7 @@ export default function TeamScreen({
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteAssessment(record.id)}
-                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition border border-slate-200/60 cursor-pointer"
+                                  className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-white rounded-lg transition border border-slate-200/60 cursor-pointer"
                                   title="Delete assessment record"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1954,51 +1954,51 @@ export default function TeamScreen({
                             {/* Key Metric Chips */}
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                               {record.sprint20m && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">20m Sprint</span>
-                                  <span className="font-black text-slate-900">{record.sprint20m}</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">20m Sprint</span>
+                                  <span className="font-black font-mono tabular-nums text-slate-900">{record.sprint20m}</span>
                                 </div>
                               )}
                               {record.agilityTime && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">Agility</span>
-                                  <span className="font-black text-slate-900">{record.agilityTime}</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">Agility</span>
+                                  <span className="font-black font-mono tabular-nums text-slate-900">{record.agilityTime}</span>
                                 </div>
                               )}
                               {record.standingVerticalCm !== undefined && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">Vertical</span>
-                                  <span className="font-black text-slate-900">{record.standingVerticalCm} cm</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">Vertical</span>
+                                  <span className="font-black font-mono tabular-nums text-slate-900">{record.standingVerticalCm} cm</span>
                                 </div>
                               )}
                               {record.timeTrial2km && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">2km Trial</span>
-                                  <span className="font-black text-slate-900">{record.timeTrial2km}</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">2km Trial</span>
+                                  <span className="font-black font-mono tabular-nums text-slate-900">{record.timeTrial2km}</span>
                                 </div>
                               )}
                               {record.yoyoLevel && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">Yo-Yo Test</span>
-                                  <span className="font-black text-slate-900">Lvl {record.yoyoLevel}</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">Yo-Yo Test</span>
+                                  <span className="font-black font-mono tabular-nums text-slate-900">Lvl {record.yoyoLevel}</span>
                                 </div>
                               )}
                               {record.kickDistanceMeters !== undefined && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">Kick Dist</span>
-                                  <span className="font-black text-slate-900">{record.kickDistanceMeters}m</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">Kick Dist</span>
+                                  <span className="font-black font-mono tabular-nums text-slate-900">{record.kickDistanceMeters}m</span>
                                 </div>
                               )}
                               {record.kickAccuracyRating !== undefined && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">Kick Acc</span>
-                                  <span className="font-black text-emerald-700">{record.kickAccuracyRating}/10</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">Kick Acc</span>
+                                  <span className="font-black font-mono tabular-nums text-emerald-700">{record.kickAccuracyRating}/10</span>
                                 </div>
                               )}
                               {record.oppositeFootRating !== undefined && (
-                                <div className="bg-white p-2 rounded-lg border border-slate-200/70">
-                                  <span className="text-[9px] text-slate-400 font-extrabold uppercase block">Opp Foot</span>
-                                  <span className="font-black text-indigo-700">{record.oppositeFootRating}/10</span>
+                                <div className="bg-white p-2 rounded-lg border border-slate-200/80">
+                                  <span className="text-[10px] text-slate-600 font-bold uppercase block">Opp Foot</span>
+                                  <span className="font-black font-mono tabular-nums text-indigo-700">{record.oppositeFootRating}/10</span>
                                 </div>
                               )}
                             </div>
@@ -2247,7 +2247,7 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-lg font-black text-white tracking-tight flex items-center gap-2">
+                        <h2 className="font-display text-lg font-extrabold text-white tracking-tight flex items-center gap-2">
                           <span>{teamName || 'Active Team View'}</span>
                           {activeJumper && (
                             <img src={activeJumper} alt="Jumper" className="w-6 h-6 object-contain rounded border border-slate-700 shrink-0" title="Official Team Jumper" />
@@ -2272,7 +2272,7 @@ export default function TeamScreen({
                           </button>
                         )}
                       </div>
-                      <p className="text-xs text-slate-400 font-semibold">Squad Summary & Performance Metrics</p>
+                      <p className="text-xs text-slate-300 font-semibold">Squad Summary & Performance Metrics</p>
                     </div>
                   </div>
                   {onNavigateTab && (
@@ -2298,14 +2298,14 @@ export default function TeamScreen({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {/* Squad Count */}
               <div className="bg-slate-900/80 border border-slate-800 p-3.5 rounded-xl space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                   <span>Total Roster</span>
                   <Users className="w-4 h-4 text-blue-400" />
                 </div>
-                <div className="text-2xl font-black text-white">
-                  {squadCount} <span className="text-xs text-slate-400 font-semibold">Players</span>
+                <div className="text-2xl font-black font-mono tabular-nums text-white">
+                  {squadCount} <span className="font-sans text-xs text-slate-300 font-semibold">Players</span>
                 </div>
-                <div className="flex flex-wrap gap-1 pt-1 text-[9px] font-extrabold">
+                <div className="flex flex-wrap gap-1 pt-1 text-[10px] font-extrabold">
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                     {availableCount} Avail
                   </span>
@@ -2324,14 +2324,14 @@ export default function TeamScreen({
 
               {/* Games Record */}
               <div className="bg-slate-900/80 border border-slate-800 p-3.5 rounded-xl space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                   <span>Match Record</span>
                   <Trophy className="w-4 h-4 text-amber-400" />
                 </div>
-                <div className="text-2xl font-black text-white">
-                  {totalGames} <span className="text-xs text-slate-400 font-semibold">Games</span>
+                <div className="text-2xl font-black font-mono tabular-nums text-white">
+                  {totalGames} <span className="font-sans text-xs text-slate-300 font-semibold">Games</span>
                 </div>
-                <div className="flex flex-wrap gap-1 pt-1 text-[9px] font-extrabold">
+                <div className="flex flex-wrap gap-1 pt-1 text-[10px] font-extrabold">
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                     {winsCount} Wins
                   </span>
@@ -2348,28 +2348,28 @@ export default function TeamScreen({
 
               {/* Starter Slots / Field */}
               <div className="bg-slate-900/80 border border-slate-800 p-3.5 rounded-xl space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                   <span>Field / Bench</span>
                   <Shield className="w-4 h-4 text-indigo-400" />
                 </div>
-                <div className="text-2xl font-black text-white">
-                  {activeOnFieldCount} <span className="text-xs text-slate-400 font-semibold">Field</span> / {activeOnBenchCount} <span className="text-xs text-slate-400 font-semibold">Bench</span>
+                <div className="text-2xl font-black font-mono tabular-nums text-white">
+                  {activeOnFieldCount} <span className="font-sans text-xs text-slate-300 font-semibold">Field</span> / {activeOnBenchCount} <span className="font-sans text-xs text-slate-300 font-semibold">Bench</span>
                 </div>
-                <div className="text-[10px] font-bold text-indigo-300 pt-1">
+                <div className="text-[11px] font-bold text-indigo-200 pt-1">
                   {activeOnFieldCount}/18 Starter Slots Set
                 </div>
               </div>
 
               {/* Lineups Saved */}
               <div className="bg-slate-900/80 border border-slate-800 p-3.5 rounded-xl space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                   <span>Lineup Presets</span>
                   <Layers className="w-4 h-4 text-cyan-400" />
                 </div>
-                <div className="text-2xl font-black text-white">
-                  {lineupsCount} <span className="text-xs text-slate-400 font-semibold">Presets</span>
+                <div className="text-2xl font-black font-mono tabular-nums text-white">
+                  {lineupsCount} <span className="font-sans text-xs text-slate-300 font-semibold">Presets</span>
                 </div>
-                <div className="text-[10px] font-bold text-cyan-300 pt-1">
+                <div className="text-[11px] font-bold text-cyan-200 pt-1">
                   Ready for Game Day
                 </div>
               </div>
@@ -2381,8 +2381,8 @@ export default function TeamScreen({
           {/* Top Action Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[var(--line)] shadow-sm">
             <div>
-              <h2 className="text-xl font-black text-[var(--navy)] tracking-tight">Team Squad ({players.length})</h2>
-              <p className="text-xs text-[var(--muted)] font-semibold mt-1">
+              <h2 className="font-display text-xl font-extrabold text-[var(--navy)] tracking-tight">Team Squad ({players.length})</h2>
+              <p className="text-xs text-slate-600 font-semibold mt-1">
                 Click any player card to view their full profile details, positions, and live match heatmaps.
               </p>
             </div>
@@ -2427,7 +2427,7 @@ export default function TeamScreen({
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
               {/* Search Box */}
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -2438,7 +2438,7 @@ export default function TeamScreen({
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 text-xs font-bold cursor-pointer"
                   >
                     ×
                   </button>
@@ -2531,11 +2531,11 @@ export default function TeamScreen({
                         </span>
 
                         {p.positions && p.positions.length > 0 ? (
-                          <span className="text-[9px] font-extrabold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                          <span className="text-[10px] font-extrabold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                             {p.positions.map(normalizePosition).join(', ')}
                           </span>
                         ) : (
-                          <span className="text-[9px] text-gray-400 font-medium italic">No preferred pos</span>
+                          <span className="text-[10px] text-slate-500 font-medium italic">No preferred pos</span>
                         )}
 
                         {heightGrade ? (
@@ -2613,7 +2613,7 @@ export default function TeamScreen({
       {showAddEditModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[2000] flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-lg border border-[var(--line)] shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
-            <h3 className="text-lg font-black text-[var(--navy)] border-b border-gray-100 pb-2">
+            <h3 className="font-display text-lg font-extrabold text-[var(--navy)] border-b border-slate-100 pb-2">
               {editingPlayer ? 'Edit Player' : 'Register New Player'}
             </h3>
 
@@ -2623,11 +2623,11 @@ export default function TeamScreen({
               </p>
             )}
 
-            <div className="space-y-4 text-xs font-semibold text-gray-600">
+            <div className="space-y-4 text-xs font-semibold text-slate-600">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Name */}
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <label className="block mb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                     Full Name *
                   </label>
                   <input
@@ -2635,13 +2635,13 @@ export default function TeamScreen({
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                     placeholder="e.g. Liam Ryan"
-                    className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
+                    className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
                   />
                 </div>
 
                 {/* Nickname */}
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <label className="block mb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                     Nickname (e.g. "Flyer")
                   </label>
                   <input
@@ -2649,7 +2649,7 @@ export default function TeamScreen({
                     value={formNick}
                     onChange={(e) => setFormNick(e.target.value)}
                     placeholder="e.g. Flash"
-                    className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
+                    className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
                   />
                 </div>
               </div>
@@ -2657,7 +2657,7 @@ export default function TeamScreen({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {/* Jumper Number */}
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <label className="block mb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                     Jumper Number *
                   </label>
                   <input
@@ -2665,19 +2665,19 @@ export default function TeamScreen({
                     value={formNumber}
                     onChange={(e) => setFormNumber(e.target.value)}
                     placeholder="e.g. 9"
-                    className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
+                    className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
                   />
                 </div>
 
                 {/* Primary Zone */}
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <label className="block mb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                     Primary Zone
                   </label>
                   <select
                     value={formPrimaryZone}
                     onChange={(e) => setFormPrimaryZone(e.target.value)}
-                    className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
+                    className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
                   >
                     <option value="FWD">FWD (Forwards)</option>
                     <option value="MID">MID (Midfielders)</option>
@@ -2688,7 +2688,7 @@ export default function TeamScreen({
 
                 {/* Status */}
                 <div>
-                  <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  <label className="block mb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                     Squad Status
                   </label>
                   <select
@@ -2752,31 +2752,31 @@ export default function TeamScreen({
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block mb-1 text-[9px] font-black uppercase text-slate-500">Height (cm)</label>
+                    <label className="block mb-1 text-[11px] font-bold uppercase text-slate-600">Height (cm)</label>
                     <input
                       type="number"
                       value={formHeightCm}
                       onChange={(e) => setFormHeightCm(e.target.value)}
                       placeholder="0 = not recorded"
-                      className="w-full p-2 border border-gray-200 bg-white rounded-xl text-xs font-bold text-slate-800"
+                      className="w-full p-2 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="block mb-1 text-[9px] font-black uppercase text-slate-500">Weight (kg)</label>
+                    <label className="block mb-1 text-[11px] font-bold uppercase text-slate-600">Weight (kg)</label>
                     <input
                       type="number"
                       value={formWeightKg}
                       onChange={(e) => setFormWeightKg(e.target.value)}
                       placeholder="75"
-                      className="w-full p-2 border border-gray-200 bg-white rounded-xl text-xs font-bold text-slate-800"
+                      className="w-full p-2 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="block mb-1 text-[9px] font-black uppercase text-slate-500">Preferred Foot</label>
+                    <label className="block mb-1 text-[11px] font-bold uppercase text-slate-600">Preferred Foot</label>
                     <select
                       value={formPreferredFoot}
                       onChange={(e) => setFormPreferredFoot(e.target.value as any)}
-                      className="w-full p-2 border border-gray-200 bg-white rounded-xl text-xs font-bold text-slate-800"
+                      className="w-full p-2 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-800"
                     >
                       <option value="Right">Right</option>
                       <option value="Left">Left</option>
@@ -2784,22 +2784,22 @@ export default function TeamScreen({
                     </select>
                   </div>
                   <div>
-                    <label className="block mb-1 text-[9px] font-black uppercase text-slate-500">Gender</label>
+                    <label className="block mb-1 text-[11px] font-bold uppercase text-slate-600">Gender</label>
                     <select
                       value={formGender}
                       onChange={(e) => setFormGender(e.target.value as any)}
-                      className="w-full p-2 border border-gray-200 bg-white rounded-xl text-xs font-bold text-slate-800"
+                      className="w-full p-2 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-800"
                     >
                       <option value="Female">Female</option>
                       <option value="Male">Male</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block mb-1 text-[9px] font-black uppercase text-slate-500">Age Bracket</label>
+                    <label className="block mb-1 text-[11px] font-bold uppercase text-slate-600">Age Bracket</label>
                     <select
                       value={formAgeGroup}
                       onChange={(e) => setFormAgeGroup(e.target.value as any)}
-                      className="w-full p-2 border border-gray-200 bg-white rounded-xl text-xs font-bold text-slate-800"
+                      className="w-full p-2 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-800"
                     >
                       <option value="U10">U10</option>
                       <option value="U12">U12</option>
@@ -2819,24 +2819,24 @@ export default function TeamScreen({
                       </span>
                     </div>
                   ) : (
-                    <p className="text-[10px] text-slate-500 font-semibold">Height classification unavailable for this gender/age bracket combination.</p>
+                    <p className="text-[11px] text-slate-600 font-semibold">Height classification unavailable for this gender/age bracket combination.</p>
                   )
                 ) : (
                   <div>
-                    <label className="block mb-1 text-[9px] font-black uppercase text-slate-500">
+                    <label className="block mb-1 text-[11px] font-bold uppercase text-slate-600">
                       Grouping Flag (height unknown — set manually)
                     </label>
                     <select
                       value={formHeightGroupOverride}
                       onChange={(e) => setFormHeightGroupOverride(e.target.value as any)}
-                      className="w-full p-2 border border-gray-200 bg-white rounded-xl text-xs font-bold text-slate-800"
+                      className="w-full p-2 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-800"
                     >
                       <option value="">Not set</option>
                       <option value="Small">Small</option>
                       <option value="Medium">Medium</option>
                       <option value="Tall">Tall</option>
                     </select>
-                    <p className="text-[9px] text-slate-500 font-semibold mt-1">Enter a height above to auto-calculate this instead — it always takes priority over the manual flag.</p>
+                    <p className="text-[11px] text-slate-600 font-medium mt-1">Enter a height above to auto-calculate this instead — it always takes priority over the manual flag.</p>
                   </div>
                 )}
               </div>
@@ -2890,13 +2890,13 @@ export default function TeamScreen({
 
                 {/* Preset buttons */}
                 <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                  <span className="text-[9px] font-black uppercase text-gray-400">Quick Presets:</span>
+                  <span className="text-[10px] font-extrabold uppercase text-slate-600">Quick Presets:</span>
                   {Object.keys(POSITION_GROUPS).map((groupName) => (
                     <button
                       key={`preset-${groupName}`}
                       type="button"
                       onClick={() => handleSelectZonePreset(groupName)}
-                      className="px-2 py-0.5 text-[9px] font-bold bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-800 rounded-md border border-slate-200 transition cursor-pointer"
+                      className="px-2 py-0.5 text-[10px] font-bold bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-800 rounded-md border border-slate-200 transition cursor-pointer"
                     >
                       + All {groupName}
                     </button>
@@ -2907,9 +2907,9 @@ export default function TeamScreen({
                 <div className="space-y-3 max-h-52 overflow-y-auto border border-slate-200/80 p-2.5 rounded-xl bg-white mt-1">
                   {Object.keys(POSITION_GROUPS).map((groupName) => (
                     <div key={groupName} className="space-y-1">
-                      <div className="flex items-center justify-between border-b border-gray-100 pb-0.5">
-                        <b className="text-[10px] font-black uppercase text-slate-500">{groupName} Zone</b>
-                        <span className="text-[9px] text-gray-400 font-semibold">{POSITION_GROUPS[groupName].length} positions</span>
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-0.5">
+                        <b className="text-[11px] font-extrabold uppercase text-slate-600">{groupName} Zone</b>
+                        <span className="text-[10px] text-slate-500 font-semibold">{POSITION_GROUPS[groupName].length} positions</span>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
                         {POSITION_GROUPS[groupName].map((pos) => {
@@ -2931,11 +2931,11 @@ export default function TeamScreen({
                                 <span className="font-black text-xs">{norm}</span>
                                 {isSel && <Check className="w-3 h-3 stroke-[3] text-white" />}
                               </div>
-                              <span className={`text-[9px] truncate font-medium ${isSel ? 'text-blue-100' : 'text-slate-500'}`}>
+                              <span className={`text-[10px] truncate font-medium ${isSel ? 'text-blue-100' : 'text-slate-600'}`}>
                                 {fullName}
                               </span>
                               {POSITION_HEIGHT_FACTOR[norm] && (
-                                <span className={`text-[8px] font-black uppercase mt-0.5 ${isSel ? 'text-blue-100' : 'text-slate-400'}`}>
+                                <span className={`text-[9px] font-bold uppercase mt-0.5 ${isSel ? 'text-blue-100' : 'text-slate-500'}`}>
                                   📏 {POSITION_HEIGHT_FACTOR[norm]}
                                 </span>
                               )}
@@ -2950,7 +2950,7 @@ export default function TeamScreen({
 
               {/* Notes */}
               <div>
-                <label className="block mb-1 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                <label className="block mb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                   Coaching Notes / Remarks
                 </label>
                 <input
@@ -2958,7 +2958,7 @@ export default function TeamScreen({
                   value={formNote}
                   onChange={(e) => setFormNote(e.target.value)}
                   placeholder="e.g. strong tackling technique, work on left foot"
-                  className="w-full p-2.5 border border-gray-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
+                  className="w-full p-2.5 border border-slate-200 bg-white rounded-xl focus:outline-none text-sm font-bold text-[var(--ink)]"
                 />
               </div>
             </div>
@@ -2994,10 +2994,10 @@ export default function TeamScreen({
               <div className="flex items-center gap-2">
                 <Sliders className="w-5 h-5 text-emerald-600" />
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
+                  <h3 className="font-display text-base font-extrabold text-slate-900">
                     Adjust Static Attributes — {activePlayer.name}
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-slate-600 font-medium">
                     Static attributes represent the baseline skill profile used across team rubrics and lineup recommendations.
                   </p>
                 </div>
@@ -3005,7 +3005,7 @@ export default function TeamScreen({
               <button
                 type="button"
                 onClick={() => setShowAdjustAttributesModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold p-1 cursor-pointer"
+                className="text-slate-500 hover:text-slate-800 font-bold p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3159,91 +3159,91 @@ export default function TeamScreen({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold">
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Spoiling</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Spoiling</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrSpoiling}
                       onChange={(e) => setAttrSpoiling(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Overhead Mark</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Overhead Mark</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrOverheadMarking}
                       onChange={(e) => setAttrOverheadMarking(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Crumbing</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Crumbing</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrCrumbing}
                       onChange={(e) => setAttrCrumbing(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Pressure Acts</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Pressure Acts</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrPressureActs}
                       onChange={(e) => setAttrPressureActs(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Ruck Tap</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Ruck Tap</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrRuckTap}
                       onChange={(e) => setAttrRuckTap(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Leading Timing</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Leading Timing</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrLeadingTiming}
                       onChange={(e) => setAttrLeadingTiming(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Snap Goal</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Snap Goal</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrSnapGoal}
                       onChange={(e) => setAttrSnapGoal(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-500 uppercase block mb-1">Def Transition</label>
+                    <label className="text-[11px] text-slate-600 uppercase block mb-1">Def Transition</label>
                     <input
                       type="number"
                       min="1"
                       max="10"
                       value={attrDefTransition}
                       onChange={(e) => setAttrDefTransition(Number(e.target.value))}
-                      className="w-full p-2 bg-slate-50 border rounded-xl font-black text-slate-800"
+                      className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-slate-800"
                     />
                   </div>
                 </div>
@@ -3293,10 +3293,10 @@ export default function TeamScreen({
               <div className="flex items-center gap-2">
                 <Zap className="w-5 h-5 text-amber-500" />
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
+                  <h3 className="font-display text-base font-extrabold text-slate-900">
                     Log Combine Test Snapshot
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-slate-600 font-medium">
                     Record point-in-time physical combine test benchmark.
                   </p>
                 </div>
@@ -3304,7 +3304,7 @@ export default function TeamScreen({
               <button
                 type="button"
                 onClick={() => setShowCombineModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold p-1 cursor-pointer"
+                className="text-slate-500 hover:text-slate-800 font-bold p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3316,57 +3316,57 @@ export default function TeamScreen({
 
             <div className="space-y-3 text-xs font-bold text-slate-800">
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">🏃 20m Sprint (e.g. 3.15s)</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">🏃 20m Sprint (e.g. 3.15s)</label>
                 <input
                   type="text"
                   value={combineSprint}
                   onChange={(e) => setCombineSprint(e.target.value)}
                   placeholder="3.15s"
-                  className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs font-bold text-slate-800"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">⚡ Agility Test (e.g. 8.40s)</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">⚡ Agility Test (e.g. 8.40s)</label>
                 <input
                   type="text"
                   value={combineAgility}
                   onChange={(e) => setCombineAgility(e.target.value)}
                   placeholder="8.40s"
-                  className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs font-bold text-slate-800"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">🦘 Standing Vertical Jump (cm)</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">🦘 Standing Vertical Jump (cm)</label>
                 <input
                   type="number"
                   value={combineVertical}
                   onChange={(e) => setCombineVertical(e.target.value)}
                   placeholder="55"
-                  className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs font-bold text-slate-800"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">🏃‍♂️ 2km Time Trial (e.g. 08:15)</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">🏃‍♂️ 2km Time Trial (e.g. 08:15)</label>
                 <input
                   type="text"
                   value={combineTimeTrial}
                   onChange={(e) => setCombineTimeTrial(e.target.value)}
                   placeholder="08:15"
-                  className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs font-bold text-slate-800"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">🔊 Yo-Yo Recovery Test (Level)</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">🔊 Yo-Yo Recovery Test (Level)</label>
                 <input
                   type="text"
                   value={combineYoyo}
                   onChange={(e) => setCombineYoyo(e.target.value)}
                   placeholder="16.5"
-                  className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs font-bold text-slate-800"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
                 />
               </div>
             </div>
@@ -3407,10 +3407,10 @@ export default function TeamScreen({
                   <TrendingUp className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
+                  <h3 className="font-display text-base font-extrabold text-slate-900">
                     {editingAssessmentRecord ? 'Edit Skill Assessment Record' : `Record Skill & Benchmark Test: ${activePlayer.name}`}
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-slate-600 font-medium">
                     #{activePlayer.number} • {activePlayer.gender} {activePlayer.ageGroup} • {activePlayer.primaryZone}
                   </p>
                 </div>
@@ -3421,7 +3421,7 @@ export default function TeamScreen({
                   setShowAddAssessmentModal(false);
                   setEditingAssessmentRecord(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 font-bold p-1 cursor-pointer"
+                className="text-slate-500 hover:text-slate-800 font-bold p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3431,12 +3431,12 @@ export default function TeamScreen({
             {liveInterchangeIqGrade && (
               <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-3.5 rounded-2xl border border-indigo-900/60 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Sparkles className="w-4.5 h-4.5 text-[var(--amber)] animate-pulse" />
+                  <Sparkles className="w-4 h-4 text-[var(--amber)]" />
                   <div>
-                    <span className="text-[10px] font-extrabold text-indigo-300 uppercase tracking-wider block">
+                    <span className="text-[11px] font-extrabold text-indigo-200 uppercase tracking-wider block">
                       Live Projected InterchangeIQ
                     </span>
-                    <span className="text-lg font-black text-white">
+                    <span className="text-lg font-black font-mono tabular-nums text-white">
                       {liveInterchangeIqGrade.overallScore.toFixed(1)} / 5.0 Rating
                     </span>
                   </div>
@@ -3459,7 +3459,7 @@ export default function TeamScreen({
             {/* Assessment Meta: Date, Season, Test Type */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-bold text-slate-800 bg-slate-50 p-3 rounded-2xl border border-slate-200">
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">📅 Test Date</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">📅 Test Date</label>
                 <input
                   type="date"
                   value={assessFormDate}
@@ -3468,7 +3468,7 @@ export default function TeamScreen({
                 />
               </div>
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">🏷️ Season / Phase Label</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">🏷️ Season / Phase Label</label>
                 <input
                   type="text"
                   value={assessFormSeasonLabel}
@@ -3478,7 +3478,7 @@ export default function TeamScreen({
                 />
               </div>
               <div>
-                <label className="block text-[10px] text-slate-500 uppercase mb-1">📋 Assessment Type</label>
+                <label className="block text-[11px] text-slate-600 uppercase mb-1">📋 Assessment Type</label>
                 <select
                   value={assessFormAssessmentType}
                   onChange={(e) => setAssessFormAssessmentType(e.target.value as any)}
@@ -3571,7 +3571,7 @@ export default function TeamScreen({
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-bold text-slate-800">
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">🏃 20m Sprint (e.g. 3.45s)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">🏃 20m Sprint (e.g. 3.45s)</label>
                       <input
                         type="text"
                         value={assessFormSprint}
@@ -3581,7 +3581,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">⚡ Agility Run (e.g. 8.90s)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">⚡ Agility Run (e.g. 8.90s)</label>
                       <input
                         type="text"
                         value={assessFormAgility}
@@ -3591,7 +3591,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">🦘 Standing Vertical Jump (cm)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">🦘 Standing Vertical Jump (cm)</label>
                       <input
                         type="number"
                         value={assessFormVertical}
@@ -3601,7 +3601,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">🏃‍♂️ 2km Time Trial (e.g. 08:45)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">🏃‍♂️ 2km Time Trial (e.g. 08:45)</label>
                       <input
                         type="text"
                         value={assessFormTimeTrial}
@@ -3611,7 +3611,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">🔊 Yo-Yo Recovery Test (Level)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">🔊 Yo-Yo Recovery Test (Level)</label>
                       <input
                         type="text"
                         value={assessFormYoyo}
@@ -3622,8 +3622,8 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">🏃 General Fitness & Work Rate</label>
-                        <span className="text-emerald-700 font-black">{assessFormFitnessRating}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">🏃 General Fitness & Work Rate</label>
+                        <span className="text-emerald-700 font-black font-mono tabular-nums">{assessFormFitnessRating}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3647,7 +3647,7 @@ export default function TeamScreen({
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-bold text-slate-800">
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">🦶 Preferred Foot</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">🦶 Preferred Foot</label>
                       <select
                         value={assessFormPreferredFoot}
                         onChange={(e) => setAssessFormPreferredFoot(e.target.value as any)}
@@ -3659,7 +3659,7 @@ export default function TeamScreen({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">👟 Kick Distance (Meters)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">👟 Kick Distance (Meters)</label>
                       <input
                         type="number"
                         value={assessFormKickDistance}
@@ -3670,8 +3670,8 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">⚡ Kick Accuracy</label>
-                        <span className="text-emerald-700 font-black">{assessFormKickAccuracy}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">⚡ Kick Accuracy</label>
+                        <span className="text-emerald-700 font-black font-mono tabular-nums">{assessFormKickAccuracy}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3684,8 +3684,8 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">🦵 Opposite Foot Competency</label>
-                        <span className="text-indigo-700 font-black">{assessFormOppositeFoot}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">🦵 Opposite Foot Competency</label>
+                        <span className="text-indigo-700 font-black font-mono tabular-nums">{assessFormOppositeFoot}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3710,8 +3710,8 @@ export default function TeamScreen({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-bold text-slate-800">
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">🤾 Handball Speed & Accuracy</label>
-                        <span className="text-emerald-700 font-black">{assessFormHandball}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">🤾 Handball Speed & Accuracy</label>
+                        <span className="text-emerald-700 font-black font-mono tabular-nums">{assessFormHandball}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3724,8 +3724,8 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">🤲 Marking (Chest & Overhead)</label>
-                        <span className="text-purple-700 font-black">{assessFormMarking}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">🤲 Marking (Chest & Overhead)</label>
+                        <span className="text-purple-700 font-black font-mono tabular-nums">{assessFormMarking}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3738,8 +3738,8 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">🛡️ Tackling & Defensive Pressure</label>
-                        <span className="text-amber-700 font-black">{assessFormTackling}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">🛡️ Tackling & Defensive Pressure</label>
+                        <span className="text-amber-700 font-black font-mono tabular-nums">{assessFormTackling}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3752,8 +3752,8 @@ export default function TeamScreen({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[10px] text-slate-500 uppercase">🧠 Game Sense & Decision Speed</label>
-                        <span className="text-indigo-700 font-black">{assessFormGameSense}/10</span>
+                        <label className="text-[11px] text-slate-600 uppercase">🧠 Game Sense & Decision Speed</label>
+                        <span className="text-indigo-700 font-black font-mono tabular-nums">{assessFormGameSense}/10</span>
                       </div>
                       <input
                         type="range"
@@ -3777,7 +3777,7 @@ export default function TeamScreen({
                   </h4>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-bold text-slate-800">
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Spoiling ({assessFormSpoiling}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Spoiling ({assessFormSpoiling}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3788,7 +3788,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Overhead Mark ({assessFormOverheadMarking}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Overhead Mark ({assessFormOverheadMarking}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3799,7 +3799,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Crumbing ({assessFormCrumbing}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Crumbing ({assessFormCrumbing}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3810,7 +3810,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Pressure Acts ({assessFormPressureActs}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Pressure Acts ({assessFormPressureActs}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3821,7 +3821,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Ruck Tap ({assessFormRuckTap}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Ruck Tap ({assessFormRuckTap}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3832,7 +3832,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Leading Timing ({assessFormLeadingTiming}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Leading Timing ({assessFormLeadingTiming}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3843,7 +3843,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Snap Goal ({assessFormSnapGoal}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Snap Goal ({assessFormSnapGoal}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3854,7 +3854,7 @@ export default function TeamScreen({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-slate-500 uppercase mb-1">Def Transition ({assessFormDefensiveTransition}/10)</label>
+                      <label className="block text-[11px] text-slate-600 uppercase mb-1">Def Transition ({assessFormDefensiveTransition}/10)</label>
                       <input
                         type="range"
                         min="1"
@@ -3872,7 +3872,7 @@ export default function TeamScreen({
               {(assessmentEntryTaskMode === 'goals' || assessmentEntryTaskMode === 'all') && (
                 <div className="space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                   <div>
-                    <label className="block text-[10px] text-slate-500 uppercase mb-1">🎯 Development Target / Goals</label>
+                    <label className="block text-[11px] text-slate-600 uppercase mb-1">🎯 Development Target / Goals</label>
                     <textarea
                       value={assessFormGoals}
                       onChange={(e) => setAssessFormGoals(e.target.value)}
@@ -3881,7 +3881,7 @@ export default function TeamScreen({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-slate-500 uppercase mb-1">📝 Coach Review Notes</label>
+                    <label className="block text-[11px] text-slate-600 uppercase mb-1">📝 Coach Review Notes</label>
                     <textarea
                       value={assessFormNotes}
                       onChange={(e) => setAssessFormNotes(e.target.value)}

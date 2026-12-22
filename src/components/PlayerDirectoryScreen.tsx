@@ -138,7 +138,7 @@ export default function PlayerDirectoryScreen({
           </div>
           <div className="min-w-0">
             <h1 className="text-lg font-black text-white tracking-tight">Player Lookup</h1>
-            <p className="text-xs text-slate-400 font-semibold">Search players across the squads you coach.</p>
+            <p className="text-xs text-slate-300 font-semibold">Search players across the squads you coach.</p>
           </div>
         </div>
         <button
@@ -162,13 +162,13 @@ export default function PlayerDirectoryScreen({
 
       <div className="bg-white border border-[var(--line)] rounded-2xl p-3 shadow-xs flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by name, nickname, or number..."
-            className="w-full pl-9 pr-3 py-2.5 border border-gray-200 bg-white rounded-xl text-sm font-bold text-[var(--ink)] focus:outline-none"
+            className="w-full pl-9 pr-3 py-2.5 border border-gray-200 bg-white rounded-xl text-sm font-bold text-[var(--ink)] placeholder:text-slate-500 focus:outline-none"
           />
         </div>
         <select
@@ -184,12 +184,12 @@ export default function PlayerDirectoryScreen({
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-sm font-bold text-gray-400">
+        <div className="flex items-center justify-center gap-2 py-12 text-sm font-bold text-slate-600">
           <Loader2 className="w-4 h-4 animate-spin" />
           Loading your players...
         </div>
       ) : filteredEntries.length === 0 ? (
-        <div className="p-6 text-center text-sm text-gray-500 font-semibold">
+        <div className="p-6 text-center text-sm text-slate-600 font-semibold">
           No players match your search.
         </div>
       ) : (
@@ -198,21 +198,21 @@ export default function PlayerDirectoryScreen({
             <button
               key={player.id}
               onClick={() => setSelectedPlayerId(player.id)}
-              className="text-left p-3.5 bg-white border border-[var(--line)] rounded-2xl hover:border-blue-300 hover:shadow-md transition-all flex items-center gap-3"
+              className="text-left p-3.5 bg-white border border-[var(--line)] rounded-2xl hover:border-blue-300 hover:shadow-md transition-all flex items-center gap-3 cursor-pointer"
             >
-              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 font-black flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 font-black font-mono tabular-nums flex items-center justify-center shrink-0">
                 {player.number || '-'}
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-black text-[var(--ink)] truncate">
                   {player.name}
-                  {player.nick && <span className="text-gray-400 font-bold"> "{player.nick}"</span>}
+                  {player.nick && <span className="text-slate-600 font-bold"> "{player.nick}"</span>}
                 </p>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {teamIds.map((tid) => (
                     <span
                       key={tid}
-                      className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                      className={`text-[11px] font-black uppercase px-1.5 py-0.5 rounded ${
                         tid === activeTeamId
                           ? 'bg-blue-100 text-blue-800'
                           : 'bg-slate-100 text-slate-700'
@@ -259,10 +259,10 @@ export default function PlayerDirectoryScreen({
                         {selectedEntry.player.nick && <span className="text-[var(--amber)] text-xs font-bold">({selectedEntry.player.nick})</span>}
                       </h2>
                       <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                        <span className="px-2 py-0.5 text-[9px] font-black rounded uppercase border bg-blue-500/20 text-blue-200 border-blue-400/30">
+                        <span className="px-2 py-0.5 text-[11px] font-black rounded uppercase border bg-blue-500/20 text-blue-200 border-blue-400/30">
                           {selectedEntry.player.primaryZone || 'Squad'} Zone
                         </span>
-                        <span className={`px-2 py-0.5 text-[9px] font-black rounded-md uppercase border ${
+                        <span className={`px-2 py-0.5 text-[11px] font-black rounded-md uppercase border ${
                           selectedEntry.player.status === 'available' ? 'bg-green-500/20 text-emerald-200 border-emerald-400/30' :
                           selectedEntry.player.status === 'injured' ? 'bg-red-500/20 text-red-200 border-red-400/30' :
                           selectedEntry.player.status === 'other_team' ? 'bg-purple-500/20 text-purple-200 border-purple-400/30' : 'bg-amber-500/20 text-[var(--amber)] border-[var(--amber)]/30'
@@ -289,7 +289,7 @@ export default function PlayerDirectoryScreen({
                       <UserSearch className="w-4 h-4 text-[var(--amber)]" />
                       <h3 className="text-sm font-black text-white uppercase tracking-wider">Physical Details & Bio</h3>
                     </div>
-                    <span className="text-[10px] font-black uppercase text-indigo-200">Read-only</span>
+                    <span className="text-[11px] font-black uppercase text-indigo-200">Read-only</span>
                   </div>
                   <div className="p-5 space-y-4">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -300,29 +300,29 @@ export default function PlayerDirectoryScreen({
                         ['Gender & Age', `${selectedEntry.player.gender || '—'} ${selectedEntry.player.ageGroup || '—'}`],
                       ].map(([label, value]) => (
                         <div key={label} className="bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-center">
-                          <span className="text-[10px] font-extrabold text-slate-400 uppercase block">{label}</span>
+                          <span className="text-[11px] font-extrabold text-slate-600 uppercase block">{label}</span>
                           <span className="text-sm font-black text-slate-900 mt-1 block">{value}</span>
                         </div>
                       ))}
                     </div>
 
                     <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                      <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider block">Preferred Positions & Primary Zone</span>
+                      <span className="text-[11px] font-black uppercase text-slate-600 tracking-wider block">Preferred Positions & Primary Zone</span>
                       <div className="flex flex-wrap gap-1.5">
                         {(selectedEntry.player.positions || []).length > 0 ? selectedEntry.player.positions!.map((pos) => {
                           const normalized = normalizePosition(pos);
-                          return <span key={pos} className="px-2.5 py-1 bg-white border border-blue-200 text-blue-900 rounded-lg text-xs font-black shadow-2xs"><span className="bg-blue-600 text-white px-1.5 py-0.5 rounded text-[10px] mr-1.5">{normalized}</span>{POSITION_FULL_NAMES[normalized] || normalized}</span>;
-                        }) : <span className="text-xs text-gray-400 italic">No positions recorded.</span>}
+                          return <span key={pos} className="px-2.5 py-1 bg-white border border-blue-200 text-blue-900 rounded-lg text-xs font-black shadow-2xs"><span className="bg-blue-600 text-white px-1.5 py-0.5 rounded text-[11px] mr-1.5">{normalized}</span>{POSITION_FULL_NAMES[normalized] || normalized}</span>;
+                        }) : <span className="text-xs text-slate-600 italic">No positions recorded.</span>}
                       </div>
                     </div>
 
                     <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-xl">
-                      <span className="text-[10px] font-black uppercase text-blue-800 tracking-wider block">Squad Selection Status</span>
+                      <span className="text-[11px] font-black uppercase text-blue-800 tracking-wider block">Squad Selection Status</span>
                       <p className="text-xs text-amber-800 font-bold mt-1 capitalize">{selectedEntry.player.status === 'other_team' ? 'Playing for another team' : selectedEntry.player.status}</p>
                     </div>
 
                     <div className="space-y-1">
-                      <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider block">Coaching Notes</span>
+                      <span className="text-[11px] font-black uppercase text-slate-600 tracking-wider block">Coaching Notes</span>
                       <p className="text-xs text-gray-700 font-medium bg-slate-50 p-3 rounded-xl border border-gray-200 italic leading-relaxed">
                         {selectedEntry.player.note ? `"${selectedEntry.player.note}"` : 'No notes logged for this player.'}
                       </p>
@@ -337,8 +337,8 @@ export default function PlayerDirectoryScreen({
                   <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {selectedSquadRows.map(({ teamId, player }) => (
                       <div key={teamId} className="bg-slate-50 border border-slate-200/80 p-3 rounded-xl">
-                        <div className="flex items-center justify-between gap-3"><span className="text-xs font-black text-slate-900 truncate">{teamName(teamId)}</span><span className="text-[10px] font-black uppercase text-slate-500">{player.status}</span></div>
-                        <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] font-bold text-slate-600"><span>On field: {Math.floor((player.active || 0) / 60)}m</span><span>Bench: {Math.floor((player.bench || 0) / 60)}m</span></div>
+                        <div className="flex items-center justify-between gap-3"><span className="text-xs font-black text-slate-900 truncate">{teamName(teamId)}</span><span className="text-[11px] font-black uppercase text-slate-600">{player.status}</span></div>
+                        <div className="grid grid-cols-2 gap-2 mt-2 text-[11px] font-bold text-slate-600"><span>On field: {Math.floor((player.active || 0) / 60)}m</span><span>Bench: {Math.floor((player.bench || 0) / 60)}m</span></div>
                       </div>
                     ))}
                   </div>
@@ -375,13 +375,13 @@ export default function PlayerDirectoryScreen({
                       ['Crumbing', selectedEntry.player.crumbingRating], ['Pressure Acts', selectedEntry.player.pressureActsRating],
                       ['Ruck Tap', selectedEntry.player.ruckTapRating], ['Leading Timing', selectedEntry.player.leadingTimingRating],
                       ['Snap Goal', selectedEntry.player.snapGoalRating], ['Def Transition', selectedEntry.player.defensiveTransitionRating],
-                    ].map(([label, value]) => <div key={label} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80"><span className="text-[10px] text-slate-400 uppercase block font-extrabold">{label}</span><span className="text-sm font-black text-slate-900">{value ?? 0}/10</span></div>)}
+                    ].map(([label, value]) => <div key={label} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80"><span className="text-[11px] text-slate-600 uppercase block font-extrabold">{label}</span><span className="text-sm font-black font-mono tabular-nums text-slate-900">{value ?? 0}/10</span></div>)}
                   </div>
                 </div>
               </div>
             </div>
 
-            <p className="text-[10px] text-gray-400 font-semibold text-center pt-1">
+            <p className="text-[11px] text-slate-600 font-semibold text-center pt-1">
               This is a read-only view. Edit details from each team's own Team View.
             </p>
           </div>

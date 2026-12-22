@@ -360,7 +360,7 @@ export const FirebaseDebugModal: React.FC<{ isOpen: boolean; onClose: () => void
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-gray-150 relative space-y-5 animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 relative space-y-5 animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 pb-4">

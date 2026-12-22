@@ -268,16 +268,13 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
   // instead of the normal sign-in form until it's resolved.
   if (resetOobCode) {
     return (
-      <div className="min-h-screen bg-[#f5f6f8] flex items-center justify-center p-4 relative overflow-hidden font-sans select-none">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl" />
-
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-3xl shadow-xl shadow-gray-200/40 p-6 relative z-10 space-y-5">
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans select-none">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-md p-6 space-y-5">
           <div className="text-center space-y-2 pt-2 flex flex-col items-center">
-            <div className="w-14 h-14 rounded-2xl bg-white border border-gray-150 flex items-center justify-center text-blue-600 shadow-sm">
-              <Lock className="w-7 h-7" strokeWidth={2.5} />
+            <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-white">
+              <Lock className="w-6 h-6" strokeWidth={2.3} />
             </div>
-            <h2 className="text-xl font-extrabold text-gray-900 tracking-tight">Set a new password</h2>
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Set a new password</h2>
           </div>
 
           {resetCodeStatus === 'checking' && (
@@ -356,34 +353,30 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
   }
 
   return (
-    <div className="min-h-screen bg-[#f5f6f8] flex items-center justify-center p-4 relative overflow-hidden font-sans select-none">
-      {/* Decorative ambient blurred backing rings */}
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl" />
-      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl" />
-
-      <div className="w-full max-w-md bg-white border border-gray-200 rounded-3xl shadow-xl shadow-gray-200/40 p-6 relative z-10 space-y-6">
+    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans select-none">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-md p-6 space-y-6">
         
         {onBackToChooser && (
-          <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
             <button
               type="button"
               onClick={onBackToChooser}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-800 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer"
             >
               <span>&larr; Apps Selection</span>
             </button>
-            <span className="text-[10px] uppercase font-black tracking-wider text-gray-400">InterchangeIQ Suite</span>
+            <span className="text-[11px] uppercase font-extrabold tracking-wider text-slate-500">InterchangeIQ</span>
           </div>
         )}
 
         {/* Brand logo & header */}
-        <div className="text-center space-y-2 pt-2 flex flex-col items-center">
-          <div className="w-14 h-14 rounded-2xl bg-white border border-gray-150 flex items-center justify-center text-blue-600 shadow-sm">
-            <TrendingUp className="w-7 h-7" strokeWidth={2.5} />
+        <div className="text-center space-y-2 pt-1 flex flex-col items-center">
+          <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-white">
+            <TrendingUp className="w-6 h-6" strokeWidth={2.3} />
           </div>
-          <h2 className="text-xl font-extrabold text-gray-900 tracking-tight">InterchangeIQ</h2>
-          <p className="text-xs text-gray-500 font-semibold">
-            Match Day User ID & Password Gateway
+          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">InterchangeIQ</h2>
+          <p className="text-xs text-slate-600 font-semibold">
+            Match Day, Training & Squad Portal Sign In
           </p>
         </div>
 
@@ -431,8 +424,8 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         {!isRegistering ? (
           <form onSubmit={handlePasswordLogin} className="space-y-4 animate-in fade-in duration-150">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-gray-400" />
+              <label className="text-[11px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-slate-500" />
                 <span>Coach Email / User ID</span>
               </label>
               <input
@@ -441,21 +434,21 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                 placeholder="coach@yourclub.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-blue-500 focus:bg-white font-semibold"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:bg-white font-semibold"
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
-                <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-gray-400" />
+                <label className="text-[11px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-slate-500" />
                   <span>Password</span>
                 </label>
                 <button
                   type="button"
                   onClick={handleForgotPassword}
                   disabled={isSendingReset}
-                  className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer disabled:opacity-50"
+                  className="text-[11px] font-bold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer disabled:opacity-50"
                 >
                   {isSendingReset ? 'Sending Reset...' : 'Forgot password?'}
                 </button>
@@ -466,7 +459,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-blue-500 focus:bg-white font-semibold"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:bg-white font-semibold"
               />
             </div>
 
@@ -495,8 +488,8 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
           /* REGISTRATION FORM */
           <form onSubmit={handleRegistration} className="space-y-4 animate-in fade-in duration-150">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-gray-400" />
+              <label className="text-[11px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-slate-500" />
                 <span>Coach Full Name</span>
               </label>
               <input
@@ -505,13 +498,13 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                 placeholder="e.g. Liam Smith"
                 value={regName}
                 onChange={(e) => setRegName(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-blue-500 focus:bg-white font-semibold"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:bg-white font-semibold"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-gray-400" />
+              <label className="text-[11px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-slate-500" />
                 <span>Coach Email (User ID)</span>
               </label>
               <input
@@ -520,13 +513,13 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                 placeholder="coach@yourclub.com"
                 value={regEmail}
                 onChange={(e) => setRegEmail(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-blue-500 focus:bg-white font-semibold"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:bg-white font-semibold"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-black uppercase text-gray-500 tracking-wider flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-gray-400" />
+              <label className="text-[11px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-slate-500" />
                 <span>Account Password</span>
               </label>
               <input
@@ -535,9 +528,9 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                 placeholder="••••••••"
                 value={regPassword}
                 onChange={(e) => setRegPassword(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-900 focus:outline-none focus:border-blue-500 focus:bg-white font-semibold"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-blue-600 focus:bg-white font-semibold"
               />
-              <span className="text-[9px] text-gray-400 font-bold block leading-tight">
+              <span className="text-[11px] text-slate-600 font-medium block leading-tight">
                 Password must be at least 6 characters.
               </span>
             </div>
@@ -628,16 +621,16 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         )}
 
         {/* Footer */}
-        <div className="border-t border-gray-100 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-gray-400">
+        <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-600">
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-bold tracking-wider">{APP_VERSION}</span>
+            <span className="text-[11px] font-semibold tracking-wider">{APP_VERSION}</span>
             {isDebugEnabled && (
               <>
-                <span className="text-gray-300">•</span>
+                <span className="text-slate-300">•</span>
                 <button
                   onClick={() => setIsDebugOpen(true)}
                   type="button"
-                  className="text-[9px] font-black text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-bold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <Terminal className="w-3 h-3" />
                   <span>Debug System / Firebase</span>
@@ -645,7 +638,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </>
             )}
           </div>
-          <span className="text-[9px] font-semibold">InterchangeIQ Secure Access</span>
+          <span className="text-[11px] font-semibold">InterchangeIQ Secure Access</span>
         </div>
 
         {/* Firebase Diagnostics Modal */}

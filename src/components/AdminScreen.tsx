@@ -4740,29 +4740,29 @@ export default function AdminScreen({
                       <button
                         type="button"
                         onClick={handleSelectAllTeams}
-                        className="text-[9px] font-black uppercase text-[var(--blue)] hover:underline cursor-pointer"
+                        className="text-[11px] font-black uppercase text-[var(--blue)] hover:underline cursor-pointer"
                       >
                         Select All
                       </button>
-                      <span className="text-[9px] text-gray-300 font-bold">|</span>
+                      <span className="text-xs text-slate-300 font-bold">|</span>
                       <button
                         type="button"
                         onClick={handleClearTeams}
-                        className="text-[9px] font-black uppercase text-gray-400 hover:underline cursor-pointer"
+                        className="text-[11px] font-black uppercase text-slate-600 hover:text-slate-900 hover:underline cursor-pointer"
                       >
                         Clear
                       </button>
                     </div>
                   </div>
 
-                  <div className="border border-gray-100 rounded-xl max-h-36 overflow-y-auto p-2 bg-gray-50/50 space-y-1">
+                  <div className="border border-gray-200 rounded-xl max-h-36 overflow-y-auto p-2 bg-gray-50/50 space-y-1">
                     {teams.filter((t) => !t.isDemo).map((t, tIdx) => {
                       const isChecked = inviteSelectedTeams.includes(t.id);
                       return (
                         <label
                           key={`invite-team-select-${t.id || 'team'}-${tIdx}`}
                           className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition ${
-                            isChecked ? 'bg-white border border-gray-150' : 'hover:bg-gray-100/50'
+                            isChecked ? 'bg-white border border-slate-200' : 'hover:bg-gray-100/50'
                           }`}
                         >
                           <div className="flex items-center gap-2">
@@ -4774,13 +4774,13 @@ export default function AdminScreen({
                             />
                             <span className="text-xs font-bold text-[var(--ink)]">{t.name}</span>
                           </div>
-                          <span className="text-[9px] font-mono text-gray-400">ID: {t.id}</span>
+                          <span className="text-[11px] font-mono text-slate-600">ID: {t.id}</span>
                         </label>
                       );
                     })}
 
                     {teams.length === 0 && (
-                      <p className="text-[10px] text-gray-400 font-semibold text-center py-3">
+                      <p className="text-xs text-slate-600 font-semibold text-center py-3">
                         No teams available to assign. Please create a team first.
                       </p>
                     )}
@@ -4792,8 +4792,8 @@ export default function AdminScreen({
                 <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-3 flex gap-2.5">
                   <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-[10px] font-black text-amber-800 uppercase block">Administrative Privilege</span>
-                    <p className="text-[9px] text-amber-700 font-semibold leading-relaxed mt-0.5">
+                    <span className="text-[11px] font-black text-amber-800 uppercase block">Administrative Privilege</span>
+                    <p className="text-xs text-amber-800 font-semibold leading-relaxed mt-0.5">
                       Admins inherit universal dashboard credentials. Choosing this role will automatically enable access across all current and future team databases.
                     </p>
                   </div>

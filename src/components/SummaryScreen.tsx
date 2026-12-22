@@ -54,7 +54,7 @@ export default function SummaryScreen({
       <div className="bg-white p-6 rounded-2xl border border-[var(--line)] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black text-[var(--navy)] tracking-tight">
-            {getGreeting()}, {userName || email || 'Coach'} 👋
+            {getGreeting()}, {userName || email || 'Coach'}
           </h2>
           <p className="text-xs text-[var(--muted)] font-semibold mt-1">
             Welcome back to InterchangeIQ — managing {cloudRoom || 'your squad'}
@@ -62,7 +62,7 @@ export default function SummaryScreen({
         </div>
         <button
           onClick={onStartNewGame}
-          className="bg-[var(--green)] text-white px-4 py-2.5 rounded-xl font-bold text-xs hover:opacity-95 transition shadow-sm"
+          className="bg-[var(--green)] text-white px-4 py-2.5 rounded-xl font-bold text-xs hover:opacity-95 transition shadow-sm cursor-pointer"
         >
           New Game Line Up
         </button>
@@ -74,7 +74,7 @@ export default function SummaryScreen({
         if (activeSquads.length === 0) return null;
         
         return (
-          <div className="bg-white p-4.5 rounded-2xl border border-[var(--line)] shadow-sm space-y-3">
+          <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-sm space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-blue-900 text-white rounded-lg shadow-2xs">
@@ -82,7 +82,7 @@ export default function SummaryScreen({
                 </div>
                 <span className="text-xs font-black tracking-wider uppercase text-[var(--navy)]">Select Active Squad</span>
               </div>
-              <span className="text-[11px] font-bold text-[var(--muted)]">
+              <span className="text-xs font-bold text-[var(--muted)]">
                 {activeSquads.length} Active {activeSquads.length === 1 ? 'Squad' : 'Squads'}
               </span>
             </div>
@@ -97,7 +97,7 @@ export default function SummaryScreen({
                     onClick={() => onSelectTeam(t.id)}
                     className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer shrink-0 flex items-center gap-2 border ${
                       isActive
-                        ? 'bg-blue-900 hover:bg-blue-950 text-white border-blue-950 shadow-sm scale-[1.01]'
+                        ? 'bg-blue-900 hover:bg-blue-950 text-white border-blue-950 shadow-sm'
                         : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                     }`}
                   >
@@ -125,12 +125,12 @@ export default function SummaryScreen({
           className="bg-white p-5 rounded-2xl border border-[var(--line)] hover:border-[var(--green)]/60 cursor-pointer transition shadow-sm relative overflow-hidden group"
         >
           <div className="flex justify-between items-start">
-            <h3 className="text-sm font-extrabold text-gray-500 uppercase tracking-wider group-hover:text-[var(--green)] transition">Available</h3>
+            <h3 className="text-xs font-extrabold text-slate-600 uppercase tracking-wider group-hover:text-[var(--green)] transition">Available</h3>
             <div className="p-2 bg-green-50 text-green-600 rounded-xl group-hover:bg-green-100 transition">
               <ShieldCheck className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-black text-[var(--green)] mt-2">
+          <div className="text-4xl font-black font-mono tabular-nums text-[var(--green)] mt-2">
             {availablePlayers.length}
           </div>
           <p className="text-xs text-[var(--muted)] font-semibold mt-1">Ready for selection</p>
@@ -142,16 +142,16 @@ export default function SummaryScreen({
           className="bg-white p-5 rounded-2xl border border-[var(--line)] hover:border-[var(--red)]/60 cursor-pointer transition shadow-sm relative overflow-hidden group"
         >
           <div className="flex justify-between items-start">
-            <h3 className="text-sm font-extrabold text-gray-500 uppercase tracking-wider group-hover:text-[var(--red)] transition">Unavailable</h3>
+            <h3 className="text-xs font-extrabold text-slate-600 uppercase tracking-wider group-hover:text-[var(--red)] transition">Unavailable</h3>
             <div className="p-2 bg-red-50 text-red-500 rounded-xl group-hover:bg-red-100 transition">
               <UserX className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-black text-[var(--red)] mt-2">
+          <div className="text-4xl font-black font-mono tabular-nums text-[var(--red)] mt-2">
             {injuredPlayers.length + awayPlayers.length}
           </div>
           <p className="text-xs text-[var(--muted)] font-semibold mt-1">
-            {injuredPlayers.length} injured • {awayPlayers.length} away
+            {injuredPlayers.length} injured · {awayPlayers.length} away
           </p>
         </div>
 
@@ -161,12 +161,12 @@ export default function SummaryScreen({
           className="bg-white p-5 rounded-2xl border border-[var(--line)] hover:border-[var(--blue)]/60 cursor-pointer transition shadow-sm relative overflow-hidden group"
         >
           <div className="flex justify-between items-start">
-            <h3 className="text-sm font-extrabold text-gray-500 uppercase tracking-wider group-hover:text-[var(--blue)] transition">Squad Size</h3>
+            <h3 className="text-xs font-extrabold text-slate-600 uppercase tracking-wider group-hover:text-[var(--blue)] transition">Squad Size</h3>
             <div className="p-2 bg-blue-50 text-[var(--blue)] rounded-xl group-hover:bg-blue-100 transition">
               <Users className="w-5 h-5" />
             </div>
           </div>
-          <div className="text-4xl font-black text-[var(--navy)] mt-2">
+          <div className="text-4xl font-black font-mono tabular-nums text-[var(--navy)] mt-2">
             {players.length}
           </div>
           <p className="text-xs text-[var(--muted)] font-semibold mt-1">Registered players</p>
@@ -190,7 +190,7 @@ export default function SummaryScreen({
             <div className="bg-[#FAFBFF] p-4 rounded-xl border border-blue-100/60">
               {gameInfo.round || gameInfo.team ? (
                 <div className="space-y-1">
-                  <span className="text-[10px] font-black tracking-widest text-[var(--blue)] uppercase">
+                  <span className="text-[11px] font-black tracking-widest text-[var(--blue)] uppercase">
                     {gameInfo.round || 'Active Round'}
                   </span>
                   <p className="text-lg font-black text-[var(--ink)]">
@@ -345,11 +345,11 @@ export default function SummaryScreen({
         {/* Saved Game History */}
         <div
           onClick={() => onNavigate('history')}
-          className="bg-slate-50/80 p-6 rounded-2xl border border-slate-200 hover:border-slate-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
+          className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-slate-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
         >
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-slate-200/80 text-slate-700 rounded-xl group-hover:bg-slate-300/80 transition">
+              <div className="p-2 bg-slate-100 text-slate-700 rounded-xl group-hover:bg-slate-200 transition">
                 <History className="w-5 h-5" />
               </div>
               <h3 className="text-base font-black text-[var(--navy)] group-hover:text-slate-900 transition">Game History</h3>

@@ -506,10 +506,9 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] uppercase font-black tracking-wider text-[var(--muted)]">InterchangeIQ Portal</span>
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 uppercase">Live</span>
+                <span className="text-[11px] uppercase font-extrabold tracking-wider text-slate-600">InterchangeIQ Portal</span>
               </div>
-              <h1 className="text-sm sm:text-base font-black text-[var(--navy)] truncate">
+              <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
                 {activeTeam?.name || 'My Squad'}
               </h1>
             </div>
@@ -521,7 +520,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
               <select
                 value={activeTeamId}
                 onChange={(e) => setActiveTeamId(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[130px] sm:max-w-[200px]"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[130px] sm:max-w-[200px]"
               >
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -534,27 +533,27 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             {/* Quick Switch to Game Management */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('app') : window.location.href = '/app'}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 text-xs font-black transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-800 text-xs font-extrabold transition cursor-pointer"
               title="Open Game Management"
             >
-              <Trophy className="w-3.5 h-3.5 text-blue-600" />
+              <Trophy className="w-3.5 h-3.5 text-blue-700" />
               <span>Game Management</span>
             </button>
 
             {/* Quick Switch to Training Planner */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('training') : window.location.href = '/training'}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-black transition cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold transition cursor-pointer"
               title="Open Training Planner"
             >
-              <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+              <BookOpen className="w-3.5 h-3.5 text-indigo-700" />
               <span>Training Planner</span>
             </button>
 
             {/* Back to Apps selection */}
             <button
               onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
-              className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition cursor-pointer"
+              className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
               title="All Apps"
             >
               <LayoutGrid className="w-4 h-4" />
@@ -565,15 +564,15 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             
             <div className="hidden md:flex items-center gap-2 pl-1 text-right">
               <div>
-                <span className="text-xs font-black text-slate-800 block leading-tight">{userName}</span>
-                <span className="text-[10px] text-slate-400 font-semibold">{userRole || 'Member'}</span>
+                <span className="text-xs font-extrabold text-slate-900 block leading-tight">{userName}</span>
+                <span className="text-[11px] text-slate-600 font-semibold">{userRole || 'Member'}</span>
               </div>
             </div>
 
             <button
               onClick={handleLogout}
               title="Sign out"
-              className="p-2 rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
+              className="p-2 rounded-xl text-slate-600 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -639,7 +638,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
               <ListTodo className="w-4 h-4 text-amber-600" />
               <span>Tasks & Call-Outs</span>
               {pendingTasksCount > 0 && (
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-rose-500 text-white animate-pulse">
+                <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-mono tabular-nums">
                   {pendingTasksCount}
                 </span>
               )}
@@ -656,7 +655,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
               <CalendarDays className="w-4 h-4 text-emerald-600" />
               <span>Upcoming Calendar</span>
               {events.length > 0 && (
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-mono tabular-nums">
                   {events.length}
                 </span>
               )}
@@ -672,12 +671,10 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
             >
               <MessageSquare className="w-4 h-4 text-indigo-600" />
               <span>Team Chat</span>
-              {unreadChatCount > 0 ? (
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-rose-500 text-white animate-pulse">
+              {unreadChatCount > 0 && (
+                <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-mono tabular-nums">
                   {unreadChatCount}
                 </span>
-              ) : (
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
               )}
             </button>
           </div>
@@ -761,17 +758,17 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                   <MessageSquare className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-[var(--navy)] uppercase tracking-wider">
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
                     Team Chat Channels
                   </h3>
-                  <p className="text-xs text-slate-400 font-semibold">
+                  <p className="text-xs text-slate-600 font-medium">
                     Public squad grounds for players and parents, plus private coach-only channels
                   </p>
                 </div>
               </div>
 
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-black">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span>Real-Time Active</span>
               </span>
             </div>
@@ -832,8 +829,8 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                       <MessageSquare className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-black text-[var(--navy)]">Team Bulletin & Notices</h3>
-                      <p className="text-[11px] text-slate-400 font-semibold">Important updates from coaching staff</p>
+                      <h3 className="text-sm font-black text-slate-900">Team Bulletin & Notices</h3>
+                      <p className="text-xs text-slate-600 font-medium">Important updates from coaching staff</p>
                     </div>
                   </div>
 
@@ -918,25 +915,25 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                               <Pin className="w-2.5 h-2.5" /> Pinned
                             </span>
                           )}
-                          <span className="text-[11px] font-black text-slate-400">
+                          <span className="text-xs font-bold text-slate-600">
                             {post.authorName}
                           </span>
                         </div>
-                        <h4 className="text-base font-black text-[var(--navy)]">{post.title}</h4>
+                        <h4 className="text-base font-black text-slate-900">{post.title}</h4>
                       </div>
                     </div>
-                    <p className="text-sm text-slate-600 mt-2 whitespace-pre-wrap leading-relaxed">
+                    <p className="text-sm text-slate-700 mt-2 whitespace-pre-wrap leading-relaxed">
                       {post.body}
                     </p>
                   </article>
                 ))
               ) : (
                 <div className="p-12 text-center space-y-2">
-                  <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
                     <MessageSquare className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-black text-slate-700">No Announcements Yet</h4>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  <h4 className="text-sm font-black text-slate-900">No Announcements Yet</h4>
+                  <p className="text-xs text-slate-600 max-w-sm mx-auto">
                     Notices and messages published by coaches or managers will appear here.
                   </p>
                 </div>
@@ -952,8 +949,8 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                   <CalendarDays className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-[var(--navy)]">Upcoming Schedule</h3>
-                  <p className="text-[11px] text-slate-400 font-semibold">Games, training & RSVPs</p>
+                  <h3 className="text-sm font-black text-slate-900">Upcoming Schedule</h3>
+                  <p className="text-xs text-slate-600 font-medium">Games, training & RSVPs</p>
                 </div>
               </div>
 
@@ -1055,9 +1052,9 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                         </div>
                       </div>
 
-                      <div className="space-y-1 text-xs text-slate-500 font-medium">
+                      <div className="space-y-1 text-xs text-slate-600 font-medium">
                         <div className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           <span>
                             {new Date(event.startsAt).toLocaleString([], {
                               weekday: 'short',
@@ -1070,7 +1067,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                         </div>
                         {event.location && (
                           <div className="flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                             <span>{event.location}</span>
                           </div>
                         )}
@@ -1078,7 +1075,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
 
                       {/* RSVP Buttons */}
                       <div className="pt-2 border-t border-slate-100">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1.5">
+                        <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
                           Your Availability:
                         </span>
                         <div className="grid grid-cols-3 gap-1.5">
@@ -1087,7 +1084,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                             className={`py-1.5 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 transition cursor-pointer ${
                               myRsvp === 'going'
                                 ? 'bg-emerald-600 text-white shadow-xs'
-                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                             }`}
                           >
                             <Check className="w-3 h-3" />
@@ -1097,8 +1094,8 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                             onClick={() => handleRespondRSVP(event, 'maybe')}
                             className={`py-1.5 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 transition cursor-pointer ${
                               myRsvp === 'maybe'
-                                ? 'bg-amber-500 text-white shadow-xs'
-                                : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                ? 'bg-amber-500 text-slate-950 shadow-xs'
+                                : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
                             }`}
                           >
                             <span>Maybe</span>
@@ -1108,7 +1105,7 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                             className={`py-1.5 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 transition cursor-pointer ${
                               myRsvp === 'unavailable'
                                 ? 'bg-rose-600 text-white shadow-xs'
-                                : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                : 'bg-rose-50 text-rose-800 hover:bg-rose-100'
                             }`}
                           >
                             <X className="w-3 h-3" />
@@ -1124,8 +1121,8 @@ export default function PortalApp({ onSwitchApp }: PortalAppProps) {
                   <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
                     <CalendarDays className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-black text-slate-700">No Upcoming Events</h4>
-                  <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                  <h4 className="text-sm font-black text-slate-900">No Upcoming Events</h4>
+                  <p className="text-xs text-slate-600 max-w-xs mx-auto">
                     Upcoming games and training sessions will be listed here.
                   </p>
                 </div>
