@@ -187,6 +187,54 @@ export default function TrainingDiagramCanvas({
     return Math.round(cy0 + (y - cy0) * scaleY);
   };
 
+  const transformSvgPath = (pathStr: string): string => {
+    if (!scalePlayers || (Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001)) {
+      return pathStr;
+    }
+    const tokens = pathStr.match(/[a-zA-Z]|-?\d*\.?\d+/g);
+    if (!tokens) return pathStr;
+
+    const out: string[] = [];
+    let cmd = 'M';
+    let argIdx = 0;
+
+    for (const tok of tokens) {
+      if (/^[a-zA-Z]$/.test(tok)) {
+        cmd = tok;
+        argIdx = 0;
+        out.push(tok);
+        continue;
+      }
+      const num = parseFloat(tok);
+      if (Number.isNaN(num)) {
+        out.push(tok);
+        continue;
+      }
+      // Leave relative lowercase commands unmodified
+      if (cmd === cmd.toLowerCase()) {
+        out.push(tok);
+        continue;
+      }
+      if (cmd === 'H') {
+        out.push(String(tx(num)));
+      } else if (cmd === 'V') {
+        out.push(String(ty(num)));
+      } else if (cmd === 'A') {
+        const mod = argIdx % 7;
+        if (mod === 0) out.push(String(Math.round(num * scaleX)));
+        else if (mod === 1) out.push(String(Math.round(num * scaleY)));
+        else if (mod === 5) out.push(String(tx(num)));
+        else if (mod === 6) out.push(String(ty(num)));
+        else out.push(tok);
+      } else {
+        out.push(argIdx % 2 === 0 ? String(tx(num)) : String(ty(num)));
+      }
+      argIdx += 1;
+    }
+
+    return out.join(' ');
+  };
+
   // Dimensions bounding box in SVG pixels
   const baseBoxW = isDrillAbc ? 520 : isDiamond ? 560 : 540;
   const baseBoxH = isDrillAbc ? 280 : isDiamond ? 340 : 300;
@@ -1104,7 +1152,7 @@ export default function TrainingDiagramCanvas({
           return (
             <path
               key={`arrow-${i}`}
-              d={a.path}
+              d={transformSvgPath(a.path)}
               fill="none"
               stroke={a.color || '#34D399'}
               strokeWidth="4.2"

@@ -4,7 +4,10 @@ import { Drill } from '../../types';
 import {
   DRILL_LIBRARY_VERSION,
   loadInitialTeamDrills,
+  loadSyncedTrainingState,
   mergeRegeneratedTeamDrills,
+  needsDrillCatalogUpgrade,
+  resolveSynchronizedDrills,
 } from '../drillMigration';
 
 const storageMap = new Map<string, string>();
@@ -110,4 +113,42 @@ describe('drillMigration & regenerated DEFAULT_DRILLS', () => {
     expect(loaded.some((d) => d.id === 'criss-cross-handball')).toBe(false);
     expect(loaded.length).toBe(DEFAULT_DRILLS.length + 1);
   });
+
+  it('detects stale Firestore drills lacking complete blueprints even when local version matches', () => {
+    localStorage.setItem('iiq_drills_version', DRILL_LIBRARY_VERSION);
+    const partialCopy: Drill = {
+      ...DEFAULT_DRILLS[0],
+      diagram: undefined,
+    };
+    const customDrill: Drill = {
+      id: 'custom-club-cone-drill',
+      title: 'Club Cone Drill',
+      cat: 'Custom',
+      mins: 12,
+      players: '10',
+      overview: 'Custom club setup.',
+      steps: [['Step 1', 'Move the ball quickly.']],
+    };
+
+    expect(needsDrillCatalogUpgrade([partialCopy, customDrill])).toBe(true);
+
+    const resolved = resolveSynchronizedDrills([partialCopy, customDrill]);
+    expect(resolved.upgraded).toBe(true);
+    expect(resolved.drills.some((d) => d.id === 'custom-club-cone-drill')).toBe(true);
+    expect(resolved.drills[0].diagram?.players?.length).toBeGreaterThanOrEqual(3);
+
+    const alreadyFresh = resolveSynchronizedDrills([...DEFAULT_DRILLS, customDrill]);
+    expect(alreadyFresh.upgraded).toBe(false);
+    expect(alreadyFresh.drills.length).toBe(DEFAULT_DRILLS.length + 1);
+  });
+
+  it('provides unified default session plans and valid active drill in loadSyncedTrainingState', () => {
+    const state = loadSyncedTrainingState(DEFAULT_DRILLS);
+    expect(state.view).toBe('viewer');
+    expect(state.plans.some((p) => p.id === 'tp_standard_60')).toBe(true);
+    expect(state.plans.some((p) => p.id === 'tp_warmup_30')).toBe(true);
+    expect(state.activePlanId).toBe('tp_standard_60');
+    expect(DEFAULT_DRILLS.some((d) => d.id === state.activeId)).toBe(true);
+  });
 });
+

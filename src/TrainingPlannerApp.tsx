@@ -1,13 +1,36 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Drill, TrainingState, ApiKeySettings, TeamProfile, UserProfile, FieldViewMode, DiagramSpec
+  Drill,
+  TrainingState,
+  ApiKeySettings,
+  TeamProfile,
+  Player,
+  SkillAssessment,
+  TrainingSessionLog,
 } from './types';
-import { DEFAULT_DRILLS, APP_VERSION, DEMO_TEAM_ID } from './constants';
-import { sanitizeDrillList, parseDrillList } from './utils/drillSerialization';
-import { loadInitialTeamDrills } from './utils/drillMigration';
-import { auth, db, ensureFirebaseAuthSession } from './lib/firebase';
+import {
+  DEFAULT_DRILLS,
+  APP_VERSION,
+  DEMO_TEAM_ID,
+  DEMO_TEAM_SAMPLE_PLAYERS,
+  normalizePlayers,
+} from './constants';
+import { sanitizeDrillList } from './utils/drillSerialization';
+import {
+  DRILL_LIBRARY_VERSION,
+  loadInitialTeamDrills,
+  loadSyncedTrainingState,
+  resolveSynchronizedDrills,
+} from './utils/drillMigration';
+import {
+  LiveCombineSyncPayload,
+  loadLocalTrainingLogs,
+  saveLocalTrainingLogs,
+  upsertLiveCombineAssessment,
+} from './utils/trainingLogSync';
+import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { doc, getDoc, collection, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, collection, onSnapshot, setDoc } from 'firebase/firestore';
 
 import TrainingScreen from './components/TrainingScreen';
 import LoginScreen from './components/LoginScreen';
@@ -61,46 +84,29 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     };
   });
 
-  // Drills & Training State
+  // Drills, Team Roster, Growth & Training State
   const [drills, setDrills] = useState<Drill[]>(() => loadInitialTeamDrills());
-
-  const [trainingState, setTrainingState] = useState<TrainingState>(() => {
+  const [teamPlayers, setTeamPlayers] = useState<Player[]>(() => {
     try {
-      const saved = localStorage.getItem('iiq_training_state');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-    } catch (e) {
-      console.warn("Failed to parse training state:", e);
-    }
-    const defaultPlanIds = [
-      DEFAULT_DRILLS[0]?.id,
-      DEFAULT_DRILLS[2]?.id,
-      DEFAULT_DRILLS[3]?.id,
-      DEFAULT_DRILLS[1]?.id,
-    ].filter(Boolean) as string[];
-    return {
-      view: 'viewer',
-      filter: 'All',
-      activeId: DEFAULT_DRILLS[0]?.id || 'drill-abc-loop',
-      step: 0,
-      motionPaused: false,
-      plans: [
-        {
-          id: 'tp_standard_60',
-          name: '60-Min Game Readiness & Clearance Session',
-          drills: defaultPlanIds
-        },
-        {
-          id: 'tp_warmup_30',
-          name: '30-Min Dynamic Skills & Corridor Warmup',
-          drills: defaultPlanIds.slice(0, 2)
+      const cached = localStorage.getItem(`iiq_team_data_${activeTeamId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed.players) && parsed.players.length > 0) {
+          return normalizePlayers(parsed.players);
         }
-      ],
-      activePlanId: 'tp_standard_60'
-    };
+      }
+    } catch {}
+    return normalizePlayers(DEMO_TEAM_SAMPLE_PLAYERS);
   });
+  const [growthRecords, setGrowthRecords] = useState<SkillAssessment[]>([]);
+  const [trainingLogs, setTrainingLogs] = useState<TrainingSessionLog[]>(() =>
+    loadLocalTrainingLogs(activeTeamId)
+  );
+  const upgradedTeamsRef = useRef<Record<string, boolean>>({});
+
+  const [trainingState, setTrainingState] = useState<TrainingState>(() =>
+    loadSyncedTrainingState(drills)
+  );
 
   // Quick Practice Timer modal state
   const [showPracticeClock, setShowPracticeClock] = useState<boolean>(false);
@@ -163,18 +169,76 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     return () => unsubscribe();
   }, []);
 
+  // Sync active team's roster, drills, growthRecords, and live trainingLogs
+  useEffect(() => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    setTrainingLogs(loadLocalTrainingLogs(tid));
+    try {
+      const cached = localStorage.getItem(`iiq_team_data_${tid}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed.players) && parsed.players.length > 0) {
+          setTeamPlayers(normalizePlayers(parsed.players));
+        }
+        if (Array.isArray(parsed.growthRecords)) {
+          setGrowthRecords(parsed.growthRecords);
+        }
+      }
+    } catch {}
+
+    if (!currentUser || !tid) return;
+    const unsub = onSnapshot(
+      doc(db, 'teams', tid),
+      (docSnap) => {
+        if (!docSnap.exists()) return;
+        const data = docSnap.data();
+        if (Array.isArray(data.players) && data.players.length > 0) {
+          setTeamPlayers(normalizePlayers(data.players));
+        }
+        if (Array.isArray(data.growthRecords)) {
+          setGrowthRecords(data.growthRecords);
+        }
+        if (Array.isArray(data.trainingLogs)) {
+          setTrainingLogs(data.trainingLogs);
+          saveLocalTrainingLogs(tid, data.trainingLogs);
+        }
+        if (Array.isArray(data.drills) && data.drills.length > 0) {
+          const { drills: resolved, upgraded } = resolveSynchronizedDrills(data.drills);
+          setDrills(resolved);
+          try {
+            localStorage.setItem('iiq_drills', JSON.stringify(resolved));
+            localStorage.setItem('iiq_drills_version', DRILL_LIBRARY_VERSION);
+          } catch {}
+          if (upgraded && !upgradedTeamsRef.current[tid]) {
+            upgradedTeamsRef.current[tid] = true;
+            setDoc(
+              doc(db, 'teams', tid),
+              { drills: sanitizeDrillList(resolved), updatedAt: Date.now() },
+              { merge: true }
+            ).catch(() => {});
+          }
+        }
+      },
+      (err) => {
+        console.warn('TrainingPortal team snapshot warning:', err.message);
+      }
+    );
+    return () => unsub();
+  }, [activeTeamId, currentUser]);
+
   // Save Drills handler with cloud & local sync
   const handleUpdateDrills = (updatedDrills: Drill[]) => {
     setDrills(updatedDrills);
     const sanitized = sanitizeDrillList(updatedDrills);
     try {
       localStorage.setItem('iiq_drills', JSON.stringify(sanitized));
+      localStorage.setItem('iiq_drills_version', DRILL_LIBRARY_VERSION);
     } catch (_e) {}
 
-    // Save to Firestore team drills or global drills
-    if (activeTeamId) {
+    // Save to Firestore team drills when signed in
+    if (activeTeamId && currentUser) {
       try {
-        setDoc(doc(db, 'teams', activeTeamId), { drills: sanitized }, { merge: true }).catch((err) => {
+        setDoc(doc(db, 'teams', activeTeamId), { drills: sanitized, updatedAt: Date.now() }, { merge: true }).catch((err) => {
           console.warn('Could not sync drills to Firestore team:', err);
         });
       } catch {}
@@ -187,6 +251,47 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     try {
       localStorage.setItem('iiq_training_state', JSON.stringify(newState));
     } catch (_e) {}
+  };
+
+  // Save Live Training Session Logs
+  const handleSaveTrainingLogs = (nextLogs: TrainingSessionLog[]) => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    setTrainingLogs(nextLogs);
+    saveLocalTrainingLogs(tid, nextLogs);
+    if (currentUser && tid) {
+      setDoc(
+        doc(db, 'teams', tid),
+        { trainingLogs: nextLogs, updatedAt: Date.now() },
+        { merge: true }
+      ).catch((err) => {
+        console.warn('Could not sync training logs to Firestore team:', err);
+      });
+    }
+  };
+
+  const handleSyncPlayerCombine = (payload: LiveCombineSyncPayload) => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    const nextRecords = upsertLiveCombineAssessment(growthRecords, teamPlayers, payload);
+    setGrowthRecords(nextRecords);
+    try {
+      const cachedRaw = localStorage.getItem(`iiq_team_data_${tid}`);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        localStorage.setItem(
+          `iiq_team_data_${tid}`,
+          JSON.stringify({ ...cached, growthRecords: nextRecords })
+        );
+      }
+    } catch {}
+    if (currentUser && tid) {
+      setDoc(
+        doc(db, 'teams', tid),
+        { growthRecords: nextRecords, updatedAt: Date.now() },
+        { merge: true }
+      ).catch((err) => {
+        console.warn('Could not sync combine record to Firestore:', err);
+      });
+    }
   };
 
   // Switch Active Team
@@ -514,6 +619,13 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           }}
           apiKeys={apiKeys}
           embeddedInPortal={true}
+          players={teamPlayers}
+          teamId={activeTeamId}
+          teamName={activeTeamProfile?.name}
+          coachName={userName}
+          trainingLogs={trainingLogs}
+          onSaveTrainingLogs={handleSaveTrainingLogs}
+          onSyncPlayerCombine={handleSyncPlayerCombine}
         />
       </main>
 

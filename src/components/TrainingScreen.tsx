@@ -1,9 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Drill, TrainingState, ApiKeySettings, FieldViewMode, DiagramSpec } from '../types';
+import {
+  Drill,
+  TrainingState,
+  ApiKeySettings,
+  FieldViewMode,
+  DiagramSpec,
+  Player,
+  TrainingSessionLog,
+  LiveActivityCategory,
+} from '../types';
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import DrillDimensionControls from './DrillDimensionControls';
 import StrengthProgramView from './StrengthProgramView';
 import GirlsTrainingTimeline from './GirlsTrainingTimeline';
+import LiveTrainingModal from './LiveTrainingModal';
 import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
 import {
   Play,
@@ -42,7 +52,8 @@ import {
   Dumbbell,
   CalendarDays,
   SlidersHorizontal,
-  RefreshCw
+  RefreshCw,
+  Timer
 } from 'lucide-react';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
@@ -81,6 +92,23 @@ interface TrainingScreenProps {
   onNavigateToJarvis?: () => void;
   apiKeys?: ApiKeySettings;
   embeddedInPortal?: boolean;
+  players?: Player[];
+  teamId?: string;
+  teamName?: string;
+  coachName?: string;
+  trainingLogs?: TrainingSessionLog[];
+  onSaveTrainingLogs?: (logs: TrainingSessionLog[]) => void;
+  onSyncPlayerCombine?: (payload: {
+    playerId: string;
+    date: string;
+    sprint20m?: string;
+    agilityTime?: string;
+    standingVerticalCm?: number;
+    timeTrial2km?: string;
+    yoyoLevel?: string;
+    note?: string;
+  }) => void;
+  liveRecorderTrigger?: number;
 }
 
 export default function TrainingScreen({
@@ -91,6 +119,14 @@ export default function TrainingScreen({
   onNavigateToJarvis,
   apiKeys,
   embeddedInPortal = false,
+  players = [],
+  teamId,
+  teamName,
+  coachName,
+  trainingLogs,
+  onSaveTrainingLogs,
+  onSyncPlayerCombine,
+  liveRecorderTrigger = 0,
 }: TrainingScreenProps) {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [isSavingDrill, setIsSavingDrill] = useState(false);
@@ -100,13 +136,49 @@ export default function TrainingScreen({
   const [animSpeed, setAnimSpeed] = useState<number>(1);
   const [regeneratedBanner, setRegeneratedBanner] = useState<boolean>(false);
 
+  // Live Coach Field Recorder modal state
+  const [showLiveRecorder, setShowLiveRecorder] = useState<boolean>(false);
+  const [liveRecorderContext, setLiveRecorderContext] = useState<{
+    category?: LiveActivityCategory;
+    drillId?: string;
+    planId?: string;
+  } | undefined>(undefined);
+  const [localLogs, setLocalLogs] = useState<TrainingSessionLog[]>(() => {
+    try {
+      const raw = localStorage.getItem(`iiq_training_logs_${teamId || 'default'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  const resolvedTrainingLogs = trainingLogs !== undefined ? trainingLogs : localLogs;
+  const handleUpdateLogs = (nextLogs: TrainingSessionLog[]) => {
+    setLocalLogs(nextLogs);
+    try {
+      localStorage.setItem(`iiq_training_logs_${teamId || 'default'}`, JSON.stringify(nextLogs));
+    } catch {}
+    if (onSaveTrainingLogs) {
+      onSaveTrainingLogs(nextLogs);
+    }
+  };
+
+  useEffect(() => {
+    if (liveRecorderTrigger > 0) {
+      setLiveRecorderContext(undefined);
+      setShowLiveRecorder(true);
+    }
+  }, [liveRecorderTrigger]);
+
   // Dynamic Drill Dimension and Field View States
   const [fieldView, setFieldView] = useState<FieldViewMode>('centre_square');
   const [drillLengthM, setDrillLengthM] = useState<number>(30);
   const [drillWidthM, setDrillWidthM] = useState<number>(20);
   const [showDimensionLines, setShowDimensionLines] = useState<boolean>(true);
   const [scalePlayers, setScalePlayers] = useState<boolean>(true);
-  const [boardTheme, setBoardTheme] = useState<'blueprint' | 'turf'>('turf');
+  const [boardTheme, setBoardTheme] = useState<'blueprint' | 'turf'>('blueprint');
   const [showStudioToolbox, setShowStudioToolbox] = useState<boolean>(false);
   const [drillTimerSec, setDrillTimerSec] = useState<number>(0);
   const [drillTimerRunning, setDrillTimerRunning] = useState<boolean>(false);
@@ -1106,9 +1178,85 @@ export default function TrainingScreen({
 
   return (
     <div id="training-section" className="space-y-6 text-slate-900">
-      {/* Contextual Header: Slim toolbar inside Training Portal (no duplicate nav bar), or Dark Hero Tab Switcher inside Game Day app */}
+      {/* Contextual Header: Unified clean daylight toolbar across both Training Portal and Match Day */}
       {embeddedInPortal ? (
         <div className="bg-white rounded-2xl border border-slate-200 px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+              <span>
+                {trainingState.view === 'plans'
+                  ? 'Session Plans'
+                  : trainingState.view === 'strength'
+                  ? 'Girls U/12–U/16 Athletic Program'
+                  : trainingState.view === 'timeline'
+                  ? 'Weekly Microcycle & 6-Week Curve'
+                  : trainingState.view === 'viewer'
+                  ? 'Tactical Pitch Blueprint'
+                  : 'Team Drill Catalog'}
+              </span>
+              <span className="text-slate-300">·</span>
+              <span className="font-mono tabular-nums text-slate-500">
+                {drills.length} Drills
+              </span>
+              {resolvedTrainingLogs.length > 0 && (
+                <>
+                  <span className="text-slate-300">·</span>
+                  <span className="font-mono tabular-nums text-emerald-700">
+                    {resolvedTrainingLogs.length} Field Logs
+                  </span>
+                </>
+              )}
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate mt-0.5">
+              {trainingState.view === 'plans'
+                ? 'Training & Session Plans'
+                : trainingState.view === 'strength'
+                ? 'Speed, Vertical Leap & AFL Plyometrics'
+                : trainingState.view === 'timeline'
+                ? 'Girls Weekly Training Plan Timeline'
+                : trainingState.view === 'viewer'
+                ? activeDrill?.title
+                : 'Football Drill Library'}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {trainingState.view === 'viewer' && (
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
+                className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
+              >
+                <Library className="w-3.5 h-3.5" />
+                <span>All Drills ({drills.length})</span>
+              </button>
+            )}
+            {trainingState.view === 'library' && (
+              <button
+                type="button"
+                onClick={handleRegenerateTeamDrills}
+                className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                title="Refresh built-in team drills to the latest tactical blueprints while keeping custom drills"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{regeneratedBanner ? 'Team Drills Updated' : 'Regenerate Team Drills'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setLiveRecorderContext(undefined);
+                setShowLiveRecorder(true);
+              }}
+              className="flex items-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-xs"
+            >
+              <Timer className="w-4 h-4" />
+              <span>Live Training</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 px-5 py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700">
               <span>
@@ -1140,132 +1288,86 @@ export default function TrainingScreen({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            {trainingState.view === 'viewer' && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Segmented Mode Tabs matching Training Portal */}
+            <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 p-1 rounded-xl overflow-x-auto scrollbar-none">
               <button
                 type="button"
-                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
-              >
-                <Library className="w-3.5 h-3.5" />
-                <span>All Drills ({drills.length})</span>
-              </button>
-            )}
-            {trainingState.view === 'library' && (
-              <button
-                type="button"
-                onClick={handleRegenerateTeamDrills}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
-                title="Refresh built-in team drills to the latest tactical blueprints while keeping custom drills"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
-                <span>{regeneratedBanner ? 'Team Drills Updated' : 'Regenerate Team Drills'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="bg-gradient-to-r from-[#1E293B] via-[#0F172A] to-[#1E222A] p-5 sm:p-6 rounded-3xl border border-slate-700/60 shadow-xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 relative z-10">
-            <div>
-              <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-amber-400" />
-                  <span>InterchangeIQ Tactical Drills</span>
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-black bg-slate-800 text-slate-300 border border-slate-700">
-                  {drills.length} Drills
-                </span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                {trainingState.view === 'plans'
-                  ? 'Training & Session Plans'
-                  : trainingState.view === 'strength'
-                  ? 'Girls U/12–U/16 Speed & Jump Strength'
-                  : trainingState.view === 'timeline'
-                  ? 'Girls Weekly Training Plan Timeline'
-                  : trainingState.view === 'viewer'
-                  ? activeDrill?.title
-                  : 'Football Drill Library'}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1 max-w-2xl">
-                {trainingState.view === 'plans'
-                  ? 'Structure match-week training blocks and track drill durations.'
-                  : trainingState.view === 'strength'
-                  ? 'Age-appropriate speed, vertical leap, and AFL plyometric progressions with movement diagrams.'
-                  : trainingState.view === 'timeline'
-                  ? 'Weekly schedule and 6-week progression connecting field drills, sprint speed, vertical leap, and recovery.'
-                  : trainingState.view === 'viewer'
-                  ? 'Technical blueprint drill stage with live step choreography and scaled pitch dimensions.'
-                  : 'Browse Australian Rules tactical formations, multi-ball continuous loops, and team blueprints.'}
-              </p>
-            </div>
-
-            {/* Navigation Mode Tabs */}
-            <div className="flex items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700/80 shadow-lg overflow-x-auto scrollbar-none shrink-0">
-              <button
-                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  trainingState.view === 'library'
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
-                }`}
-              >
-                <Library className="w-4 h-4" />
-                <span>Library</span>
-              </button>
-
-              <button
                 onClick={() => onUpdateTrainingState({ ...trainingState, view: 'viewer' })}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                   trainingState.view === 'viewer'
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
                 }`}
               >
-                <Eye className="w-4 h-4" />
+                <Compass className="w-3.5 h-3.5" />
                 <span>Studio</span>
               </button>
 
               <button
-                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  trainingState.view === 'plans'
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
+                className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'library'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
                 }`}
               >
-                <FolderHeart className="w-4 h-4" />
+                <Layers className="w-3.5 h-3.5" />
+                <span>Drills ({drills.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
+                className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'plans'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
                 <span>Plans</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => onUpdateTrainingState({ ...trainingState, view: 'strength' })}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                   trainingState.view === 'strength'
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
                 }`}
               >
-                <Dumbbell className="w-4 h-4" />
+                <Dumbbell className="w-3.5 h-3.5" />
                 <span>Strength</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => onUpdateTrainingState({ ...trainingState, view: 'timeline' })}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                   trainingState.view === 'timeline'
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
                 }`}
               >
-                <CalendarDays className="w-4 h-4" />
+                <CalendarDays className="w-3.5 h-3.5" />
                 <span>Timeline</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setLiveRecorderContext(undefined);
+                setShowLiveRecorder(true);
+              }}
+              className="flex items-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-xs"
+            >
+              <Timer className="w-4 h-4" />
+              <span>Live Training</span>
+            </button>
           </div>
         </div>
       )}
@@ -2170,7 +2272,18 @@ export default function TrainingScreen({
                     </h4>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveRecorderContext({ category: 'drill', drillId: activeDrill.id });
+                        setShowLiveRecorder(true);
+                      }}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                    >
+                      <Timer className="w-3.5 h-3.5" />
+                      <span>Log Drill</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleAddToPlan(activeDrill.id)}
@@ -2488,14 +2601,29 @@ export default function TrainingScreen({
                     </span>
                     <h3 className="text-xl font-black text-slate-900">{activePlan.name}</h3>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 bg-amber-50 border border-amber-200 rounded-xl text-xs font-black text-amber-900">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-black text-amber-900">
                       {activePlan.drills.reduce((acc, drillId) => {
                         const d = drills.find((item) => item.id === drillId);
                         return acc + (d?.mins || 0);
                       }, 0)}{' '}
                       mins total
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveRecorderContext({
+                          category: 'drill',
+                          planId: activePlan.id,
+                          drillId: activePlan.drills[0],
+                        });
+                        setShowLiveRecorder(true);
+                      }}
+                      className="px-3 py-1.5 text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Timer className="w-3.5 h-3.5" />
+                      <span>Run Session Live</span>
+                    </button>
                     <button
                       onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
                       className="px-3 py-1.5 text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
@@ -2888,6 +3016,22 @@ export default function TrainingScreen({
           </div>
         </div>
       )}
+
+      {/* MODAL: ON-FIELD LIVE TRAINING RECORDER */}
+      <LiveTrainingModal
+        isOpen={showLiveRecorder}
+        onClose={() => setShowLiveRecorder(false)}
+        teamId={teamId}
+        teamName={teamName}
+        coachName={coachName}
+        players={players}
+        drills={drills}
+        trainingState={trainingState}
+        logs={resolvedTrainingLogs}
+        onSaveLogs={handleUpdateLogs}
+        onSyncPlayerCombine={onSyncPlayerCombine}
+        initialContext={liveRecorderContext}
+      />
     </div>
   );
 }

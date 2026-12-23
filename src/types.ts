@@ -304,6 +304,41 @@ export interface TrainingState {
   activePlanId: string | null;
 }
 
+export type LiveActivityCategory = 'running' | 'jumping' | 'drill' | 'note';
+
+export interface LiveActivityMetricEntry {
+  id: string;
+  category: LiveActivityCategory;
+  activityKey: string;
+  label: string;
+  drillId?: string;
+  playerId?: string;
+  playerName?: string;
+  playerNumber?: string;
+  value: string;
+  numericValue?: number;
+  unit: string;
+  rating?: number;
+  tags?: string[];
+  note?: string;
+  recordedAt: number;
+}
+
+export interface TrainingSessionLog {
+  id: string;
+  teamId?: string;
+  date: string;
+  title: string;
+  planId?: string;
+  coachName?: string;
+  groundCondition?: 'Dry' | 'Dewy' | 'Wet' | 'Indoor / Gym';
+  attendanceCount?: number;
+  sessionNote: string;
+  entries: LiveActivityMetricEntry[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AuditLogEntry {
   ts: number;
   user: string;
