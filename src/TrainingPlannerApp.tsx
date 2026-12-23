@@ -28,6 +28,7 @@ import {
   saveLocalTrainingLogs,
   upsertLiveCombineAssessment,
 } from './utils/trainingLogSync';
+import { isIPhoneDevice } from './utils/deviceDetection';
 import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, collection, onSnapshot, setDoc } from 'firebase/firestore';
@@ -113,6 +114,10 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
   const [practiceSecondsLeft, setPracticeSecondsLeft] = useState<number>(600);
   const [practiceTimerRunning, setPracticeTimerRunning] = useState<boolean>(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
+
+  // iPhone-only Live Session default mode (explicitly excludes iPads and desktop)
+  const isIPhone = useMemo(() => isIPhoneDevice(), []);
+  const [iphoneMode, setIphoneMode] = useState<'live' | 'plan'>('live');
 
   // Active Team Memo
   const activeTeamProfile = useMemo(() => {
@@ -369,9 +374,48 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     );
   }
 
+  const iphoneHeaderSlot = isIPhone ? (
+    <div className="flex items-center gap-1.5">
+      {teams.length > 1 && (
+        <select
+          value={activeTeamId}
+          onChange={(e) => handleSelectTeam(e.target.value)}
+          className="bg-slate-100 border border-slate-200 rounded-xl px-2 min-h-[40px] text-xs font-bold text-slate-800 outline-none max-w-[105px] truncate cursor-pointer"
+          title="Select Target Squad"
+        >
+          {teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {!isAuthenticated && (
+        <button
+          type="button"
+          onClick={() => setShowLoginModal(true)}
+          className="px-2.5 min-h-[40px] rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer whitespace-nowrap"
+        >
+          Sign In
+        </button>
+      )}
+      {iphoneMode === 'plan' && onSwitchApp && (
+        <button
+          type="button"
+          onClick={() => onSwitchApp('chooser')}
+          title="All InterchangeIQ Apps"
+          className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+        >
+          <LayoutGrid className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  ) : undefined;
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
-      {/* Top Header */}
+      {/* Top Header (hidden on iPhone to show only Live Session Recording / Plan Update screens) */}
+      {!isIPhone && (
       <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 px-3 sm:px-6 py-2.5">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           
@@ -606,9 +650,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           </button>
         </div>
       </header>
+      )}
 
-      {/* Main Content Area: Core Tactical Drill Studio Engine */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-6">
+      {/* Main Content Area: Core Tactical Drill Studio Engine (or iPhone Live Session Recorder) */}
+      <main
+        className={
+          isIPhone
+            ? iphoneMode === 'live'
+              ? 'flex-1 w-full'
+              : 'flex-1 w-full max-w-3xl mx-auto px-3 pb-6 pt-[max(0.75rem,env(safe-area-inset-top))]'
+            : 'flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-6'
+        }
+      >
         <TrainingScreen
           drills={drills}
           onUpdateDrills={handleUpdateDrills}
@@ -626,6 +679,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           trainingLogs={trainingLogs}
           onSaveTrainingLogs={handleSaveTrainingLogs}
           onSyncPlayerCombine={handleSyncPlayerCombine}
+          iphoneFocusMode={isIPhone ? iphoneMode : undefined}
+          iphoneStandalone={isIPhone}
+          onRequestIphonePlan={
+            isIPhone
+              ? () => {
+                  handleUpdateTrainingState({ ...trainingState, view: 'plans' });
+                  setIphoneMode('plan');
+                }
+              : undefined
+          }
+          onBackToIphoneLive={isIPhone ? () => setIphoneMode('live') : undefined}
+          iphoneHeaderSlot={iphoneHeaderSlot}
         />
       </main>
 
@@ -717,10 +782,12 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
         </div>
       )}
 
-      {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 py-3.5 text-center text-xs text-slate-600 font-medium">
-        InterchangeIQ Training Planner &bull; Tactical Drills, Strength & Athlete Progression
-      </footer>
+      {/* Footer (desktop & iPad only) */}
+      {!isIPhone && (
+        <footer className="bg-white border-t border-slate-200 py-3.5 text-center text-xs text-slate-600 font-medium">
+          InterchangeIQ Training Planner &bull; Tactical Drills, Strength & Athlete Progression
+        </footer>
+      )}
     </div>
   );
 }

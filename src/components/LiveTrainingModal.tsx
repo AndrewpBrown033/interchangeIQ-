@@ -56,6 +56,10 @@ interface LiveTrainingModalProps {
     drillId?: string;
     planId?: string;
   };
+  inlineScreen?: boolean;
+  containedInline?: boolean;
+  onOpenUpdatePlan?: () => void;
+  headerRightSlot?: React.ReactNode;
 }
 
 interface ActivityPreset {
@@ -195,6 +199,10 @@ export default function LiveTrainingModal({
   onSaveLogs,
   onSyncPlayerCombine,
   initialContext,
+  inlineScreen = false,
+  containedInline = false,
+  onOpenUpdatePlan,
+  headerRightSlot,
 }: LiveTrainingModalProps) {
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -625,20 +633,38 @@ export default function LiveTrainingModal({
     );
   });
 
+  const outerWrapperClass = inlineScreen
+    ? containedInline
+      ? 'w-full bg-slate-50 text-slate-900 rounded-2xl border border-slate-200 shadow-xs flex flex-col overflow-hidden min-h-[calc(100dvh-10rem)]'
+      : 'w-full min-h-[100dvh] bg-slate-50 text-slate-900 flex flex-col'
+    : 'fixed inset-0 z-[2200] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4';
+
+  const cardWrapperClass = inlineScreen
+    ? 'flex-1 flex flex-col min-h-0 w-full max-w-3xl mx-auto'
+    : 'bg-slate-50 text-slate-900 w-full sm:max-w-3xl h-[94dvh] sm:h-auto sm:max-h-[90dvh] rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden';
+
+  const headerClasses = inlineScreen
+    ? containedInline
+      ? 'bg-white border-b border-slate-200 px-4 py-3 shrink-0 space-y-3 sticky top-0 z-20'
+      : 'bg-white border-b border-slate-200 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 shrink-0 space-y-3 sticky top-0 z-20'
+    : 'bg-white border-b border-slate-200 px-4 sm:px-6 py-3 shrink-0 space-y-3';
+
   return (
-    <div className="fixed inset-0 z-[2200] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
-      <div className="bg-slate-50 text-slate-900 w-full sm:max-w-3xl h-[94dvh] sm:h-auto sm:max-h-[90dvh] rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-        {/* Grab handle on mobile */}
-        <div className="sm:hidden pt-2.5 pb-1 bg-white flex justify-center shrink-0">
-          <div className="w-10 h-1.5 rounded-full bg-slate-300" />
-        </div>
+    <div className={outerWrapperClass}>
+      <div className={cardWrapperClass}>
+        {/* Grab handle on mobile modal */}
+        {!inlineScreen && (
+          <div className="sm:hidden pt-2.5 pb-1 bg-white flex justify-center shrink-0">
+            <div className="w-10 h-1.5 rounded-full bg-slate-300" />
+          </div>
+        )}
 
         {/* Sticky Top Header */}
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 shrink-0 space-y-3">
-          <div className="flex items-center justify-between gap-3">
+        <div className={headerClasses}>
+          <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                On-Field Coach Mode{teamName ? ` · ${teamName}` : ''}
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 truncate">
+                Live Session Mode{teamName ? ` · ${teamName}` : ''}
               </div>
               <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
                 Live Training Recorder
@@ -646,23 +672,36 @@ export default function LiveTrainingModal({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {headerRightSlot}
+              {onOpenUpdatePlan && (
+                <button
+                  type="button"
+                  onClick={onOpenUpdatePlan}
+                  className="px-3 min-h-[40px] rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-black transition cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span>Update Plan</span>
+                </button>
+              )}
               {editingSessionId && (
                 <button
                   type="button"
                   onClick={handleStartFreshSession}
                   className="px-3 min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition cursor-pointer whitespace-nowrap"
                 >
-                  New Session
+                  New
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close live training recorder"
-                className="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              {!inlineScreen && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close live training recorder"
+                  className="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -708,7 +747,11 @@ export default function LiveTrainingModal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+        <div
+          className={`flex-1 px-4 sm:px-6 py-4 space-y-4 ${
+            inlineScreen && !containedInline ? '' : 'overflow-y-auto'
+          }`}
+        >
           {justSavedMsg && (
             <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1596,7 +1639,13 @@ export default function LiveTrainingModal({
         </div>
 
         {/* Sticky Bottom CTA Bar (Mobile thumb zone) */}
-        <div className="bg-white border-t border-slate-200 px-4 sm:px-6 py-3 shrink-0 flex items-center justify-between gap-3">
+        <div
+          className={`bg-white border-t border-slate-200 px-4 sm:px-6 pt-3 shrink-0 flex items-center justify-between gap-3 ${
+            inlineScreen && !containedInline
+              ? 'sticky bottom-0 z-20 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+              : 'pb-3'
+          }`}
+        >
           <div className="hidden sm:block text-xs text-slate-600 font-medium">
             <span className="font-mono tabular-nums font-bold text-slate-900">{entries.length}</span>{' '}
             {entries.length === 1 ? 'activity logged' : 'activities logged'} in this session

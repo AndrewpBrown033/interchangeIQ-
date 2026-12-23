@@ -15,6 +15,7 @@ import StrengthProgramView from './StrengthProgramView';
 import GirlsTrainingTimeline from './GirlsTrainingTimeline';
 import LiveTrainingModal from './LiveTrainingModal';
 import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
+import { isIPhoneDevice } from '../utils/deviceDetection';
 import {
   Play,
   Pause,
@@ -109,6 +110,11 @@ interface TrainingScreenProps {
     note?: string;
   }) => void;
   liveRecorderTrigger?: number;
+  iphoneFocusMode?: 'live' | 'plan';
+  onRequestIphonePlan?: () => void;
+  onBackToIphoneLive?: () => void;
+  iphoneHeaderSlot?: React.ReactNode;
+  iphoneStandalone?: boolean;
 }
 
 export default function TrainingScreen({
@@ -127,6 +133,11 @@ export default function TrainingScreen({
   onSaveTrainingLogs,
   onSyncPlayerCombine,
   liveRecorderTrigger = 0,
+  iphoneFocusMode,
+  onRequestIphonePlan,
+  onBackToIphoneLive,
+  iphoneHeaderSlot,
+  iphoneStandalone = false,
 }: TrainingScreenProps) {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [isSavingDrill, setIsSavingDrill] = useState(false);
@@ -135,6 +146,16 @@ export default function TrainingScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
   const [regeneratedBanner, setRegeneratedBanner] = useState<boolean>(false);
+
+  // iPhone-only live session default mode (explicitly excludes iPads, Android, and desktop)
+  const [internalIphoneMode, setInternalIphoneMode] = useState<'live' | 'plan' | 'desktop'>(() =>
+    isIPhoneDevice() ? 'live' : 'desktop'
+  );
+  const effectiveIphoneMode: 'live' | 'plan' | 'desktop' =
+    iphoneFocusMode ?? internalIphoneMode;
+
+  const [isCreatingPlanInline, setIsCreatingPlanInline] = useState(false);
+  const [newPlanNameInput, setNewPlanNameInput] = useState('');
 
   // Live Coach Field Recorder modal state
   const [showLiveRecorder, setShowLiveRecorder] = useState<boolean>(false);
@@ -168,9 +189,17 @@ export default function TrainingScreen({
   useEffect(() => {
     if (liveRecorderTrigger > 0) {
       setLiveRecorderContext(undefined);
-      setShowLiveRecorder(true);
+      if (effectiveIphoneMode === 'plan') {
+        if (onBackToIphoneLive) {
+          onBackToIphoneLive();
+        } else {
+          setInternalIphoneMode('live');
+        }
+      } else if (effectiveIphoneMode === 'desktop') {
+        setShowLiveRecorder(true);
+      }
     }
-  }, [liveRecorderTrigger]);
+  }, [liveRecorderTrigger, effectiveIphoneMode, onBackToIphoneLive]);
 
   // Dynamic Drill Dimension and Field View States
   const [fieldView, setFieldView] = useState<FieldViewMode>('centre_square');
@@ -1126,12 +1155,18 @@ export default function TrainingScreen({
   };
 
   const handleCreatePlan = () => {
-    const name = prompt('Enter plan name:', `Session Plan ${trainingState.plans.length + 1}`);
-    if (!name || !name.trim()) return;
+    setNewPlanNameInput(`Session Plan ${trainingState.plans.length + 1}`);
+    setIsCreatingPlanInline(true);
+  };
+
+  const handleConfirmCreatePlan = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = newPlanNameInput.trim();
+    if (!trimmed) return;
     const newPlanId = `tp-${Date.now()}`;
     const newPlans = [
       ...trainingState.plans,
-      { id: newPlanId, name: name.trim(), drills: [] },
+      { id: newPlanId, name: trimmed, drills: [] },
     ];
     onUpdateTrainingState({
       ...trainingState,
@@ -1139,6 +1174,8 @@ export default function TrainingScreen({
       activePlanId: newPlanId,
       view: 'plans',
     });
+    setIsCreatingPlanInline(false);
+    setNewPlanNameInput('');
   };
 
   const handleDeletePlan = (planId: string, e: React.MouseEvent) => {
@@ -1176,10 +1213,94 @@ export default function TrainingScreen({
     window.setTimeout(() => setRegeneratedBanner(false), 3200);
   };
 
+  const switchIphoneToPlan = () => {
+    onUpdateTrainingState({ ...trainingState, view: 'plans' });
+    if (onRequestIphonePlan) {
+      onRequestIphonePlan();
+    } else {
+      setInternalIphoneMode('plan');
+    }
+  };
+
+  const switchIphoneToLive = (ctx?: {
+    category?: LiveActivityCategory;
+    drillId?: string;
+    planId?: string;
+  }) => {
+    if (ctx) {
+      setLiveRecorderContext(ctx);
+    }
+    if (onBackToIphoneLive) {
+      onBackToIphoneLive();
+    } else {
+      setInternalIphoneMode('live');
+    }
+  };
+
+  const isIphonePlanView = effectiveIphoneMode === 'plan';
+
   return (
-    <div id="training-section" className="space-y-6 text-slate-900">
-      {/* Contextual Header: Unified clean daylight toolbar across both Training Portal and Match Day */}
-      {embeddedInPortal ? (
+    <div
+      id="training-section"
+      className={effectiveIphoneMode === 'live' ? 'text-slate-900' : 'space-y-6 text-slate-900'}
+    >
+      {effectiveIphoneMode !== 'live' && (
+        <>
+          {/* Contextual Header: iPhone Plan Update bar vs Unified Desktop/iPad Toolbar */}
+      {isIphonePlanView ? (
+        <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => switchIphoneToLive()}
+              className="flex items-center gap-1.5 px-3.5 min-h-[42px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-xs"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Live Recording</span>
+            </button>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {iphoneHeaderSlot}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                iPhone Plan Editor
+              </div>
+              <h2 className="text-lg font-black text-slate-900 tracking-tight truncate">
+                {trainingState.view === 'library' ? 'Add Drills to Plan' : 'Update Session Plan'}
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 p-1 rounded-xl shrink-0">
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
+                className={`px-3 min-h-[36px] rounded-lg text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                  trainingState.view === 'plans'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white/70'
+                }`}
+              >
+                Plans
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'library' })}
+                className={`px-3 min-h-[36px] rounded-lg text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                  trainingState.view === 'library'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white/70'
+                }`}
+              >
+                Drills ({drills.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : embeddedInPortal ? (
         <div className="bg-white rounded-2xl border border-slate-200 px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700">
@@ -1452,14 +1573,18 @@ export default function TrainingScreen({
                 >
                   {/* Miniature Animated Blueprint SVG Preview */}
                   <div
-                    onClick={() =>
-                      onUpdateTrainingState({
-                        ...trainingState,
-                        view: 'viewer',
-                        activeId: drill.id,
-                        step: 0,
-                      })
-                    }
+                    onClick={() => {
+                      if (isIphonePlanView) {
+                        switchIphoneToLive({ category: 'drill', drillId: drill.id });
+                      } else {
+                        onUpdateTrainingState({
+                          ...trainingState,
+                          view: 'viewer',
+                          activeId: drill.id,
+                          step: 0,
+                        });
+                      }
+                    }}
                     className="h-48 bg-[#0B1324] relative cursor-pointer overflow-hidden border-b border-slate-800"
                   >
                     <TrainingDiagramCanvas
@@ -1478,7 +1603,7 @@ export default function TrainingScreen({
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition flex items-center justify-center">
                       <span className="opacity-0 group-hover:opacity-100 transition duration-200 px-3 py-1.5 bg-slate-900/95 text-sky-400 border border-slate-700 text-xs font-black rounded-xl shadow-lg flex items-center gap-1.5">
                         <Play className="w-3.5 h-3.5 fill-sky-400" />
-                        <span>Launch Blueprint Studio</span>
+                        <span>{isIphonePlanView ? 'Log Drill Live' : 'Launch Blueprint Studio'}</span>
                       </span>
                     </div>
                   </div>
@@ -1512,18 +1637,35 @@ export default function TrainingScreen({
 
                     <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
                       <button
-                        onClick={() =>
-                          onUpdateTrainingState({
-                            ...trainingState,
-                            view: 'viewer',
-                            activeId: drill.id,
-                            step: 0,
-                          })
-                        }
-                        className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-black text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition shadow-xs cursor-pointer"
+                        onClick={() => {
+                          if (isIphonePlanView) {
+                            switchIphoneToLive({ category: 'drill', drillId: drill.id });
+                          } else {
+                            onUpdateTrainingState({
+                              ...trainingState,
+                              view: 'viewer',
+                              activeId: drill.id,
+                              step: 0,
+                            });
+                          }
+                        }}
+                        className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-black rounded-xl transition shadow-xs cursor-pointer ${
+                          isIphonePlanView
+                            ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                            : 'text-white bg-slate-900 hover:bg-slate-800'
+                        }`}
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Open Studio</span>
+                        {isIphonePlanView ? (
+                          <>
+                            <Timer className="w-3.5 h-3.5" />
+                            <span>Log Drill</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Open Studio</span>
+                          </>
+                        )}
                       </button>
                       <button
                         onClick={() => handleAddToPlan(drill.id)}
@@ -2543,6 +2685,43 @@ export default function TrainingScreen({
               </button>
             </div>
 
+            {isCreatingPlanInline && (
+              <form
+                onSubmit={handleConfirmCreatePlan}
+                className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2"
+              >
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
+                  New Session Plan Name
+                </label>
+                <input
+                  type="text"
+                  value={newPlanNameInput}
+                  onChange={(e) => setNewPlanNameInput(e.target.value)}
+                  placeholder="e.g. Thursday Night Trackwork"
+                  autoFocus
+                  className="w-full min-h-[42px] px-3 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCreatingPlanInline(false);
+                      setNewPlanNameInput('');
+                    }}
+                    className="px-3 min-h-[38px] rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3.5 min-h-[38px] rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
+                  >
+                    Create Plan
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="space-y-2.5">
               {trainingState.plans.map((p) => {
                 const isActive = p.id === trainingState.activePlanId;
@@ -2612,12 +2791,17 @@ export default function TrainingScreen({
                     <button
                       type="button"
                       onClick={() => {
-                        setLiveRecorderContext({
-                          category: 'drill',
+                        const ctx = {
+                          category: 'drill' as const,
                           planId: activePlan.id,
                           drillId: activePlan.drills[0],
-                        });
-                        setShowLiveRecorder(true);
+                        };
+                        if (isIphonePlanView) {
+                          switchIphoneToLive(ctx);
+                        } else {
+                          setLiveRecorderContext(ctx);
+                          setShowLiveRecorder(true);
+                        }
                       }}
                       className="px-3 py-1.5 text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
@@ -2671,19 +2855,35 @@ export default function TrainingScreen({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <button
-                              onClick={() =>
-                                onUpdateTrainingState({
-                                  ...trainingState,
-                                  view: 'viewer',
-                                  activeId: d.id,
-                                  step: 0,
-                                })
-                              }
-                              className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-black rounded-xl transition cursor-pointer"
-                            >
-                              Open Studio
-                            </button>
+                            {isIphonePlanView ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  switchIphoneToLive({
+                                    category: 'drill',
+                                    planId: activePlan.id,
+                                    drillId: d.id,
+                                  })
+                                }
+                                className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-black rounded-xl transition cursor-pointer whitespace-nowrap"
+                              >
+                                Log Drill
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() =>
+                                  onUpdateTrainingState({
+                                    ...trainingState,
+                                    view: 'viewer',
+                                    activeId: d.id,
+                                    step: 0,
+                                  })
+                                }
+                                className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-black rounded-xl transition cursor-pointer"
+                              >
+                                Open Studio
+                              </button>
+                            )}
                             <button
                               onClick={() => handleRemoveFromPlan(idx)}
                               className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
@@ -3017,10 +3217,17 @@ export default function TrainingScreen({
         </div>
       )}
 
-      {/* MODAL: ON-FIELD LIVE TRAINING RECORDER */}
+        </>
+      )}
+
+      {/* ON-FIELD LIVE TRAINING RECORDER (full-screen inline on iPhone, modal on iPad/desktop) */}
       <LiveTrainingModal
-        isOpen={showLiveRecorder}
+        isOpen={effectiveIphoneMode === 'desktop' ? showLiveRecorder : effectiveIphoneMode === 'live'}
+        inlineScreen={effectiveIphoneMode !== 'desktop'}
+        containedInline={!iphoneStandalone}
         onClose={() => setShowLiveRecorder(false)}
+        onOpenUpdatePlan={effectiveIphoneMode !== 'desktop' ? switchIphoneToPlan : undefined}
+        headerRightSlot={effectiveIphoneMode !== 'desktop' ? iphoneHeaderSlot : undefined}
         teamId={teamId}
         teamName={teamName}
         coachName={coachName}
