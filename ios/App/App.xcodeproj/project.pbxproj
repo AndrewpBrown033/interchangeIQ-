@@ -11,6 +11,7 @@
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
+		A1B2C3D42F00000200000004 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000005 /* SceneDelegate.swift */; };
 		A1B2C3D42F00000200000001 /* AppleFitnessPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000001 /* AppleFitnessPlugin.swift */; };
 		A1B2C3D42F00000200000002 /* AppViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000002 /* AppViewController.swift */; };
 		A1B2C3D42F00000200000003 /* AppleBiometricsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */; };
@@ -22,6 +23,7 @@
 		B1B2C3D42F00000200000002 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = B1B2C3D42F00000700000001 /* CapApp-SPM */; };
 		B1B2C3D42F00000200000003 /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		B1B2C3D42F00000200000004 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
+		B1B2C3D42F00000200000012 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000005 /* SceneDelegate.swift */; };
 		B1B2C3D42F00000200000005 /* AppleFitnessPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000001 /* AppleFitnessPlugin.swift */; };
 		B1B2C3D42F00000200000006 /* AppViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000002 /* AppViewController.swift */; };
 		B1B2C3D42F00000200000007 /* AppleBiometricsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */; };
@@ -46,6 +48,7 @@
 		A1B2C3D42F00000100000002 /* AppViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleBiometricsPlugin.swift; sourceTree = "<group>"; };
+		A1B2C3D42F00000100000005 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		B1B2C3D42F00000100000001 /* Training.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Training.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -92,6 +95,7 @@
 			children = (
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				A1B2C3D42F00000100000005 /* SceneDelegate.swift */,
 				A1B2C3D42F00000100000001 /* AppleFitnessPlugin.swift */,
 				A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */,
 				A1B2C3D42F00000100000002 /* AppViewController.swift */,
@@ -226,6 +230,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				A1B2C3D42F00000200000004 /* SceneDelegate.swift in Sources */,
 				A1B2C3D42F00000200000001 /* AppleFitnessPlugin.swift in Sources */,
 				A1B2C3D42F00000200000003 /* AppleBiometricsPlugin.swift in Sources */,
 				A1B2C3D42F00000200000002 /* AppViewController.swift in Sources */,
@@ -237,6 +242,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B1B2C3D42F00000200000004 /* AppDelegate.swift in Sources */,
+				B1B2C3D42F00000200000012 /* SceneDelegate.swift in Sources */,
 				B1B2C3D42F00000200000005 /* AppleFitnessPlugin.swift in Sources */,
 				B1B2C3D42F00000200000007 /* AppleBiometricsPlugin.swift in Sources */,
 				B1B2C3D42F00000200000006 /* AppViewController.swift in Sources */,
