@@ -1,20 +1,108 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, User, sendEmailVerification, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, addDoc } from 'firebase/firestore';
+import { Capacitor } from '@capacitor/core';
+import {
+  getAuth,
+  initializeAuth,
+  browserLocalPersistence,
+  inMemoryPersistence,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  updateProfile,
+  User,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  type Auth,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  initializeFirestore,
+  doc,
+  setDoc,
+  getDoc,
+  onSnapshot,
+  collection,
+  addDoc,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
-// Initialize Authentication
-export const auth = getAuth(app);
+// Initialize Authentication:
+// In Capacitor iOS/Android WKWebView, IndexedDB persistence and BrowserPopupRedirectResolver
+// frequently deadlock Firebase Auth's internal serial queue. Use localStorage + in-memory persistence.
+function createAuthInstance(): Auth {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      return initializeAuth(app, {
+        persistence: [browserLocalPersistence, inMemoryPersistence],
+      });
+    } catch {
+      return getAuth(app);
+    }
+  }
+  return getAuth(app);
+}
+
+export const auth = createAuthInstance();
 
 // Initialize Firestore (utilising the custom databaseId if provided, or default database)
-const dbId = 'firestoreDatabaseId' in firebaseConfig ? (firebaseConfig as any).firestoreDatabaseId : undefined;
-export const db = dbId ? getFirestore(app, dbId) : getFirestore(app);
+function createFirestoreInstance(): Firestore {
+  const dbId =
+    'firestoreDatabaseId' in firebaseConfig
+      ? (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId
+      : undefined;
 
-export { signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged };
+  if (Capacitor.isNativePlatform()) {
+    try {
+      return initializeFirestore(
+        app,
+        { experimentalAutoDetectLongPolling: true },
+        dbId
+      );
+    } catch {
+      return dbId ? getFirestore(app, dbId) : getFirestore(app);
+    }
+  }
+
+  return dbId ? getFirestore(app, dbId) : getFirestore(app);
+}
+
+export const db = createFirestoreInstance();
+
+export {
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  updateProfile,
+  sendEmailVerification,
+};
 export type { User };
+
+export async function withAuthTimeout<T>(promise: Promise<T>, timeoutMs = 15000): Promise<T> {
+  let timer: number | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      const err = new Error('Authentication timed out waiting for a response.');
+      (err as Error & { code?: string }).code = 'auth/timeout';
+      reject(err);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+    }
+  }
+}
 
 export async function ensureFirebaseAuthSession(email?: string, password?: string): Promise<User | null> {
   const trimmedEmail = email ? email.trim().toLowerCase() : '';
@@ -205,9 +293,21 @@ export async function sendPasswordReset(
   }
 
   // 3. Courtesy notice via the custom server endpoint (SMTP/MailerSend/Resend),
-  // same reasoning as above.
+  // same reasoning as above. Skip relative /api calls inside native iOS/Android bundles
+  // unless an explicit remote API base URL is configured.
+  const apiBase = ((import.meta as any).env?.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
+  if (Capacitor.isNativePlatform() && !apiBase) {
+    if (firebaseOk) {
+      return { ok: true, transport: 'firebase' };
+    }
+    return {
+      ok: false,
+      error: firebaseError || 'Failed to send password reset email.',
+    };
+  }
+
   try {
-    const res = await fetch('/api/send-password-reset', {
+    const res = await fetch(`${apiBase}/api/send-password-reset`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

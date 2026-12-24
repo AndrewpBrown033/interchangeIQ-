@@ -66,16 +66,23 @@ export const triggerHaptic = async (
 export const initializeNativeDevice = async () => {
   if (!Capacitor.isNativePlatform()) return;
 
-  try {
-    // Hide splash screen after react finishes mounting
-    await SplashScreen.hide();
-  } catch (err) {
-    console.warn('[NativeBridge] Splash screen error:', err);
-  }
+  const hideSplash = async () => {
+    try {
+      await SplashScreen.hide({ fadeOutDuration: 150 });
+    } catch (err) {
+      console.warn('[NativeBridge] Splash screen error:', err);
+    }
+  };
+
+  await hideSplash();
+  // Retry once after the native 200ms splash fade-in window in case the first hide fired early
+  window.setTimeout(() => {
+    void hideSplash();
+  }, 300);
 
   try {
-    // Set iOS status bar styling
-    await StatusBar.setStyle({ style: Style.Dark });
+    // Set iOS status bar styling (dark text on light background)
+    await StatusBar.setStyle({ style: Style.Light });
     await StatusBar.setOverlaysWebView({ overlay: true });
   } catch (err) {
     console.warn('[NativeBridge] Status bar error:', err);

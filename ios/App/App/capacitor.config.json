@@ -2,26 +2,30 @@
 	"appId": "com.interchangeiq.app",
 	"appName": "InterchangeIQ",
 	"webDir": "dist",
+	"backgroundColor": "#f8fafc",
 	"server": {
 		"androidScheme": "https",
-		"iosScheme": "ionic"
+		"iosScheme": "capacitor"
 	},
 	"ios": {
+		"backgroundColor": "#f8fafc",
 		"contentInset": "automatic",
 		"preferredContentMode": "mobile",
 		"handleApplicationURL": true
 	},
 	"plugins": {
 		"SplashScreen": {
-			"launchShowDuration": 2000,
+			"launchShowDuration": 600,
 			"launchAutoHide": true,
-			"backgroundColor": "#171923",
-			"showSpinner": false,
-			"splashFullScreen": true,
-			"splashImmersive": true
+			"backgroundColor": "#0f172a",
+			"showSpinner": true,
+			"iosSpinnerStyle": "large",
+			"spinnerColor": "#38bdf8",
+			"splashFullScreen": false,
+			"splashImmersive": false
 		},
 		"StatusBar": {
-			"style": "DARK",
+			"style": "LIGHT",
 			"overlaysWebView": true
 		}
 	},

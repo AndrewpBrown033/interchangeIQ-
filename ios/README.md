@@ -74,6 +74,7 @@ Requires an Apple Developer Program membership.
 
 ## Notes
 
-- Native Swift code is the Capacitor host (`AppDelegate.swift` + plugins). UI is the React app in `public/`.
-- Camera / photo library usage strings live in `Info.plist`.
+- Native Swift code is the Capacitor host (`AppDelegate.swift`, `AppViewController.swift`, `AppleFitnessPlugin.swift` + plugins). UI is the React app in `public/`.
+- HealthKit (`App.entitlements`), Camera, Photo Library, and Location usage strings live in `Info.plist`.
+- In Xcode **Signing & Capabilities**, confirm **HealthKit** is enabled for your Apple Developer Team so runs/walks sync with Apple Fitness.
 - Do not hand-edit `CapApp-SPM/Package.swift` — Capacitor CLI manages it on `cap sync`.

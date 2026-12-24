@@ -5,11 +5,16 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Download,
   Flag,
+  Footprints,
+  HeartPulse,
   History,
+  MapPin,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Star,
@@ -32,6 +37,24 @@ import {
   TrainingSessionLog,
   TrainingState,
 } from '../types';
+import {
+  type AppleFitnessActivityType,
+  type AppleFitnessTodaySummary,
+  type AppleFitnessWorkout,
+  type GpsTrackPoint,
+  buildGpxWorkoutXml,
+  estimateCaloriesKcal,
+  fetchAppleFitnessTodaySummary,
+  fetchAppleFitnessWorkouts,
+  formatDurationClock,
+  formatPaceMinPerKm,
+  haversineDistanceMeters,
+  isAppleFitnessAvailable,
+  isIOSCapacitorShell,
+  parseAppleHealthOrGpxWorkouts,
+  requestAppleFitnessPermission,
+  saveWorkoutToAppleFitness,
+} from '../utils/appleFitness';
 
 interface LiveTrainingModalProps {
   isOpen: boolean;
@@ -115,6 +138,13 @@ const RUNNING_PRESETS: ActivityPreset[] = [
     unit: 'lvl.shut',
     placeholder: '8.4',
     combineField: 'yoyoLevel',
+    higherIsBetter: true,
+  },
+  {
+    key: 'fitness_workout',
+    label: 'Run / Walk (Fitness)',
+    unit: 'km',
+    placeholder: '3.20',
     higherIsBetter: true,
   },
   { key: 'run_custom', label: 'Custom Run', unit: 's', placeholder: '12.4', higherIsBetter: false },
@@ -646,6 +676,334 @@ export default function LiveTrainingModal({
       if (beepCustomAudioRef.current) beepCustomAudioRef.current.pause();
     }
   }, [isOpen]);
+
+  // Apple Fitness & Live Run / Walk Recorder State
+  const [fitnessNativeAvailable, setFitnessNativeAvailable] = useState<boolean>(() => isIOSCapacitorShell());
+  const [fitnessAuthorized, setFitnessAuthorized] = useState<boolean>(false);
+  const [fitnessSyncing, setFitnessSyncing] = useState<boolean>(false);
+  const [fitnessStatusMsg, setFitnessStatusMsg] = useState<string | null>(null);
+  const [fitnessTodaySummary, setFitnessTodaySummary] = useState<AppleFitnessTodaySummary | null>(null);
+  const [fitnessWorkouts, setFitnessWorkouts] = useState<AppleFitnessWorkout[]>([]);
+  const [fitnessActivityType, setFitnessActivityType] = useState<AppleFitnessActivityType>('running');
+  const [fitnessRecording, setFitnessRecording] = useState<boolean>(false);
+  const [fitnessElapsedSec, setFitnessElapsedSec] = useState<number>(0);
+  const [fitnessDistanceMeters, setFitnessDistanceMeters] = useState<number>(0);
+  const [fitnessManualKm, setFitnessManualKm] = useState<string>('');
+  const [fitnessGpsActive, setFitnessGpsActive] = useState<boolean>(false);
+  const [fitnessTrackPoints, setFitnessTrackPoints] = useState<GpsTrackPoint[]>([]);
+  const [fitnessSaving, setFitnessSaving] = useState<boolean>(false);
+
+  const fitnessStartedAtRef = useRef<number | null>(null);
+  const fitnessAccumSecRef = useRef<number>(0);
+  const fitnessTickRef = useRef<number | null>(null);
+  const fitnessWatchIdRef = useRef<number | null>(null);
+  const fitnessLastCoordRef = useRef<GpsTrackPoint | null>(null);
+  const fitnessImportInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    isAppleFitnessAvailable().then((avail) => {
+      if (active) setFitnessNativeAvailable(avail);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!fitnessRecording) {
+      if (fitnessTickRef.current) window.clearInterval(fitnessTickRef.current);
+      return;
+    }
+    fitnessStartedAtRef.current = performance.now();
+    fitnessTickRef.current = window.setInterval(() => {
+      if (fitnessStartedAtRef.current !== null) {
+        const delta = (performance.now() - fitnessStartedAtRef.current) / 1000;
+        setFitnessElapsedSec(fitnessAccumSecRef.current + delta);
+      }
+    }, 500);
+
+    return () => {
+      if (fitnessTickRef.current) window.clearInterval(fitnessTickRef.current);
+    };
+  }, [fitnessRecording]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (fitnessRecording && fitnessStartedAtRef.current !== null) {
+        fitnessAccumSecRef.current += (performance.now() - fitnessStartedAtRef.current) / 1000;
+        fitnessStartedAtRef.current = null;
+      }
+      setFitnessRecording(false);
+      if (fitnessWatchIdRef.current !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(fitnessWatchIdRef.current);
+        fitnessWatchIdRef.current = null;
+      }
+      setFitnessGpsActive(false);
+    }
+  }, [isOpen, fitnessRecording]);
+
+  useEffect(() => {
+    return () => {
+      if (fitnessWatchIdRef.current !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(fitnessWatchIdRef.current);
+      }
+    };
+  }, []);
+
+  const effectiveFitnessDistanceMeters = useMemo(() => {
+    const manualNum = parseFloat(fitnessManualKm);
+    if (!Number.isNaN(manualNum) && manualNum > 0) {
+      return manualNum * 1000;
+    }
+    return fitnessDistanceMeters;
+  }, [fitnessManualKm, fitnessDistanceMeters]);
+
+  const effectiveFitnessCalories = useMemo(() => {
+    return estimateCaloriesKcal(fitnessActivityType, fitnessElapsedSec, effectiveFitnessDistanceMeters);
+  }, [fitnessActivityType, fitnessElapsedSec, effectiveFitnessDistanceMeters]);
+
+  const stopGpsWatcher = () => {
+    if (fitnessWatchIdRef.current !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(fitnessWatchIdRef.current);
+      fitnessWatchIdRef.current = null;
+    }
+    setFitnessGpsActive(false);
+  };
+
+  const handleToggleFitnessRecording = () => {
+    setFitnessStatusMsg(null);
+    if (fitnessRecording) {
+      if (fitnessStartedAtRef.current !== null) {
+        fitnessAccumSecRef.current += (performance.now() - fitnessStartedAtRef.current) / 1000;
+        fitnessStartedAtRef.current = null;
+      }
+      setFitnessRecording(false);
+      stopGpsWatcher();
+      return;
+    }
+
+    setFitnessRecording(true);
+    if ('geolocation' in navigator) {
+      try {
+        setFitnessGpsActive(true);
+        fitnessWatchIdRef.current = navigator.geolocation.watchPosition(
+          (pos) => {
+            const nextPt: GpsTrackPoint = {
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              ele: typeof pos.coords.altitude === 'number' ? pos.coords.altitude : undefined,
+              timestampMs: pos.timestamp || Date.now(),
+            };
+            const prev = fitnessLastCoordRef.current;
+            if (prev) {
+              const seg = haversineDistanceMeters(prev.lat, prev.lon, nextPt.lat, nextPt.lon);
+              if (seg >= 2 && seg < 250) {
+                setFitnessDistanceMeters((d) => d + seg);
+              }
+            }
+            fitnessLastCoordRef.current = nextPt;
+            setFitnessTrackPoints((pts) => [...pts, nextPt]);
+          },
+          () => {
+            setFitnessGpsActive(false);
+          },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+        );
+      } catch {
+        setFitnessGpsActive(false);
+      }
+    }
+  };
+
+  const handleResetFitnessRecording = () => {
+    setFitnessRecording(false);
+    stopGpsWatcher();
+    fitnessStartedAtRef.current = null;
+    fitnessAccumSecRef.current = 0;
+    fitnessLastCoordRef.current = null;
+    setFitnessElapsedSec(0);
+    setFitnessDistanceMeters(0);
+    setFitnessManualKm('');
+    setFitnessTrackPoints([]);
+    setFitnessStatusMsg(null);
+  };
+
+  const handleSyncAppleFitness = async () => {
+    setFitnessSyncing(true);
+    setFitnessStatusMsg(null);
+    try {
+      const authRes = await requestAppleFitnessPermission();
+      setFitnessAuthorized(authRes.authorized);
+      if (!authRes.authorized) {
+        setFitnessStatusMsg(authRes.reason || 'Apple Health permission was not granted.');
+        return;
+      }
+      const [summary, workouts] = await Promise.all([
+        fetchAppleFitnessTodaySummary(),
+        fetchAppleFitnessWorkouts(30, 30),
+      ]);
+      if (summary) setFitnessTodaySummary(summary);
+      setFitnessWorkouts(workouts);
+      setFitnessStatusMsg(
+        workouts.length > 0
+          ? `Synced ${workouts.length} Apple Fitness workout${workouts.length === 1 ? '' : 's'}.`
+          : 'Connected to Apple Health. No recent workouts found in the past 30 days.'
+      );
+    } catch (err) {
+      setFitnessStatusMsg(err instanceof Error ? err.message : 'Failed to sync Apple Fitness.');
+    } finally {
+      setFitnessSyncing(false);
+    }
+  };
+
+  const getFitnessActivityLabel = (type: AppleFitnessActivityType): string => {
+    switch (type) {
+      case 'running':
+        return 'Outdoor Run';
+      case 'walking':
+        return 'Outdoor Walk';
+      case 'hiit':
+        return 'HIIT / Conditioning';
+      case 'football':
+        return 'Field Conditioning';
+      case 'strength':
+        return 'Strength Session';
+      default:
+        return 'Workout';
+    }
+  };
+
+  const handleSaveAndSyncFitnessWorkout = async () => {
+    const durationSec = Math.max(1, Math.round(fitnessElapsedSec));
+    const distMeters = Math.round(effectiveFitnessDistanceMeters);
+    if (durationSec < 5 && distMeters <= 0) {
+      setFitnessStatusMsg('Record at least a few seconds or enter a distance in km before saving.');
+      return;
+    }
+
+    setFitnessRecording(false);
+    stopGpsWatcher();
+    setFitnessSaving(true);
+    setFitnessStatusMsg(null);
+
+    const endIso = new Date().toISOString();
+    const startIso = new Date(Date.now() - durationSec * 1000).toISOString();
+    const activityLabel = getFitnessActivityLabel(fitnessActivityType);
+    const distKm = distMeters / 1000;
+    const paceStr = formatPaceMinPerKm(durationSec, distMeters);
+    const clockStr = formatDurationClock(durationSec);
+    const kcal = estimateCaloriesKcal(fitnessActivityType, durationSec, distMeters);
+
+    const entryValue = distKm > 0 ? distKm.toFixed(2) : clockStr;
+    const entryUnit = distKm > 0 ? 'km' : 'mm:ss';
+
+    addEntry({
+      id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      category: 'running',
+      activityKey: `fitness_${fitnessActivityType}`,
+      label: activityLabel,
+      playerId: resolvedPlayerId,
+      playerName: resolvedAthleteName,
+      playerNumber: resolvedAthleteNumber,
+      value: entryValue,
+      numericValue: distKm > 0 ? distKm : durationSec,
+      unit: entryUnit,
+      note: `${clockStr} · ${paceStr} · ${kcal} kcal${fitnessNativeAvailable ? ' · Apple Fitness' : ''}`,
+      recordedAt: Date.now(),
+    });
+
+    if (fitnessNativeAvailable) {
+      const saveRes = await saveWorkoutToAppleFitness({
+        activityType: fitnessActivityType,
+        startDate: startIso,
+        endDate: endIso,
+        durationSec,
+        distanceMeters: distMeters,
+        caloriesKcal: kcal,
+        title: `${activityLabel} (${teamName || 'InterchangeIQ'})`,
+      });
+      if (saveRes.saved) {
+        setJustSavedMsg(`Logged & saved ${activityLabel} to Apple Fitness`);
+        setFitnessStatusMsg(`Saved to Apple Health & Apple Fitness (${clockStr}${distKm > 0 ? `, ${distKm.toFixed(2)} km` : ''}).`);
+        if (fitnessAuthorized) {
+          fetchAppleFitnessWorkouts(30, 30).then(setFitnessWorkouts).catch(() => {});
+        }
+      } else {
+        setJustSavedMsg(`Logged ${activityLabel} to session`);
+        setFitnessStatusMsg(saveRes.error || 'Saved to training log. Connect Apple Health above to write to Apple Fitness.');
+      }
+    } else {
+      setJustSavedMsg(`Logged ${activityLabel} to session`);
+      setFitnessStatusMsg(
+        `Saved ${activityLabel} (${clockStr}${distKm > 0 ? `, ${distKm.toFixed(2)} km` : ''}) to session log.`
+      );
+    }
+
+    window.setTimeout(() => setJustSavedMsg(null), 2800);
+    setFitnessSaving(false);
+  };
+
+  const handleImportFitnessFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseAppleHealthOrGpxWorkouts(text, file.name);
+      if (parsed.length === 0) {
+        setFitnessStatusMsg('No Run, Walk, or Workout entries found in that Apple Health XML or GPX file.');
+      } else {
+        setFitnessWorkouts(parsed);
+        setFitnessStatusMsg(`Imported ${parsed.length} workout${parsed.length === 1 ? '' : 's'} from ${file.name}.`);
+      }
+    } catch {
+      setFitnessStatusMsg('Could not read that file. Export export.xml from Apple Health or select a .gpx file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleDownloadGpx = () => {
+    if (fitnessTrackPoints.length === 0) return;
+    const endIso = new Date().toISOString();
+    const startIso = new Date(fitnessTrackPoints[0].timestampMs).toISOString();
+    const xml = buildGpxWorkoutXml({
+      title: `${getFitnessActivityLabel(fitnessActivityType)} - InterchangeIQ`,
+      activityType: fitnessActivityType,
+      startDate: startIso,
+      endDate: endIso,
+      points: fitnessTrackPoints,
+    });
+    const blob = new Blob([xml], { type: 'application/gpx+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `interchangeiq-${fitnessActivityType}-${new Date().toISOString().slice(0, 10)}.gpx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleLogSyncedWorkout = (w: AppleFitnessWorkout) => {
+    const distKm = w.distanceMeters / 1000;
+    const clockStr = formatDurationClock(w.durationSec);
+    const paceStr = formatPaceMinPerKm(w.durationSec, w.distanceMeters);
+    addEntry({
+      id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      category: 'running',
+      activityKey: `fitness_${w.activityType}`,
+      label: `${w.activityLabel} (${w.sourceName})`,
+      playerId: resolvedPlayerId,
+      playerName: resolvedAthleteName,
+      playerNumber: resolvedAthleteNumber,
+      value: distKm > 0.05 ? distKm.toFixed(2) : clockStr,
+      numericValue: distKm > 0.05 ? distKm : w.durationSec,
+      unit: distKm > 0.05 ? 'km' : 'mm:ss',
+      note: `${clockStr} · ${paceStr}${w.caloriesKcal > 0 ? ` · ${Math.round(w.caloriesKcal)} kcal` : ''} · Apple Fitness`,
+      recordedAt: Date.now(),
+    });
+    setJustSavedMsg(`Logged ${w.activityLabel} from Apple Fitness`);
+    window.setTimeout(() => setJustSavedMsg(null), 2400);
+  };
 
   // Drill logging state
   const [selectedDrillId, setSelectedDrillId] = useState<string>(
@@ -1653,6 +2011,244 @@ export default function LiveTrainingModal({
                             Fill Score ({beepLevel}.{beepShuttle})
                           </button>
                         </div>
+                      </div>
+                    )}
+
+                    {runPresetKey === 'fitness_workout' && (
+                      <div className="bg-slate-900 text-white rounded-2xl p-4 space-y-4 border border-slate-800">
+                        <input
+                          ref={fitnessImportInputRef}
+                          type="file"
+                          accept=".xml,.gpx"
+                          className="hidden"
+                          onChange={handleImportFitnessFile}
+                        />
+
+                        {/* Header */}
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2">
+                            <HeartPulse className="w-4 h-4 text-rose-400 shrink-0" />
+                            <div>
+                              <span className="text-xs font-extrabold text-rose-300 uppercase tracking-wider block">
+                                Apple Fitness · Runs, Walks & Conditioning
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {fitnessNativeAvailable
+                                  ? 'Sync directly with Apple HealthKit & Fitness'
+                                  : 'Live GPS run/walk tracker · Import Apple Health XML / GPX'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {fitnessNativeAvailable ? (
+                              <button
+                                type="button"
+                                onClick={handleSyncAppleFitness}
+                                disabled={fitnessSyncing}
+                                className="min-h-[38px] px-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${fitnessSyncing ? 'animate-spin' : ''}`} />
+                                <span>{fitnessAuthorized ? 'Sync Fitness' : 'Connect Apple Fitness'}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => fitnessImportInputRef.current?.click()}
+                                className="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>Import Health / GPX</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Today's Apple Health Summary (when connected on iOS) */}
+                        {fitnessTodaySummary && (
+                          <div className="flex items-center justify-between text-xs bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-slate-300 font-mono tabular-nums">
+                            <span className="flex items-center gap-1.5 text-slate-400 font-sans font-semibold">
+                              <Footprints className="w-3.5 h-3.5 text-emerald-400" />
+                              Today in Apple Health
+                            </span>
+                            <span>
+                              {fitnessTodaySummary.steps.toLocaleString()} steps ·{' '}
+                              {(fitnessTodaySummary.distanceMeters / 1000).toFixed(2)} km
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Activity Type Selector */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {(
+                            [
+                              { key: 'running', label: 'Outdoor Run' },
+                              { key: 'walking', label: 'Outdoor Walk' },
+                              { key: 'hiit', label: 'HIIT / Sprints' },
+                              { key: 'football', label: 'Field Session' },
+                            ] as const
+                          ).map((item) => (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => setFitnessActivityType(item.key)}
+                              disabled={fitnessRecording}
+                              className={`min-h-[40px] px-2.5 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-60 ${
+                                fitnessActivityType === item.key
+                                  ? 'bg-rose-500 text-white'
+                                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Live Run / Walk Metrics */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center py-3 px-2 bg-slate-950 rounded-xl border border-slate-800">
+                          <div>
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Duration</div>
+                            <div className="text-2xl font-black text-amber-400 font-mono tabular-nums">
+                              {formatDurationClock(fitnessElapsedSec)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Distance</div>
+                            <div className="text-2xl font-black text-sky-400 font-mono tabular-nums">
+                              {(effectiveFitnessDistanceMeters / 1000).toFixed(2)} <span className="text-xs font-normal text-slate-400">km</span>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Pace</div>
+                            <div className="text-xl font-black text-emerald-400 font-mono tabular-nums">
+                              {formatPaceMinPerKm(fitnessElapsedSec, effectiveFitnessDistanceMeters)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Est. Energy</div>
+                            <div className="text-xl font-black text-rose-400 font-mono tabular-nums">
+                              {effectiveFitnessCalories} <span className="text-xs font-normal text-slate-400">kcal</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Manual Distance Input + GPS State */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs text-slate-300">
+                            <MapPin className={`w-3.5 h-3.5 ${fitnessGpsActive ? 'text-emerald-400' : 'text-slate-500'}`} />
+                            <span>
+                              {fitnessGpsActive
+                                ? `GPS tracking active (${fitnessTrackPoints.length} pts)`
+                                : 'Auto GPS distance (or enter km manually):'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              inputMode="decimal"
+                              value={fitnessManualKm}
+                              onChange={(e) => setFitnessManualKm(e.target.value)}
+                              placeholder="Distance km"
+                              className="w-28 min-h-[38px] px-2.5 bg-slate-950 border border-slate-700 rounded-lg text-xs font-mono tabular-nums text-white focus:outline-none focus:border-rose-400"
+                            />
+                            <span className="text-xs text-slate-400 font-mono">km</span>
+                          </div>
+                        </div>
+
+                        {/* Recorder Controls */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleToggleFitnessRecording}
+                            className={`flex-1 min-h-[46px] px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer ${
+                              fitnessRecording
+                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                            }`}
+                          >
+                            {fitnessRecording ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                            <span>
+                              {fitnessRecording
+                                ? 'Pause Tracking'
+                                : fitnessElapsedSec > 0
+                                ? 'Resume Workout'
+                                : `Start ${getFitnessActivityLabel(fitnessActivityType)}`}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleSaveAndSyncFitnessWorkout}
+                            disabled={fitnessSaving}
+                            className="min-h-[46px] px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                          >
+                            <Save className="w-4 h-4" />
+                            <span>{fitnessNativeAvailable ? 'Save to Apple Fitness' : 'Save Workout'}</span>
+                          </button>
+
+                          {fitnessTrackPoints.length >= 2 && (
+                            <button
+                              type="button"
+                              onClick={handleDownloadGpx}
+                              className="min-h-[46px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              title="Download GPX route file"
+                            >
+                              <Download className="w-4 h-4" />
+                              <span>.GPX</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={handleResetFitnessRecording}
+                            className="min-h-[46px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-black flex items-center justify-center cursor-pointer"
+                            aria-label="Reset Run/Walk Tracker"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {fitnessStatusMsg && (
+                          <p className="text-xs font-semibold text-sky-200 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+                            {fitnessStatusMsg}
+                          </p>
+                        )}
+
+                        {/* Synced / Imported Workouts List */}
+                        {fitnessWorkouts.length > 0 && (
+                          <div className="pt-2 border-t border-slate-800 space-y-2">
+                            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              <span>Recent Apple Fitness Workouts</span>
+                              <span className="font-mono tabular-nums">{fitnessWorkouts.length} found</span>
+                            </div>
+                            <div className="max-h-56 overflow-y-auto divide-y divide-slate-800 bg-slate-950/60 rounded-xl border border-slate-800">
+                              {fitnessWorkouts.map((w) => (
+                                <div key={w.id} className="px-3 py-2.5 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-extrabold text-white truncate">
+                                      {w.activityLabel} · <span className="text-slate-400 font-semibold">{w.sourceName}</span>
+                                    </div>
+                                    <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
+                                      {new Date(w.startDate).toLocaleDateString()} ·{' '}
+                                      {w.distanceMeters > 50 ? `${(w.distanceMeters / 1000).toFixed(2)} km · ` : ''}
+                                      {formatDurationClock(w.durationSec)}
+                                      {w.caloriesKcal > 0 ? ` · ${Math.round(w.caloriesKcal)} kcal` : ''}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleLogSyncedWorkout(w)}
+                                    className="min-h-[38px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shrink-0 cursor-pointer"
+                                  >
+                                    + Log
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 

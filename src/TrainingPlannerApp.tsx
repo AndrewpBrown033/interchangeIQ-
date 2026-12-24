@@ -7,10 +7,12 @@ import {
   Player,
   SkillAssessment,
   TrainingSessionLog,
+  UserProfile,
 } from './types';
 import {
   DEFAULT_DRILLS,
   APP_VERSION,
+  DEMO_TEAM,
   DEMO_TEAM_ID,
   DEMO_TEAM_SAMPLE_PLAYERS,
   normalizePlayers,
@@ -29,12 +31,14 @@ import {
   upsertLiveCombineAssessment,
 } from './utils/trainingLogSync';
 import { isIPhoneDevice } from './utils/deviceDetection';
-import { auth, db } from './lib/firebase';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { db } from './lib/firebase';
 import { doc, collection, onSnapshot, setDoc } from 'firebase/firestore';
+import { useAuthSession } from './hooks/useAuthSession';
+import { usePortalAccess } from './hooks/usePortalAccess';
 
 import TrainingScreen from './components/TrainingScreen';
 import LoginScreen from './components/LoginScreen';
+import TimeoutScreen from './components/TimeoutScreen';
 import ConfirmModal from './components/ConfirmModal';
 
 import {
@@ -49,19 +53,17 @@ interface TrainingPlannerAppProps {
 }
 
 export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppProps) {
-  // Authentication State
-  const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('iiq_authenticated') === 'true';
-  });
-  const [userName, setUserName] = useState<string>(() => {
-    return localStorage.getItem('iiq_username') || 'Coach';
-  });
-  const [userEmail, setUserEmail] = useState<string>(() => {
-    return localStorage.getItem('iiq_user_email') || '';
-  });
-  const [userRole, setUserRole] = useState<string>('Coach');
-  const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  // Authentication State (verified Firebase Auth session only)
+  const {
+    currentUser,
+    authReady,
+    isAuthenticated,
+    userName,
+    completeLogin,
+    logout,
+  } = useAuthSession();
+  const [isTimedOut, setIsTimedOut] = useState<boolean>(false);
+  const [currentUserProfile, setCurrentUserProfile] = useState<UserProfile | null>(null);
 
   // Teams & Squads State
   const [teams, setTeams] = useState<TeamProfile[]>([]);
@@ -124,58 +126,137 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     return teams.find(t => t.id === activeTeamId) || teams[0] || null;
   }, [teams, activeTeamId]);
 
-  // Auth Listener
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-      if (user) {
-        setIsAuthenticated(true);
-        localStorage.setItem('iiq_authenticated', 'true');
-        if (user.email) {
-          setUserEmail(user.email);
-          localStorage.setItem('iiq_user_email', user.email);
-        }
-        if (user.displayName) {
-          setUserName(user.displayName);
-          localStorage.setItem('iiq_username', user.displayName);
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, []);
+  // Portal Access Control
+  const { canAccess } = usePortalAccess(currentUserProfile, activeTeamProfile);
 
-  // Subscribe to Teams
+  // 10-Minute Inactivity Auto-Lock
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, 'teams'),
-      (snapshot) => {
-        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TeamProfile));
-        if (list.length > 0) {
-          setTeams(list);
-          if (!activeTeamId || !list.some(t => t.id === activeTeamId)) {
-            setActiveTeamId(list[0].id);
-          }
+    if (!isAuthenticated || isTimedOut) return;
+    const TIMEOUT_MS = 10 * 60 * 1000;
+    let timer = window.setTimeout(() => {
+      setIsTimedOut(true);
+    }, TIMEOUT_MS);
+
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        setIsTimedOut(true);
+      }, TIMEOUT_MS);
+    };
+
+    const events = ['mousemove', 'keydown', 'touchstart', 'click'] as const;
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [isAuthenticated, isTimedOut]);
+
+  // Subscribe to current authenticated user's profile
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) {
+      setCurrentUserProfile(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'users', currentUser.uid),
+      (docSnap) => {
+        if (!docSnap.exists()) {
+          setCurrentUserProfile(null);
+          return;
         }
+        const data = docSnap.data() as Partial<UserProfile>;
+        setCurrentUserProfile({
+          uid: data.uid || docSnap.id,
+          email: data.email || currentUser.email || '',
+          name: data.name || currentUser.displayName || 'Coach',
+          role: data.role || 'Provisional',
+          teamIds: Array.isArray(data.teamIds) ? data.teamIds : [],
+          status: data.status,
+          allowedFeatures: Array.isArray(data.allowedFeatures) ? data.allowedFeatures : undefined,
+          allowedPortals: Array.isArray(data.allowedPortals) ? data.allowedPortals : undefined,
+        });
       },
-      (err) => {
-        console.warn('Teams listener fallback:', err);
-        try {
-          const saved = localStorage.getItem('iiq_teams');
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              setTeams(parsed);
-              if (!activeTeamId) setActiveTeamId(parsed[0].id);
-            }
-          }
-        } catch {}
+      () => {
+        setCurrentUserProfile(null);
       }
     );
-    return () => unsubscribe();
-  }, []);
+    return () => unsub();
+  }, [isAuthenticated, currentUser]);
 
-  // Sync active team's roster, drills, growthRecords, and live trainingLogs
+  // Subscribe to Teams (only when authenticated)
   useEffect(() => {
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) {
+      setTeams([]);
+      return;
+    }
+
+    const loadCachedTeamsFallback = () => {
+      try {
+        const saved = localStorage.getItem('iiq_teams');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setTeams(parsed);
+            if (!activeTeamId) setActiveTeamId(parsed[0].id);
+            return;
+          }
+        }
+      } catch {}
+      setTeams([DEMO_TEAM]);
+    };
+
+    if (currentUserProfile?.role === 'Admin') {
+      const unsubscribe = onSnapshot(
+        collection(db, 'teams'),
+        (snapshot) => {
+          const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TeamProfile));
+          if (list.length > 0) {
+            setTeams(list);
+            if (!activeTeamId || !list.some(t => t.id === activeTeamId)) {
+              setActiveTeamId(list[0].id);
+            }
+          }
+        },
+        (err) => {
+          console.warn('Teams listener fallback:', err);
+          loadCachedTeamsFallback();
+        }
+      );
+      return () => unsubscribe();
+    }
+
+    const assignedIds = Array.from(new Set(currentUserProfile?.teamIds || []));
+    if (assignedIds.length === 0) {
+      loadCachedTeamsFallback();
+      return;
+    }
+
+    const teamMap = new Map<string, TeamProfile>();
+    const unsubs = assignedIds.map((tid) =>
+      onSnapshot(
+        doc(db, 'teams', tid),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            teamMap.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as TeamProfile);
+          }
+          const merged = Array.from(teamMap.values());
+          if (merged.length > 0) {
+            setTeams(merged);
+            if (!activeTeamId || !merged.some((t) => t.id === activeTeamId)) {
+              setActiveTeamId(merged[0].id);
+            }
+          }
+        },
+        () => {}
+      )
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [isAuthenticated, currentUser, currentUserProfile?.role, currentUserProfile?.teamIds?.join(',')]);
+
+  // Sync active team's roster, drills, growthRecords, and live trainingLogs (only when authenticated)
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) return;
     const tid = activeTeamId || DEMO_TEAM_ID;
     setTrainingLogs(loadLocalTrainingLogs(tid));
     try {
@@ -191,7 +272,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       }
     } catch {}
 
-    if (!currentUser || !tid) return;
+    if (!tid) return;
     const unsub = onSnapshot(
       doc(db, 'teams', tid),
       (docSnap) => {
@@ -229,7 +310,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       }
     );
     return () => unsub();
-  }, [activeTeamId, currentUser]);
+  }, [activeTeamId, isAuthenticated, currentUser]);
 
   // Save Drills handler with cloud & local sync
   const handleUpdateDrills = (updatedDrills: Drill[]) => {
@@ -342,12 +423,14 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
   };
 
   const handleLogout = async () => {
-    try {
-      await signOut(auth);
-    } catch {}
-    localStorage.removeItem('iiq_authenticated');
-    setIsAuthenticated(false);
-    setCurrentUser(null);
+    setIsTimedOut(false);
+    setCurrentUserProfile(null);
+    await logout();
+  };
+
+  const handleTimeoutSignInAgain = () => {
+    setIsTimedOut(false);
+    handleLogout();
   };
 
   const activeDrill = drills.find(d => d.id === trainingState.activeId) || drills[0];
@@ -356,21 +439,78 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     window.print();
   };
 
-  if (showLoginModal) {
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm px-6 py-5 flex items-center gap-3 text-slate-700">
+          <ShieldCheck className="w-5 h-5 text-indigo-600 animate-pulse" />
+          <span className="text-xs font-extrabold tracking-wide">Verifying session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
     return (
       <LoginScreen
         defaultUserName={userName}
-        onBackToChooser={() => setShowLoginModal(false)}
+        onBackToChooser={onSwitchApp ? () => onSwitchApp('chooser') : undefined}
         onLoginSuccess={(name, email) => {
-          setUserName(name);
-          setUserEmail(email);
-          localStorage.setItem('iiq_username', name);
-          if (email) localStorage.setItem('iiq_user_email', email);
-          localStorage.setItem('iiq_authenticated', 'true');
-          setIsAuthenticated(true);
-          setShowLoginModal(false);
+          completeLogin(name, email);
+          setIsTimedOut(false);
         }}
       />
+    );
+  }
+
+  if (isTimedOut) {
+    return (
+      <TimeoutScreen
+        onSignInAgain={handleTimeoutSignInAgain}
+        userName={userName}
+      />
+    );
+  }
+
+  if (currentUserProfile && !canAccess('training')) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8 text-center space-y-5">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-black text-slate-900">Training Planner Restricted</h2>
+            <p className="text-xs text-slate-600 font-semibold leading-relaxed">
+              Your account ({currentUserProfile.role}) does not currently have access to the Training Planner workspace.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {canAccess('app') && onSwitchApp && (
+              <button
+                onClick={() => onSwitchApp('app')}
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-sm cursor-pointer transition"
+              >
+                Open Game Management
+              </button>
+            )}
+            {onSwitchApp && (
+              <button
+                onClick={() => onSwitchApp('chooser')}
+                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer transition"
+              >
+                Switch App Portal
+              </button>
+            )}
+            <button
+              onClick={handleLogout}
+              className="w-full py-2 text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -390,15 +530,6 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           ))}
         </select>
       )}
-      {!isAuthenticated && (
-        <button
-          type="button"
-          onClick={() => setShowLoginModal(true)}
-          className="px-2.5 min-h-[40px] rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer whitespace-nowrap"
-        >
-          Sign In
-        </button>
-      )}
       {iphoneMode === 'plan' && onSwitchApp && (
         <button
           type="button"
@@ -409,6 +540,14 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           <LayoutGrid className="w-4 h-4" />
         </button>
       )}
+      <button
+        type="button"
+        onClick={handleLogout}
+        title="Sign Out"
+        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 flex items-center justify-center cursor-pointer"
+      >
+        <LogOut className="w-4 h-4" />
+      </button>
     </div>
   ) : undefined;
 
@@ -559,30 +698,21 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             </button>
 
             {/* User Profile / Auth */}
-            {isAuthenticated ? (
-              <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
-                <div
-                  className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold"
-                  title={userName}
-                >
-                  {userName.slice(0, 2).toUpperCase()}
-                </div>
-                <button
-                  onClick={handleLogout}
-                  title="Sign Out"
-                  className="p-1.5 text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setShowLoginModal(true)}
-                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer"
+            <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
+              <div
+                className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold"
+                title={userName}
               >
-                Sign In
+                {userName.slice(0, 2).toUpperCase()}
+              </div>
+              <button
+                onClick={handleLogout}
+                title="Sign Out"
+                className="p-1.5 text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
               </button>
-            )}
+            </div>
           </div>
         </div>
 

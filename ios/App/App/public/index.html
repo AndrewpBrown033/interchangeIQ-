@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
     <title>InterchangeIQ</title>
+    <meta name="description" content="AFL Lineup Management, Scoring, Rotations, and Training Drill Library System" />
+    <meta property="og:title" content="InterchangeIQ" />
+    <meta property="og:description" content="AFL Lineup Management, Scoring, Rotations, and Training Drill Library System" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <!-- iOS and Web App/PWA support -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,11 +22,23 @@
     <link rel="icon" type="image/png" href="/icon-1024.png" />
     <!-- Link Manifest for PWA support -->
     <link rel="manifest" href="/manifest.json" />
-    <script type="module" crossorigin src="/assets/index-CO2wZyaB.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-5Q9AltuY.css">
+    <script type="module" crossorigin src="/assets/index-BidL6xhC.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DejRzNoA.css">
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="background-color:#f8fafc;color:#0f172a;margin:0;">
+    <div id="root">
+      <div id="iiq-boot-status" style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Plus Jakarta Sans',sans-serif;background-color:#f8fafc;color:#334155;font-size:13px;font-weight:700;">
+        Loading InterchangeIQ...
+      </div>
+    </div>
+    <script>
+      window.addEventListener('error', function (ev) {
+        var el = document.getElementById('iiq-boot-status');
+        if (el && ev && ev.message) {
+          el.textContent = 'App startup error: ' + ev.message;
+        }
+      });
+    </script>
   </body>
 </html>
 

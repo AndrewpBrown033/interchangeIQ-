@@ -38,7 +38,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -49,8 +48,9 @@ import {
   setDoc,
 } from 'firebase/firestore';
 
-import { auth, db, ensureFirebaseAuthSession } from './lib/firebase';
+import { db } from './lib/firebase';
 import { acceptInvite } from './lib/acceptInvite';
+import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
 import { parseDrillList, sanitizeDrillList } from './utils/drillSerialization';
 import {
@@ -323,17 +323,17 @@ interface NavItem {
 }
 
 export default function App({ onSwitchApp }: AppProps) {
-  // Authentication & Session State
-  const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(
-    () => localStorage.getItem('iiq_authenticated') === 'true'
-  );
-  const [userName, setUserName] = useState<string>(
-    () => localStorage.getItem('iiq_username') || 'Coach'
-  );
-  const [userEmail, setUserEmail] = useState<string>(
-    () => localStorage.getItem('iiq_user_email') || ''
-  );
+  // Authentication & Session State (verified Firebase Auth session only)
+  const {
+    currentUser,
+    authReady,
+    isAuthenticated,
+    userName,
+    userEmail,
+    setUserName,
+    completeLogin,
+    logout,
+  } = useAuthSession();
   const [isTimedOut, setIsTimedOut] = useState<boolean>(false);
 
   // Navigation & Layout State
@@ -587,35 +587,6 @@ export default function App({ onSwitchApp }: AppProps) {
     [userName, userEmail]
   );
 
-  // Firebase Auth Listener
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-      if (user) {
-        setIsAuthenticated(true);
-        localStorage.setItem('iiq_authenticated', 'true');
-        if (user.email) {
-          setUserEmail(user.email);
-          localStorage.setItem('iiq_user_email', user.email);
-        }
-        if (user.displayName) {
-          setUserName(user.displayName);
-          localStorage.setItem('iiq_username', user.displayName);
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Ensure Firebase Auth session if authenticated locally with an email
-  useEffect(() => {
-    if (isAuthenticated && !currentUser && userEmail) {
-      ensureFirebaseAuthSession(userEmail).catch(() => {
-        // Fallback to local session seamlessly
-      });
-    }
-  }, [isAuthenticated, currentUser, userEmail]);
-
   // 10-Minute Inactivity Auto-Lock
   useEffect(() => {
     if (!isAuthenticated || isTimedOut) return;
@@ -639,9 +610,9 @@ export default function App({ onSwitchApp }: AppProps) {
     };
   }, [isAuthenticated, isTimedOut]);
 
-  // Subscribe to Users collection in Firestore
+  // Subscribe to Users collection in Firestore (only when authenticated)
   useEffect(() => {
-    if (!currentUser) return;
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) return;
     const unsub = onSnapshot(
       collection(db, 'users'),
       (snap) => {
@@ -675,7 +646,7 @@ export default function App({ onSwitchApp }: AppProps) {
       }
     );
     return () => unsub();
-  }, [currentUser]);
+  }, [isAuthenticated, currentUser]);
 
   // Current User Profile & Role Resolution
   const currentUserProfile = useMemo<UserProfile | null>(() => {
@@ -777,7 +748,7 @@ export default function App({ onSwitchApp }: AppProps) {
   // Note: security rules restrict /teams/{teamId} reads to (teamId in myTeamIds() || isAdmin()),
   // so collection-wide onSnapshot succeeds for Admins, while non-admin users read per teamId.
   useEffect(() => {
-    if (!currentUser) return;
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) return;
 
     if (effectiveRole === 'Admin') {
       const unsub = onSnapshot(
@@ -918,7 +889,7 @@ export default function App({ onSwitchApp }: AppProps) {
     applyTeamDataToState(localSnapshot);
     setTrainingLogs(loadLocalTrainingLogs(tid));
 
-    if (!currentUser) return;
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) return;
 
     const canReadFromFirestore =
       effectiveRole === 'Admin' ||
@@ -1716,30 +1687,20 @@ export default function App({ onSwitchApp }: AppProps) {
   // Auth Actions
   const handleLoginSuccess = useCallback(
     (name: string, email: string) => {
-      setUserName(name);
-      setUserEmail(email);
-      setIsAuthenticated(true);
-      setIsTimedOut(false);
-      localStorage.setItem('iiq_username', name);
-      if (email) localStorage.setItem('iiq_user_email', email);
-      localStorage.setItem('iiq_authenticated', 'true');
-      appendAuditLog('Signed in to InterchangeIQ', name);
+      const ok = completeLogin(name, email);
+      if (ok) {
+        setIsTimedOut(false);
+        appendAuditLog('Signed in to InterchangeIQ', name);
+      }
     },
-    [appendAuditLog]
+    [completeLogin, appendAuditLog]
   );
 
   const handleLogout = useCallback(async () => {
-    try {
-      await signOut(auth);
-    } catch {
-      // ignore
-    }
-    localStorage.removeItem('iiq_authenticated');
-    setIsAuthenticated(false);
-    setCurrentUser(null);
     setIsTimedOut(false);
     setMobileMenuOpen(false);
-  }, []);
+    await logout();
+  }, [logout]);
 
   const handleTimeoutSignInAgain = useCallback(() => {
     setIsTimedOut(false);
@@ -1915,7 +1876,18 @@ export default function App({ onSwitchApp }: AppProps) {
   const mobilePrimaryTabIds = ['summary', 'lineup', 'rotations', 'team'];
   const activeSecondaryTab = !mobilePrimaryTabIds.includes(activeTab) ? currentNavItem : null;
 
-  // Render Unauthenticated / Timeout States
+  // Render Auth Loading / Unauthenticated / Timeout States
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm px-6 py-5 flex items-center gap-3 text-slate-700">
+          <ShieldCheck className="w-5 h-5 text-blue-600 animate-pulse" />
+          <span className="text-xs font-extrabold tracking-wide">Verifying session...</span>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <LoginScreen

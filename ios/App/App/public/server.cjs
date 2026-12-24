@@ -202,7 +202,21 @@ app.post("/api/ping-ai", async (req, res) => {
     console.log(`[PING-AI TRACE] ${line}`);
   };
   const { provider, apiKeyOverride, openrouterModel } = req.body;
-  const requestedProvider = provider === "claude" ? "claude" : provider === "openrouter" ? "openrouter" : provider === "openrouterImage" ? "openrouterImage" : "gemini";
+  let requestedProvider = provider === "claude" ? "claude" : provider === "gemini" ? "gemini" : provider === "openrouterImage" ? "openrouterImage" : "openrouter";
+  const keyToCheck = apiKeyOverride && typeof apiKeyOverride === "string" ? apiKeyOverride : requestedProvider === "claude" ? process.env.ANTHROPIC_API_KEY : requestedProvider === "gemini" ? process.env.GEMINI_API_KEY : process.env.OPENROUTER_API_KEY;
+  if (keyToCheck && typeof keyToCheck === "string") {
+    const trimmedKey = keyToCheck.trim();
+    if (trimmedKey.startsWith("sk-or-") && requestedProvider !== "openrouter" && requestedProvider !== "openrouterImage") {
+      logTrace(`Auto-detecting OpenRouter key signature (sk-or-...). Routing ping test to OPENROUTER.`);
+      requestedProvider = "openrouter";
+    } else if (trimmedKey.startsWith("sk-ant-") && requestedProvider !== "claude") {
+      logTrace(`Auto-detecting Anthropic key signature (sk-ant-...). Routing ping test to CLAUDE.`);
+      requestedProvider = "claude";
+    } else if (trimmedKey.startsWith("AIza") && requestedProvider !== "gemini") {
+      logTrace(`Auto-detecting Gemini key signature (AIza...). Routing ping test to GEMINI.`);
+      requestedProvider = "gemini";
+    }
+  }
   logTrace(`Initiating AI connection ping test for ${requestedProvider.toUpperCase()}...`);
   const startMs = Date.now();
   try {
@@ -225,7 +239,7 @@ app.post("/api/ping-ai", async (req, res) => {
       if (!client) throw new Error("Failed to initialize Anthropic client.");
       await executeWithPingRetry("claude", logTrace, async () => {
         await client.messages.create({
-          model: "claude-sonnet-5",
+          model: "claude-3-5-sonnet-20241022",
           max_tokens: 2,
           messages: [{ role: "user", content: "ping connection test" }]
         });
@@ -285,8 +299,9 @@ app.post("/api/jarvis", async (req, res) => {
     const { message, history, squad, drills, growthRecords, apiKeyOverride, openrouterModel } = req.body;
     let provider = req.body.provider === "claude" ? "claude" : req.body.provider === "gemini" ? "gemini" : "openrouter";
     const originalProvider = provider;
-    if (apiKeyOverride && typeof apiKeyOverride === "string") {
-      const trimmedKey = apiKeyOverride.trim();
+    const keyToCheck = apiKeyOverride && typeof apiKeyOverride === "string" ? apiKeyOverride : provider === "claude" ? process.env.ANTHROPIC_API_KEY : provider === "gemini" ? process.env.GEMINI_API_KEY : process.env.OPENROUTER_API_KEY;
+    if (keyToCheck && typeof keyToCheck === "string") {
+      const trimmedKey = keyToCheck.trim();
       if (trimmedKey.startsWith("sk-or-") && provider !== "openrouter") {
         provider = "openrouter";
       } else if (trimmedKey.startsWith("sk-ant-") && provider !== "claude") {
@@ -393,8 +408,13 @@ AGENTIC AUTONOMOUS BEHAVIOR & PLAYER POSITION LOGIC:
 2. POSITION RECOMMENDATIONS WITH RUBRIC REASONING:
    - When recommending or evaluating a player's position, you MUST explain **WHY** based on their skill ratings, age group (U10-Seniors), and gender according to the AFL Positional Rubric above!
    - Example comment: "Recommended for Key Position Defender: At U14, girls are developing kicking distance while boys begin overhead marking. Since Jack Higgins demonstrates 7/10 chest marking and goal-side discipline, he fulfills U14 Key Defender expectations while continuing to build kicking distance."
-3. DATA-DRIVEN ROTATION & LINEUP RECOMMENDATIONS:
-   - For every rotation swap or position assignment you recommend, append an actionable tag:
+3. DATA-DRIVEN ROTATION & LINEUP RECOMMENDATIONS (INCLUDING 3-WAY SWAPS):
+   - When the user specifically requests "3-way" lineup changes or rotations, you MUST prioritize generating recommendations that involve exactly three players swapping positions in a triangle (e.g., Player A moves to Player B's slot, Player B moves to Player C's slot, Player C moves to Player A's slot).
+   - Only recommend these 3-way swaps for players who are NOT already marked for a change (e.g., exclude players already scheduled for benching or other moves).
+   - Ensure all recommended moves align strictly with the players' defined positional preferences and the Positional Rubric.
+   - For every 3-way rotation, you MUST output this exact tag (where P1 moves to P2's slot, P2 moves to P3's slot, and P3 moves to P1's slot):
+     \`[ACTION: 3-WAY SWAP | P1: #<num> <name> | P2: #<num> <name> | P3: #<num> <name> | REASON: <Rubric match>]\`
+   - For standard 1-to-1 rotation swaps or position assignments, append an actionable tag:
      \`[ACTION: SWAP | OUT: #<outNumber> <outName> | IN: #<inNumber> <inName> | REASON: <Rubric position match and reason>]\`
      or
      \`[ACTION: ASSIGN | PLAYER: #<number> <name> | SLOT: <slotKey> | REASON: <Rubric position match and reason>]\`
@@ -645,7 +665,7 @@ I have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). 
           });
         }
       } else {
-        logTrace(`[Claude] Initializing Anthropic SDK with model: claude-sonnet-5`);
+        logTrace(`[Claude] Initializing Anthropic SDK with model: claude-3-5-sonnet-20241022`);
         const claudeContents = [];
         if (Array.isArray(history) && history.length > 0) {
           for (const item of history.slice(-6)) {
@@ -673,7 +693,7 @@ I have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). 
             "claude",
             logTrace,
             () => claudeClient.messages.create({
-              model: "claude-sonnet-5",
+              model: "claude-3-5-sonnet-20241022",
               max_tokens: 2048,
               system: systemInstruction,
               temperature: 0.7,
@@ -689,6 +709,39 @@ I have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). 
           const elapsedMs = Date.now() - claudeStart;
           const errMsg = claudeErr.message || String(claudeErr);
           logTrace(`[Claude ERROR] Call failed after ${elapsedMs}ms: ${errMsg}`);
+          const openRouterKeyRaw = process.env.OPENROUTER_API_KEY || (apiKeyOverride && apiKeyOverride.startsWith("sk-or-") ? apiKeyOverride : "");
+          const openRouterKey = typeof openRouterKeyRaw === "string" ? openRouterKeyRaw.trim() : "";
+          if (openRouterKey) {
+            logTrace(`[Claude Fallback] Attempting automatic fallback to OpenRouter AI Engine...`);
+            try {
+              const client = getOpenRouterClient(openRouterKey);
+              if (client) {
+                const openRouterMessages = [
+                  { role: "system", content: systemInstruction },
+                  ...claudeContents.map((c) => ({
+                    role: c.role === "assistant" ? "assistant" : "user",
+                    content: c.content
+                  }))
+                ];
+                const fallbackModel = (openrouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash").trim();
+                const fallbackResp = await client.chat.completions.create({
+                  model: fallbackModel,
+                  messages: openRouterMessages
+                });
+                const fallbackText = fallbackResp.choices?.[0]?.message?.content?.trim();
+                if (fallbackText) {
+                  logTrace(`[Claude Fallback SUCCESS] OpenRouter fulfilled request in fallback mode (${fallbackText.length} chars generated).`);
+                  return res.json({
+                    reply: fallbackText,
+                    provider: "openrouter",
+                    debugLogs
+                  });
+                }
+              }
+            } catch (fallbackErr) {
+              logTrace(`[Claude Fallback Error] OpenRouter fallback attempt failed: ${fallbackErr.message || String(fallbackErr)}`);
+            }
+          }
           let userAdvice = `G'day Coach! I encountered an issue connecting to the Claude API.
 
 `;
@@ -696,12 +749,14 @@ I have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). 
             userAdvice += `**Claude Billing Notice**: The Anthropic API credit balance is too low to fulfill the request.
 
 \u{1F449} **Instant Fix**: Toggle to the **Gemini** or **OpenRouter** provider using the buttons in the header top right! Gemini is configured and ready. Alternatively, add Anthropic API credits or set a custom key in **Admin > Jarvis Settings > API Keys**.`;
-          } else if (errMsg.includes("401") || errMsg.includes("invalid x-api-key")) {
-            userAdvice += `**API Key Error**: The Anthropic API key is invalid. Toggle to **Gemini** or **OpenRouter** using the header selector or enter a valid Anthropic key in **Admin > Jarvis Settings**.`;
+          } else if (errMsg.includes("401") || errMsg.includes("authentication_error") || errMsg.includes("invalid x-api-key") || errMsg.includes("API key is invalid")) {
+            userAdvice += `**API Key Error**: The Anthropic API key is invalid or unauthorized.
+
+\u{1F449} **How to fix**: You can switch to **OpenRouter** or **Gemini** using the provider toggle in the top bar. OpenRouter supports multiple models and is set as the default engine.`;
           } else {
             userAdvice += `Details: *${errMsg.slice(0, 150)}*
 
-Please check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **Gemini** / **OpenRouter** in the top bar.`;
+Please check your key in **Admin > Jarvis Settings > API Keys**, or toggle the AI provider to **OpenRouter** or **Gemini** in the top bar.`;
           }
           userAdvice += `
 
@@ -719,10 +774,23 @@ I have scanned your squad (${Array.isArray(squad) ? squad.length : 0} players). 
     return res.json({ reply: replyText, provider, debugLogs });
   } catch (err) {
     console.error("Jarvis API error:", err);
+    const errMsg = err.message || "An unexpected error occurred while communicating with the AI provider.";
+    const fallbackReply = `\u26A0\uFE0F **Jarvis AI Request Error**
+
+G'day Coach, I encountered an issue processing your tactical request:
+
+> *${errMsg}*
+
+\u{1F449} **Recommended Steps**:
+1. Tap **"\u{1F504} Retry Query"** below to try running this request again.
+2. Or switch AI providers using the buttons below (e.g. **Gemini** or **OpenRouter**).
+3. Check your API credentials in **Admin > Jarvis Settings**.`;
     return res.status(500).json({
       error: "Jarvis processing error",
-      details: err.message || "An error occurred while communicating with the AI provider.",
-      debugLogs: typeof debugLogs !== "undefined" ? [...debugLogs, `[FATAL EXCEPTION] ${err.message || String(err)}`] : [`[FATAL EXCEPTION] ${err.message || String(err)}`]
+      details: errMsg,
+      reply: fallbackReply,
+      isError: true,
+      debugLogs: typeof debugLogs !== "undefined" ? [...debugLogs, `[FATAL EXCEPTION] ${errMsg}`] : [`[FATAL EXCEPTION] ${errMsg}`]
     });
   }
 });
@@ -1317,14 +1385,27 @@ function sanitizeAiErrorMessage(err, provider) {
     }
   }
   if (jsonObj?.error) {
+    const errorType = jsonObj.error.type || jsonObj.type || "";
     const code = jsonObj.error.code;
     const status = jsonObj.error.status;
     const msg = String(jsonObj.error.message || "");
     const reason = jsonObj.error.details?.[0]?.reason || jsonObj.error.reason;
     const domain = jsonObj.error.details?.[0]?.domain || "";
     const service = jsonObj.error.details?.[0]?.metadata?.service || "";
+    if (errorType === "authentication_error" || msg.includes("API key is invalid") || msg.includes("invalid x-api-key")) {
+      if (provider.toLowerCase() === "claude" || provider.toLowerCase() === "anthropic" || rawMsg.includes("anthropic")) {
+        return `Anthropic (Claude) API key is invalid or revoked. Please verify or replace your key at console.anthropic.com, update it in Admin > Jarvis Settings > Claude tab, or toggle to OpenRouter / Gemini.`;
+      }
+      if (provider.toLowerCase() === "openrouter" || rawMsg.includes("openrouter")) {
+        return `OpenRouter API key is invalid or revoked. Please check your key at openrouter.ai/keys, update it in Admin > Jarvis Settings > OpenRouter tab, or toggle to Gemini.`;
+      }
+      return `${pName} API key is invalid or unauthorized. Please verify your credentials in Admin > Jarvis Settings.`;
+    }
     if (code === 400 || code === 401 || status === "INVALID_ARGUMENT" || status === "UNAUTHENTICATED" || reason === "API_KEY_INVALID" || msg.toLowerCase().includes("api key not valid") || msg.toLowerCase().includes("api_key_invalid") || domain.includes("googleapis") || service.includes("generativelanguage")) {
-      return `Google Gemini API key is invalid or unauthorized. Please verify or update your key in Admin > AI Settings (or directly in the scanner), or switch to OpenRouter / Claude.`;
+      if (provider.toLowerCase() === "gemini" || domain.includes("googleapis") || service.includes("generativelanguage")) {
+        return `Google Gemini API key is invalid or unauthorized. Please verify or update your key in Admin > AI Settings (or directly in the scanner), or switch to OpenRouter / Claude.`;
+      }
+      return `${pName} API key is invalid or unauthorized (HTTP 401). Please check your key in Admin > Jarvis Settings.`;
     }
     if (code === 429 || status === "RESOURCE_EXHAUSTED" || msg.includes("Quota") || msg.includes("rate limit")) {
       return `${pName} rate limit or quota exceeded (429). Please wait a moment or switch providers.`;
@@ -1498,7 +1579,7 @@ Rules:
       "claude",
       logTrace,
       () => client.messages.create({
-        model: "claude-sonnet-5",
+        model: "claude-3-5-sonnet-20241022",
         max_tokens: 2048,
         system: systemInstruction,
         temperature: 0.2,
@@ -1721,7 +1802,7 @@ Rules:
     const client = getAnthropicClient(key);
     if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
     const resp = await client.messages.create({
-      model: "claude-sonnet-5",
+      model: "claude-3-5-sonnet-20241022",
       max_tokens: 1024,
       system: systemInstruction,
       temperature: 0.3,
@@ -1776,6 +1857,19 @@ Rules:
     notice: "Drill successfully parsed using InterchangeIQ built-in AFL extractor."
   });
 });
+function extractJsonObject(raw) {
+  const stripped = (raw || "").replace(/```json|```/gi, "").trim();
+  try {
+    return JSON.parse(stripped);
+  } catch (_err) {
+    const start = stripped.indexOf("{");
+    const end = stripped.lastIndexOf("}");
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(stripped.slice(start, end + 1));
+    }
+    throw new Error("Model response did not contain valid JSON.");
+  }
+}
 app.post("/api/generate-diagram", async (req, res) => {
   const { title, overview, steps, stepIndex, stepTitle, stepContent, existingDiagram, apiKeyOverride, openrouterModel } = req.body;
   const requestedProvider = req.body.provider === "claude" ? "claude" : req.body.provider === "gemini" ? "gemini" : "openrouter";
@@ -1820,53 +1914,74 @@ Active Step Content: ${stepContent || ""}
 Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
   let parsedDiagram = null;
   let usedProvider = requestedProvider;
+  const withTimeout = (promise, ms = 5500) => {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`AI generation timed out after ${ms}ms`)), ms))
+    ]);
+  };
   const tryOpenRouter = async (key, model) => {
     const effectiveKey = (key || process.env.OPENROUTER_API_KEY || "").trim();
     const effectiveModel = (model || process.env.OPENROUTER_MODEL || "openrouter/free").trim();
     if (!effectiveKey) throw new Error("OPENROUTER_API_KEY is not configured.");
     const client = getOpenRouterClient(effectiveKey);
     if (!client) throw new Error("Failed to initialize OpenRouter client.");
-    const apiResponse = await client.chat.completions.create({
-      model: effectiveModel,
-      messages: [
-        { role: "system", content: systemInstruction },
-        { role: "user", content: promptText }
-      ],
-      temperature: 0.3
-    });
-    const content = apiResponse.choices?.[0]?.message?.content || "";
-    const cleaned = content.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    const apiResponse = await withTimeout(
+      client.chat.completions.create({
+        model: effectiveModel,
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: promptText }
+        ],
+        temperature: 0.3,
+        max_tokens: 1500
+      }),
+      5e3
+    );
+    const msg = apiResponse.choices?.[0]?.message;
+    const content = (msg?.content || msg?.reasoning || "").trim();
+    if (!content) {
+      throw new Error(`OpenRouter model "${effectiveModel}" returned an empty response.`);
+    }
+    return extractJsonObject(content);
   };
   const tryGemini = async (key) => {
-    const client = getGeminiClient(key);
+    const effectiveKey = (key || process.env.GEMINI_API_KEY || "").trim();
+    const client = getGeminiClient(effectiveKey);
     if (!client) throw new Error("GEMINI_API_KEY is not configured.");
-    const resp = await client.models.generateContent({
-      model: "gemini-3.7-flash",
-      contents: [{ role: "user", parts: [{ text: promptText }] }],
-      config: {
-        systemInstruction,
-        temperature: 0.3,
-        responseMimeType: "application/json"
-      }
-    });
-    const cleaned = (resp.text || "").replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    const resp = await withTimeout(
+      client.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        config: {
+          systemInstruction,
+          temperature: 0.3,
+          responseMimeType: "application/json"
+        }
+      }),
+      5e3
+    );
+    return extractJsonObject(resp.text || "");
   };
   const tryClaude = async (key) => {
-    const client = getAnthropicClient(key);
+    const effectiveKey = (key || process.env.ANTHROPIC_API_KEY || "").trim();
+    const client = getAnthropicClient(effectiveKey);
     if (!client) throw new Error("ANTHROPIC_API_KEY is not configured.");
-    const resp = await client.messages.create({
-      model: "claude-sonnet-5",
-      max_tokens: 1500,
-      system: systemInstruction,
-      temperature: 0.3,
-      messages: [{ role: "user", content: promptText }]
-    });
+    const resp = await withTimeout(
+      client.messages.create({
+        model: "claude-3-5-sonnet-20241022",
+        max_tokens: 1500,
+        system: systemInstruction,
+        temperature: 0.3,
+        messages: [{ role: "user", content: promptText }]
+      }),
+      5e3
+    );
     const raw = resp.content.map((block) => block.type === "text" ? block.text : "").join("\n");
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    return extractJsonObject(raw);
   };
+  let primaryError = null;
+  let fallbackError = null;
   try {
     if (requestedProvider === "openrouter") {
       parsedDiagram = await tryOpenRouter(apiKeyOverride, openrouterModel);
@@ -1879,17 +1994,24 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
       usedProvider = "claude";
     }
   } catch (err) {
-    console.warn(`Primary diagram generation failed, trying backup:`, err.message || err);
-    try {
+    primaryError = err.message || String(err);
+    if (!parsedDiagram) {
       if (requestedProvider !== "gemini") {
-        parsedDiagram = await tryGemini();
-        usedProvider = "gemini";
-      } else {
-        parsedDiagram = await tryOpenRouter();
-        usedProvider = "openrouter";
+        try {
+          parsedDiagram = await tryGemini(apiKeyOverride);
+          usedProvider = "gemini";
+        } catch (geminiErr) {
+          fallbackError = (fallbackError ? fallbackError + " | " : "") + `Gemini: ${geminiErr.message || geminiErr}`;
+        }
       }
-    } catch (fallbackErr) {
-      console.warn("All diagram AI generation attempts failed:", fallbackErr.message || fallbackErr);
+      if (!parsedDiagram && requestedProvider !== "openrouter") {
+        try {
+          parsedDiagram = await tryOpenRouter(apiKeyOverride, openrouterModel);
+          usedProvider = "openrouter";
+        } catch (orErr) {
+          fallbackError = (fallbackError ? fallbackError + " | " : "") + `OpenRouter: ${orErr.message || orErr}`;
+        }
+      }
     }
   }
   if (parsedDiagram && (Array.isArray(parsedDiagram.players) || Array.isArray(parsedDiagram.arrows))) {
@@ -1899,32 +2021,95 @@ Existing Diagram Spec: ${JSON.stringify(existingDiagram || null)}`;
         return { x: player.x, y: player.y };
       });
     }
-    return res.json({ diagram: parsedDiagram, provider: usedProvider });
+    return res.json({ diagram: parsedDiagram, provider: usedProvider, success: true });
   }
-  const fallbackDiagram = {
-    surface: "aussie",
-    fieldView: "centre_square",
-    cones: [
-      { x: 300, y: 150 },
-      { x: 600, y: 150 },
-      { x: 450, y: 380 }
-    ],
-    players: [
-      { label: "A", x: 300, y: 170, kind: "own" },
-      { label: "B", x: 600, y: 170, kind: "own" },
-      { label: "C", x: 450, y: 350, kind: "own" },
-      { label: "X", x: 450, y: 220, kind: "opp" }
-    ],
-    arrows: [
-      { path: "M 300 170 L 450 350", color: "#F59E0B", dash: "6 4" },
-      { path: "M 450 350 L 600 170", color: "#38BDF8", dash: "" }
-    ],
-    ballPositions: Array.from({ length: Array.isArray(steps) ? steps.length : 1 }).map((_, idx) => {
-      const positions = [{ x: 300, y: 170 }, { x: 450, y: 350 }, { x: 600, y: 170 }];
-      return positions[idx % positions.length];
-    })
+  const buildIntelligentTacticalDiagram = () => {
+    const textContext = `${title || ""} ${stepTitle || ""} ${stepContent || ""}`.toLowerCase();
+    const isContest = textContext.includes("contest") || textContext.includes("1v1") || textContext.includes("pressure") || textContext.includes("tackle") || textContext.includes("opp") || textContext.includes("defender");
+    const isCorridor = textContext.includes("corridor") || textContext.includes("centre") || textContext.includes("square");
+    const isBoundary = textContext.includes("boundary") || textContext.includes("flank") || textContext.includes("wing") || textContext.includes("pocket");
+    const isHandball = textContext.includes("handball") || textContext.includes("loop") || textContext.includes("give") || textContext.includes("quick");
+    const isKick = textContext.includes("kick") || textContext.includes("lead") || textContext.includes("target") || textContext.includes("long");
+    const stepIdx = typeof stepIndex === "number" ? stepIndex : 0;
+    let players = [
+      { label: "A", x: 260, y: 260, kind: "own" },
+      { label: "B", x: 480, y: 190, kind: "own" },
+      { label: "C", x: 640, y: 310, kind: "own" },
+      { label: "D", x: 440, y: 390, kind: "own" }
+    ];
+    let cones = [
+      { x: 240, y: 260 },
+      { x: 480, y: 160 },
+      { x: 660, y: 310 },
+      { x: 440, y: 410 }
+    ];
+    let arrows = [];
+    if (isBoundary) {
+      players = [
+        { label: "HB", x: 200, y: 380, kind: "own" },
+        { label: "WING", x: 420, y: 320, kind: "own" },
+        { label: "HF", x: 640, y: 210, kind: "own" },
+        { label: "DEF", x: 450, y: 290, kind: isContest ? "opp" : "own" }
+      ];
+      arrows = [
+        { path: "M 200 380 L 420 320", color: "#F59E0B", dash: "8 6" },
+        { path: "M 420 320 L 640 210", color: "#38BDF8", dash: "" }
+      ];
+    } else if (isHandball) {
+      players = [
+        { label: "1", x: 300, y: 260, kind: "own" },
+        { label: "2", x: 450, y: 170, kind: "own" },
+        { label: "3", x: 580, y: 260, kind: "own" },
+        { label: "4", x: 450, y: 350, kind: "own" }
+      ];
+      arrows = [
+        { path: "M 300 260 L 450 170", color: "#F59E0B", dash: "6 4" },
+        { path: "M 450 170 L 580 260", color: "#F59E0B", dash: "6 4" },
+        { path: "M 300 260 L 450 350", color: "#84CC16", dash: "" }
+      ];
+    } else if (isContest) {
+      players = [
+        { label: "KICKER", x: 220, y: 260, kind: "own" },
+        { label: "FWD", x: 560, y: 230, kind: "own" },
+        { label: "DEF", x: 530, y: 250, kind: "opp" },
+        { label: "CRUMB", x: 620, y: 340, kind: "own" }
+      ];
+      arrows = [
+        { path: "M 220 260 L 550 230", color: "#F59E0B", dash: "8 6" },
+        { path: "M 530 250 L 560 230", color: "#EF4444", dash: "" },
+        { path: "M 620 340 L 560 260", color: "#38BDF8", dash: "" }
+      ];
+    } else {
+      players = [
+        { label: "P1", x: 260, y: 260, kind: "own" },
+        { label: "LEAD", x: 540, y: 180, kind: "own" },
+        { label: "2ND CALL", x: 620, y: 320, kind: "own" },
+        { label: isContest ? "DEF" : "TARGET", x: 510, y: 210, kind: isContest ? "opp" : "own" }
+      ];
+      arrows = [
+        { path: "M 260 260 L 540 180", color: "#F59E0B", dash: "8 6" },
+        { path: "M 540 180 L 620 320", color: "#38BDF8", dash: "" }
+      ];
+    }
+    const numSteps = Array.isArray(steps) && steps.length > 0 ? steps.length : 3;
+    const ballPositions = Array.from({ length: numSteps }).map((_, idx) => {
+      const p = players[idx % players.length] || { x: 450, y: 260 };
+      return { x: p.x, y: p.y };
+    });
+    return {
+      surface: "aussie",
+      fieldView: isCorridor ? "centre_square" : isBoundary ? "half" : "centre_square",
+      cones,
+      players,
+      arrows,
+      ballPositions
+    };
   };
-  return res.json({ diagram: fallbackDiagram, provider: "heuristic-fallback" });
+  return res.json({
+    diagram: buildIntelligentTacticalDiagram(),
+    provider: "tactical-engine",
+    success: true
+  });
 });
 app.use((err, _req, res, next) => {
   if (res.headersSent) {

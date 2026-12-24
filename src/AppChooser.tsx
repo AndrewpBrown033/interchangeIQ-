@@ -1,74 +1,59 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CalendarDays, ShieldCheck, Trophy, LogOut, ArrowRight, BookOpen, Clock, Activity, Lock, Compass } from 'lucide-react';
-import { auth, ensureFirebaseAuthSession } from './lib/firebase';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import LoginScreen from './components/LoginScreen';
+import { useAuthSession } from './hooks/useAuthSession';
+import { resolveChooserPortalClick } from './utils/authGate';
 
 interface AppChooserProps {
   onSelectApp: (app: 'app' | 'training') => void;
 }
 
 export default function AppChooser({ onSelectApp }: AppChooserProps) {
-  const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
-  const [cachedName, setCachedName] = useState(() => localStorage.getItem('iiq_username') || '');
-  const [cachedEmail, setCachedEmail] = useState(() => localStorage.getItem('iiq_user_email') || '');
-  const [isAuth, setIsAuth] = useState(() => localStorage.getItem('iiq_authenticated') === 'true');
+  const {
+    currentUser,
+    authReady,
+    isAuthenticated,
+    userName,
+    userEmail,
+    completeLogin,
+    logout,
+  } = useAuthSession();
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [pendingTargetApp, setPendingTargetApp] = useState<'app' | 'training' | null>(null);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-      if (user) {
-        setIsAuth(true);
-        if (user.email) {
-          setCachedEmail(user.email);
-          localStorage.setItem('iiq_user_email', user.email);
-        }
-        if (user.displayName) {
-          setCachedName(user.displayName);
-          localStorage.setItem('iiq_username', user.displayName);
-        }
-      } else {
-        const localAuth = localStorage.getItem('iiq_authenticated') === 'true';
-        setIsAuth(localAuth);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
-    } catch {
-      // ignore
+  const handlePortalCardClick = (target: 'app' | 'training') => {
+    if (!authReady) {
+      setPendingTargetApp(target);
+      setShowLoginModal(true);
+      return;
     }
-    localStorage.removeItem('iiq_authenticated');
-    setIsAuth(false);
-    setCurrentUser(null);
+    const resolution = resolveChooserPortalClick(target, isAuthenticated);
+    if (resolution.action === 'open') {
+      onSelectApp(resolution.target);
+      return;
+    }
+    setPendingTargetApp(resolution.pendingTarget);
+    setShowLoginModal(true);
   };
 
-  const displayName = cachedName || currentUser?.displayName || cachedEmail.split('@')[0] || 'Coach';
-  const displayEmail = cachedEmail || currentUser?.email || '';
+  const displayName = userName || currentUser?.displayName || userEmail.split('@')[0] || 'Coach';
+  const displayEmail = userEmail || currentUser?.email || '';
 
   if (showLoginModal) {
     return (
       <LoginScreen
         defaultUserName={displayName}
-        onBackToChooser={() => setShowLoginModal(false)}
-        onLoginSuccess={(name, email) => {
-          setCachedName(name);
-          setCachedEmail(email);
-          localStorage.setItem('iiq_username', name);
-          if (email) {
-            localStorage.setItem('iiq_user_email', email);
-          }
-          localStorage.setItem('iiq_authenticated', 'true');
-          setIsAuth(true);
+        onBackToChooser={() => {
+          setPendingTargetApp(null);
           setShowLoginModal(false);
-          if (email) {
-            ensureFirebaseAuthSession(email).catch((err) => {
-              console.warn('Firebase Auth sync error:', err);
-            });
+        }}
+        onLoginSuccess={(name, email) => {
+          const ok = completeLogin(name, email);
+          setShowLoginModal(false);
+          const nextApp = pendingTargetApp;
+          setPendingTargetApp(null);
+          if (ok && nextApp) {
+            onSelectApp(nextApp);
           }
         }}
       />
@@ -93,7 +78,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
           </div>
         </div>
 
-        {isAuth ? (
+        {isAuthenticated ? (
           <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl">
             <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold">
               {displayName.slice(0, 2).toUpperCase()}
@@ -103,7 +88,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
               {displayEmail && <span className="text-[11px] text-slate-600 block truncate max-w-[140px]">{displayEmail}</span>}
             </div>
             <button
-              onClick={handleLogout}
+              onClick={logout}
               title="Sign Out"
               className="p-1.5 hover:bg-rose-50 hover:text-rose-700 text-slate-600 rounded-lg transition-colors cursor-pointer"
             >
@@ -112,7 +97,10 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
           </div>
         ) : (
           <button
-            onClick={() => setShowLoginModal(true)}
+            onClick={() => {
+              setPendingTargetApp(null);
+              setShowLoginModal(true);
+            }}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5" />
@@ -131,7 +119,9 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
             Choose your workspace
           </h2>
           <p className="text-sm sm:text-base text-slate-600 font-medium leading-relaxed">
-            Sign in once for matchday operations, training & strength design, and live field tracking.
+            {isAuthenticated
+              ? 'Select a coaching workspace below to continue.'
+              : 'Sign in with a verified account to open Game Management or Training Planner.'}
           </p>
         </div>
 
@@ -139,7 +129,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
           {/* Card 1: Game Management */}
           <div
-            onClick={() => onSelectApp('app')}
+            onClick={() => handlePortalCardClick('app')}
             className="group bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-6 flex flex-col justify-between transition-all duration-200 cursor-pointer text-left shadow-xs hover:shadow-md"
           >
             <div className="space-y-4">
@@ -148,7 +138,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
                   <Trophy className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">
-                  Match Day
+                  {isAuthenticated ? 'Match Day' : 'Sign In Required'}
                 </span>
               </div>
 
@@ -180,7 +170,10 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
                 type="button"
                 className="w-full py-2.5 px-4 bg-slate-900 group-hover:bg-blue-600 text-white rounded-xl text-xs font-extrabold transition-colors cursor-pointer flex items-center justify-between"
               >
-                <span>Open Game Management</span>
+                <span className="flex items-center gap-2">
+                  {!isAuthenticated && <Lock className="w-3.5 h-3.5" />}
+                  <span>{isAuthenticated ? 'Open Game Management' : 'Sign In to Open Game Management'}</span>
+                </span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>
@@ -188,7 +181,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
 
           {/* Card 2: Training Planner */}
           <div
-            onClick={() => onSelectApp('training')}
+            onClick={() => handlePortalCardClick('training')}
             className="group bg-white border border-slate-200 hover:border-indigo-400 rounded-2xl p-6 flex flex-col justify-between transition-all duration-200 cursor-pointer text-left shadow-xs hover:shadow-md"
           >
             <div className="space-y-4">
@@ -197,7 +190,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
-                  Training & Strength
+                  {isAuthenticated ? 'Training & Strength' : 'Sign In Required'}
                 </span>
               </div>
 
@@ -229,7 +222,10 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
                 type="button"
                 className="w-full py-2.5 px-4 bg-slate-900 group-hover:bg-indigo-600 text-white rounded-xl text-xs font-extrabold transition-colors cursor-pointer flex items-center justify-between"
               >
-                <span>Open Training Planner</span>
+                <span className="flex items-center gap-2">
+                  {!isAuthenticated && <Lock className="w-3.5 h-3.5" />}
+                  <span>{isAuthenticated ? 'Open Training Planner' : 'Sign In to Open Training Planner'}</span>
+                </span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

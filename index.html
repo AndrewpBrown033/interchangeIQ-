@@ -23,8 +23,20 @@
     <!-- Link Manifest for PWA support -->
     <link rel="manifest" href="/manifest.json" />
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="background-color:#f8fafc;color:#0f172a;margin:0;">
+    <div id="root">
+      <div id="iiq-boot-status" style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Plus Jakarta Sans',sans-serif;background-color:#f8fafc;color:#334155;font-size:13px;font-weight:700;">
+        Loading InterchangeIQ...
+      </div>
+    </div>
+    <script>
+      window.addEventListener('error', function (ev) {
+        var el = document.getElementById('iiq-boot-status');
+        if (el && ev && ev.message) {
+          el.textContent = 'App startup error: ' + ev.message;
+        }
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

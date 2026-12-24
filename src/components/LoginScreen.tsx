@@ -12,8 +12,19 @@ import {
   UserPlus,
   Terminal
 } from 'lucide-react';
-import { auth, db, signInWithEmailAndPassword, ensureFirebaseAuthSession, sendEmailVerificationToCurrentUser, sendPasswordReset, checkPasswordResetCode, completePasswordReset } from '../lib/firebase';
-import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import {
+  auth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  sendEmailVerification,
+  withAuthTimeout,
+  sendEmailVerificationToCurrentUser,
+  sendPasswordReset,
+  checkPasswordResetCode,
+  completePasswordReset,
+} from '../lib/firebase';
+import { formatFirebaseAuthError } from '../utils/firebaseAuthErrors';
 import { FirebaseDebugModal } from './FirebaseDebug';
 
 interface LoginScreenProps {
@@ -135,20 +146,53 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      const credential = await signInWithEmailAndPassword(auth, trimmedEmail, trimmedPassword);
+      const credential = await withAuthTimeout(
+        signInWithEmailAndPassword(auth, trimmedEmail, trimmedPassword)
+      );
       if (credential.user.emailVerified) {
         setShowVerificationHelp(false);
-        setSuccessMessage('Your email is already verified. You can sign in now.');
+        setSuccessMessage('Your email is already verified. Signing you in...');
+        onLoginSuccess(credential.user.displayName || trimmedEmail.split('@')[0], trimmedEmail);
       } else {
-        const sent = await sendEmailVerificationToCurrentUser();
-        if (!sent) throw new Error('Could not send the verification email.');
+        await withAuthTimeout(sendEmailVerification(credential.user));
         setSuccessMessage(`Verification email resent to ${trimmedEmail}.`);
       }
     } catch (err: any) {
       console.error('Resend verification error:', err);
-      setErrorMessage('Could not resend verification. Check your email and password, then try again.');
+      setErrorMessage(formatFirebaseAuthError(err, 'verify'));
     } finally {
       setIsResending(false);
+    }
+  };
+
+  const handleCheckSignInVerification = async () => {
+    setCheckingVerification(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const enteredEmail = email.trim().toLowerCase();
+      const enteredPassword = password.trim();
+      if (!auth.currentUser && enteredEmail && enteredPassword) {
+        await withAuthTimeout(signInWithEmailAndPassword(auth, enteredEmail, enteredPassword));
+      }
+      if (!auth.currentUser) {
+        setErrorMessage('Enter your email and password and tap Sign In first.');
+        return;
+      }
+      await withAuthTimeout(auth.currentUser.reload());
+      if (auth.currentUser.emailVerified) {
+        await withAuthTimeout(auth.currentUser.getIdToken(true));
+        setShowVerificationHelp(false);
+        const resolvedEmail = (auth.currentUser.email || enteredEmail).toLowerCase();
+        onLoginSuccess(auth.currentUser.displayName || resolvedEmail.split('@')[0], resolvedEmail);
+      } else {
+        setErrorMessage('Email not yet verified. Open the verification link in your inbox, then tap again.');
+      }
+    } catch (err: any) {
+      console.error('Verification check error:', err);
+      setErrorMessage(formatFirebaseAuthError(err, 'verify'));
+    } finally {
+      setCheckingVerification(false);
     }
   };
 
@@ -176,25 +220,28 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
     }
 
     try {
-      // Ensure Firebase Auth session tied to user email (this will create the user if missing and send verification)
-      await ensureFirebaseAuthSession(trimmedEmail, trimmedPassword);
+      // 1. Create the real Firebase Auth account directly (do not mask errors with anonymous fallback)
+      const credential = await withAuthTimeout(
+        createUserWithEmailAndPassword(auth, trimmedEmail, trimmedPassword)
+      );
 
-      // 1. Check if user already exists in Firestore 'passkeys' collection
-      let querySnapshot: any = null;
+      // 2. Save display name on Firebase Auth user (best-effort)
       try {
-        const q = query(collection(db, 'passkeys'), where('email', '==', trimmedEmail));
-        querySnapshot = await getDocs(q);
-      } catch (_qErr) {
-        // Quiet fallback to local check
+        await withAuthTimeout(updateProfile(credential.user, { displayName: trimmedName }), 8000);
+      } catch (_profileErr) {
+        // non-blocking
       }
 
-      if (querySnapshot && !querySnapshot.empty) {
-        setErrorMessage('An account with this Email/User ID already exists.');
-        setIsLoading(false);
-        return;
+      // 3. Send verification email
+      let verificationSent = true;
+      try {
+        await withAuthTimeout(sendEmailVerification(credential.user));
+      } catch (emailErr) {
+        verificationSent = false;
+        console.warn('Failed to send initial verification email:', emailErr);
       }
 
-      // 2. Create registration record (non-sensitive metadata only)
+      // 4. Save non-sensitive local profile hint for quick offline display
       const recordId = `pass_${trimmedEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
       const record = {
         id: recordId,
@@ -202,28 +249,28 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         userName: trimmedName,
         registeredAt: Date.now(),
       };
-
-      // 3. Save to Firestore gracefully
       try {
-        await setDoc(doc(db, 'passkeys', record.id), record);
-      } catch (_fsErr) {
-        // Saved locally, Firestore optional cloud backup skipped
+        const saved = localStorage.getItem('iiq_registered_passkeys');
+        const parsed = saved ? JSON.parse(saved) : [];
+        const next = [...parsed.filter((k: any) => k.email?.toLowerCase() !== trimmedEmail), record];
+        localStorage.setItem('iiq_registered_passkeys', JSON.stringify(next));
+        localStorage.setItem('iiq_user_email', trimmedEmail);
+        localStorage.setItem('iiq_username', trimmedName);
+      } catch {
+        // ignore storage quota / privacy mode errors
       }
 
-      // 4. Save to local storage for quick offline access (do NOT store password)
-      const saved = localStorage.getItem('iiq_registered_passkeys');
-      const parsed = saved ? JSON.parse(saved) : [];
-      const next = [...parsed.filter((k: any) => k.email.toLowerCase() !== trimmedEmail), record];
-      localStorage.setItem('iiq_registered_passkeys', JSON.stringify(next));
-      localStorage.setItem('iiq_user_email', trimmedEmail);
-
       // 5. Prompt verification flow instead of immediate sign-in
-      setSuccessMessage('Account created — a verification email has been sent. Please check your inbox and click the link to verify.');
+      if (verificationSent) {
+        setSuccessMessage('Account created — a verification email has been sent. Please check your inbox and click the link to verify.');
+      } else {
+        setErrorMessage('Account created, but sending the verification email failed. Tap "Resend verification email" below.');
+      }
       setPendingVerificationEmail(trimmedEmail);
       setIsLoading(false);
     } catch (err: any) {
       console.error('Registration error:', err);
-      setErrorMessage(`Enrolling failed: ${err.message || err.toString()}`);
+      setErrorMessage(formatFirebaseAuthError(err, 'signup'));
       setIsLoading(false);
     }
   };
@@ -239,13 +286,15 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
     const enteredPassword = password.trim();
 
     if (!enteredEmail || !enteredPassword) {
-      setErrorMessage('Please enter both User ID/Email and Password.');
+      setErrorMessage('Please enter both Email and Password.');
       setIsLoading(false);
       return;
     }
 
     try {
-      const credential = await signInWithEmailAndPassword(auth, enteredEmail, enteredPassword);
+      const credential = await withAuthTimeout(
+        signInWithEmailAndPassword(auth, enteredEmail, enteredPassword)
+      );
       if (!credential.user.emailVerified) {
         setShowVerificationHelp(true);
         setErrorMessage('Please verify your email address before signing in.');
@@ -253,13 +302,17 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         return;
       }
       setShowVerificationHelp(false);
-      localStorage.setItem('iiq_user_email', enteredEmail);
+      try {
+        localStorage.setItem('iiq_user_email', enteredEmail);
+      } catch {
+        // ignore
+      }
       setIsLoading(false);
       onLoginSuccess(credential.user.displayName || enteredEmail.split('@')[0], enteredEmail);
     } catch (err: any) {
       console.error('Login error:', err);
       setShowVerificationHelp(false);
-      setErrorMessage('Sign-in failed. Check your email and password, then try again.');
+      setErrorMessage(formatFirebaseAuthError(err, 'signin'));
       setIsLoading(false);
     }
   };
@@ -268,7 +321,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
   // instead of the normal sign-in form until it's resolved.
   if (resetOobCode) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans select-none">
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans">
         <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-md p-6 space-y-5">
           <div className="text-center space-y-2 pt-2 flex flex-col items-center">
             <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-white">
@@ -353,7 +406,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans select-none">
+    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-md p-6 space-y-6">
         
         {onBackToChooser && (
@@ -383,6 +436,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         {/* Form Toggle Tabs */}
         <div className="grid grid-cols-2 gap-2 bg-gray-100 p-1 rounded-xl">
           <button
+            type="button"
             onClick={() => { setIsRegistering(false); setErrorMessage(null); setSuccessMessage(null); }}
             className={`py-2 text-xs font-black rounded-lg transition-all ${
               !isRegistering 
@@ -393,6 +447,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
             Sign In
           </button>
           <button
+            type="button"
             onClick={() => { setIsRegistering(true); setErrorMessage(null); setSuccessMessage(null); }}
             className={`py-2 text-xs font-black rounded-lg transition-all ${
               isRegistering 
@@ -430,6 +485,11 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </label>
               <input
                 type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 required
                 placeholder="coach@yourclub.com"
                 value={email}
@@ -455,6 +515,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </div>
               <input
                 type="password"
+                autoComplete="current-password"
                 required
                 placeholder="••••••••"
                 value={password}
@@ -473,14 +534,24 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
             </button>
 
             {showVerificationHelp && (
-              <button
-                type="button"
-                onClick={handleResendVerification}
-                disabled={isResending}
-                className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-black transition-all disabled:opacity-50"
-              >
-                {isResending ? 'Resending verification...' : 'Resend verification email'}
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCheckSignInVerification}
+                  disabled={checkingVerification}
+                  className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black transition-all disabled:opacity-50"
+                >
+                  {checkingVerification ? 'Checking...' : 'I verified — continue'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={isResending}
+                  className="w-full py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-black transition-all disabled:opacity-50"
+                >
+                  {isResending ? 'Resending...' : 'Resend verification email'}
+                </button>
+              </div>
             )}
 
           </form>
@@ -494,6 +565,8 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </label>
               <input
                 type="text"
+                autoComplete="name"
+                autoCapitalize="words"
                 required
                 placeholder="e.g. Liam Smith"
                 value={regName}
@@ -509,6 +582,11 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </label>
               <input
                 type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 required
                 placeholder="coach@yourclub.com"
                 value={regEmail}
@@ -524,6 +602,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </label>
               <input
                 type="password"
+                autoComplete="new-password"
                 required
                 placeholder="••••••••"
                 value={regPassword}
@@ -553,13 +632,15 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
 
                 <div className="flex gap-2">
                   <button
+                    type="button"
                     onClick={async () => {
                       setCheckingVerification(true);
                       setErrorMessage(null);
                       try {
                         if (auth.currentUser) {
-                          await auth.currentUser.reload();
+                          await withAuthTimeout(auth.currentUser.reload());
                           if (auth.currentUser.emailVerified) {
+                            await withAuthTimeout(auth.currentUser.getIdToken(true));
                             setPendingVerificationEmail(null);
                             setSuccessMessage('Email verified — signing you in...');
                             // Attempt to find username from local passkeys cache
@@ -579,18 +660,19 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                         }
                       } catch (err) {
                         console.error('Verification check error', err);
-                        setErrorMessage('Could not confirm verification; try again in a moment.');
+                        setErrorMessage(formatFirebaseAuthError(err, 'verify'));
                       } finally {
                         setCheckingVerification(false);
                       }
                     }}
-                    className="px-4 py-2 bg-green-600 text-white rounded-xl disabled:opacity-50"
+                    className="px-4 py-2 bg-green-600 text-white rounded-xl text-xs font-black disabled:opacity-50"
                     disabled={checkingVerification}
                   >
                     {checkingVerification ? 'Checking...' : "I verified — continue"}
                   </button>
 
                   <button
+                    type="button"
                     onClick={async () => {
                       setIsResending(true);
                       setErrorMessage(null);
@@ -599,16 +681,16 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
                         if (ok) {
                           setSuccessMessage('Verification email resent. Check your inbox.');
                         } else {
-                          setErrorMessage('Could not resend verification email for this session. Try signing in and use the resend option in Settings.');
+                          setErrorMessage('Could not resend verification email for this session. Switch to Sign In and try resending there.');
                         }
                       } catch (err) {
                         console.error('Resend error', err);
-                        setErrorMessage('Failed to resend verification email.');
+                        setErrorMessage(formatFirebaseAuthError(err, 'verify'));
                       } finally {
                         setIsResending(false);
                       }
                     }}
-                    className="px-4 py-2 bg-blue-50 text-blue-700 rounded-xl disabled:opacity-50"
+                    className="px-4 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-black disabled:opacity-50"
                     disabled={isResending}
                   >
                     {isResending ? 'Resending...' : 'Resend verification email'}
