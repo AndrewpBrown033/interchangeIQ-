@@ -35,7 +35,13 @@ import {
   unlockWithAppleBiometrics,
   type AppleBiometricsStatus,
 } from '../utils/appleBiometrics';
-import { getAppDisplayName, getAppFlavor, getAppLoginSubtitle } from '../utils/appFlavor';
+import {
+  getAppDisplayName,
+  getAppFlavor,
+  getAppLoginSubtitle,
+  getAppPortalName,
+  type AppFlavor,
+} from '../utils/appFlavor';
 import { FirebaseDebugModal } from './FirebaseDebug';
 
 interface LoginScreenProps {
@@ -43,11 +49,20 @@ interface LoginScreenProps {
   defaultUserName: string;
   isDebugEnabled?: boolean;
   onBackToChooser?: () => void;
+  portal?: 'gameday' | 'training';
 }
 
-export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEnabled = false, onBackToChooser }: LoginScreenProps) {
-  const appFlavor = getAppFlavor();
+export default function LoginScreen({
+  onLoginSuccess,
+  defaultUserName,
+  isDebugEnabled = false,
+  onBackToChooser,
+  portal,
+}: LoginScreenProps) {
+  const detectedFlavor = getAppFlavor();
+  const appFlavor: AppFlavor = detectedFlavor === 'suite' && portal ? portal : detectedFlavor;
   const appDisplayName = getAppDisplayName(appFlavor);
+  const appPortalName = getAppPortalName(appFlavor);
   const appSubtitle = getAppLoginSubtitle(appFlavor);
   const [isRegistering, setIsRegistering] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -533,7 +548,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
             >
               <span>&larr; Apps Selection</span>
             </button>
-            <span className="text-[11px] uppercase font-extrabold tracking-wider text-slate-500">{appDisplayName}</span>
+            <span className="text-[11px] uppercase font-extrabold tracking-wider text-slate-500">{appPortalName}</span>
           </div>
         )}
 
@@ -541,11 +556,18 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         <div className="text-center space-y-2 pt-1 flex flex-col items-center">
           <div
             className={`w-12 h-12 rounded-xl flex items-center justify-center text-white ${
-              appFlavor === 'training' ? 'bg-indigo-600' : 'bg-slate-900'
+              appFlavor === 'training' ? 'bg-emerald-600' : 'bg-slate-900'
             }`}
           >
             <TrendingUp className="w-6 h-6" strokeWidth={2.3} />
           </div>
+          <span
+            className={`text-[11px] uppercase font-extrabold tracking-widest ${
+              appFlavor === 'training' ? 'text-emerald-700' : appFlavor === 'gameday' ? 'text-blue-700' : 'text-slate-500'
+            }`}
+          >
+            {appPortalName}
+          </span>
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">{appDisplayName}</h2>
           <p className="text-xs text-slate-600 font-semibold">
             {appSubtitle}
@@ -889,7 +911,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </>
             )}
           </div>
-          <span className="text-[11px] font-semibold">{appDisplayName} Secure Access</span>
+          <span className="text-[11px] font-semibold">{appDisplayName} &bull; {appPortalName}</span>
         </div>
 
         {/* Firebase Diagnostics Modal */}

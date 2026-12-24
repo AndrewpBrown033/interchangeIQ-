@@ -139,6 +139,7 @@ function RootApp() {
         <LoginScreen
           defaultUserName={userName}
           isDebugEnabled={isDebugEnabled}
+          portal={activeApp === 'app' ? 'gameday' : 'training'}
           onBackToChooser={standalone ? undefined : () => handleSelectApp('chooser')}
           onLoginSuccess={(name, email) => {
             completeLogin(name, email);

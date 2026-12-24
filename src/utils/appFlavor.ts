@@ -95,9 +95,15 @@ export function getAppDisplayName(flavor: AppFlavor = getAppFlavor()): string {
   return 'InterchangeIQ';
 }
 
+export function getAppPortalName(flavor: AppFlavor = getAppFlavor()): string {
+  if (flavor === 'gameday') return 'Game Management Portal';
+  if (flavor === 'training') return 'Training Portal';
+  return 'Coaching Suite';
+}
+
 export function getAppLoginSubtitle(flavor: AppFlavor = getAppFlavor()): string {
-  if (flavor === 'gameday') return 'Match Day & Squad Operations Sign In';
-  if (flavor === 'training') return 'Training Planner & Live Sessions Sign In';
+  if (flavor === 'gameday') return 'Match Day, Lineups, Rotations & Scoring Sign In';
+  if (flavor === 'training') return 'Drill Studio, Weekly Plans & Live Sessions Sign In';
   return 'Match Day, Training & Squad Portal Sign In';
 }
 

@@ -1900,6 +1900,7 @@ export default function App({ onSwitchApp }: AppProps) {
         onLoginSuccess={handleLoginSuccess}
         defaultUserName={userName}
         isDebugEnabled={isDebugEnabled}
+        portal="gameday"
         onBackToChooser={effectiveSwitchApp ? () => effectiveSwitchApp('chooser') : undefined}
       />
     );
@@ -1912,6 +1913,7 @@ export default function App({ onSwitchApp }: AppProps) {
         onBiometricUnlock={() => setIsTimedOut(false)}
         isDebugEnabled={isDebugEnabled}
         userName={userName}
+        portal="gameday"
       />
     );
   }

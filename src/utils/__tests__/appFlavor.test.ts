@@ -4,6 +4,7 @@ import {
   getAppDisplayName,
   getAppFlavor,
   getAppLoginSubtitle,
+  getAppPortalName,
   isStandaloneFlavor,
   normalizeAppFlavor,
   resolveRootTarget,
@@ -72,13 +73,17 @@ describe('appFlavor utilities', () => {
     ).toBe('app');
   });
 
-  it('provides accurate display names, subtitles, and standalone flags', () => {
+  it('provides accurate display names, portal names, subtitles, and standalone flags', () => {
     expect(getAppDisplayName('gameday')).toBe('InterchangeIQ-Gameday');
     expect(getAppDisplayName('training')).toBe('InterchangeIQ-Training');
     expect(getAppDisplayName('suite')).toBe('InterchangeIQ');
 
+    expect(getAppPortalName('gameday')).toBe('Game Management Portal');
+    expect(getAppPortalName('training')).toBe('Training Portal');
+    expect(getAppPortalName('suite')).toBe('Coaching Suite');
+
     expect(getAppLoginSubtitle('gameday')).toContain('Match Day');
-    expect(getAppLoginSubtitle('training')).toContain('Training Planner');
+    expect(getAppLoginSubtitle('training')).toContain('Drill Studio');
 
     expect(isStandaloneFlavor('gameday')).toBe(true);
     expect(isStandaloneFlavor('training')).toBe(true);

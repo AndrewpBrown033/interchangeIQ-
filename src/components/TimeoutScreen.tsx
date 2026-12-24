@@ -18,13 +18,14 @@ import {
   getBiometryLabel,
   type AppleBiometricsStatus,
 } from '../utils/appleBiometrics';
-import { getAppDisplayName, getAppFlavor } from '../utils/appFlavor';
+import { getAppDisplayName, getAppFlavor, getAppPortalName, type AppFlavor } from '../utils/appFlavor';
 
 interface TimeoutScreenProps {
   onSignInAgain: () => void;
   onBiometricUnlock?: () => void;
   isDebugEnabled?: boolean;
   userName?: string;
+  portal?: 'gameday' | 'training';
 }
 
 export default function TimeoutScreen({
@@ -32,9 +33,12 @@ export default function TimeoutScreen({
   onBiometricUnlock,
   isDebugEnabled = false,
   userName,
+  portal,
 }: TimeoutScreenProps) {
-  const appFlavor = getAppFlavor();
+  const detectedFlavor = getAppFlavor();
+  const appFlavor: AppFlavor = detectedFlavor === 'suite' && portal ? portal : detectedFlavor;
   const appDisplayName = getAppDisplayName(appFlavor);
+  const appPortalName = getAppPortalName(appFlavor);
   const [isDebugOpen, setIsDebugOpen] = useState(false);
   const [biometrics, setBiometrics] = useState<AppleBiometricsStatus | null>(null);
   const [isUnlocking, setIsUnlocking] = useState(false);
@@ -77,7 +81,11 @@ export default function TimeoutScreen({
         {/* Brand logo & header */}
         <div className="text-center space-y-2 pt-2 flex flex-col items-center">
           <div className="relative">
-            <div className="w-14 h-14 rounded-2xl bg-slate-900 flex items-center justify-center text-white">
+            <div
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white ${
+                appFlavor === 'training' ? 'bg-emerald-600' : 'bg-slate-900'
+              }`}
+            >
               <TrendingUp className="w-7 h-7" strokeWidth={2.3} />
             </div>
             <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-500 border-2 border-white flex items-center justify-center text-slate-950 shadow-xs">
@@ -174,7 +182,7 @@ export default function TimeoutScreen({
               </>
             )}
           </div>
-          <span className="text-[11px] font-semibold">{appDisplayName} Secure Access</span>
+          <span className="text-[11px] font-semibold">{appDisplayName} &bull; {appPortalName}</span>
         </div>
 
         {/* Firebase Diagnostics Modal */}
