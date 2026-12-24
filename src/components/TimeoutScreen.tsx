@@ -7,22 +7,65 @@ import {
   ArrowRight, 
   Terminal,
   Lock,
-  Clock
+  Clock,
+  ScanFace,
+  Fingerprint
 } from 'lucide-react';
 import { FirebaseDebugModal } from './FirebaseDebug';
+import {
+  authenticateWithAppleBiometrics,
+  getAppleBiometricsStatus,
+  getBiometryLabel,
+  type AppleBiometricsStatus,
+} from '../utils/appleBiometrics';
 
 interface TimeoutScreenProps {
   onSignInAgain: () => void;
+  onBiometricUnlock?: () => void;
   isDebugEnabled?: boolean;
   userName?: string;
 }
 
 export default function TimeoutScreen({
   onSignInAgain,
+  onBiometricUnlock,
   isDebugEnabled = false,
   userName,
 }: TimeoutScreenProps) {
   const [isDebugOpen, setIsDebugOpen] = useState(false);
+  const [biometrics, setBiometrics] = useState<AppleBiometricsStatus | null>(null);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    getAppleBiometricsStatus().then((status) => {
+      if (active) setBiometrics(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleBiometricUnlock = async () => {
+    if (!onBiometricUnlock) return;
+    setBioError(null);
+    setIsUnlocking(true);
+    const label = getBiometryLabel(biometrics?.biometryType || 'none');
+    const res = await authenticateWithAppleBiometrics(`Unlock InterchangeIQ with ${label}`);
+    setIsUnlocking(false);
+    if (res.ok) {
+      onBiometricUnlock();
+      return;
+    }
+    if (!res.cancelled && res.error) {
+      setBioError(res.error);
+    }
+  };
+
+  const canBiometricUnlock = Boolean(onBiometricUnlock && biometrics?.supported);
+  const biometryLabel = getBiometryLabel(biometrics?.biometryType || 'none');
+  const BiometryIcon = biometrics?.biometryType === 'touchId' ? Fingerprint : ScanFace;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4 font-sans select-none">
@@ -75,12 +118,34 @@ export default function TimeoutScreen({
           </p>
         </div>
 
-        {/* Primary Action Button */}
-        <div className="space-y-2 pt-1">
+        {/* Primary Action Buttons */}
+        <div className="space-y-2.5 pt-1">
+          {bioError && (
+            <div className="rounded-xl p-2.5 bg-red-50 border border-red-200 text-red-600 text-xs font-semibold text-center">
+              {bioError}
+            </div>
+          )}
+
+          {canBiometricUnlock && (
+            <button
+              onClick={handleBiometricUnlock}
+              disabled={isUnlocking}
+              type="button"
+              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] disabled:opacity-50 text-white rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <BiometryIcon className="w-4 h-4" />
+              <span>{isUnlocking ? `Checking ${biometryLabel}...` : `Unlock with ${biometryLabel}`}</span>
+            </button>
+          )}
+
           <button
             onClick={onSignInAgain}
             type="button"
-            className="w-full py-3 bg-slate-900 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className={`w-full py-3 active:scale-[0.99] rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              canBiometricUnlock
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'
+                : 'bg-slate-900 hover:bg-blue-700 text-white'
+            }`}
           >
             <LogIn className="w-4 h-4" />
             <span>Sign In Again</span>

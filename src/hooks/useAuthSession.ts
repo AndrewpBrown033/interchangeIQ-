@@ -130,6 +130,11 @@ export function useAuthSession(): AuthSessionState {
     }
     writeStoredString('iiq_username', cleanName);
     writeStoredString('iiq_authenticated', 'true');
+    try {
+      sessionStorage.removeItem('iiq_just_logged_out');
+    } catch {
+      // ignore
+    }
     setIsAuthenticated(true);
     setAuthReady(true);
     return true;
@@ -143,6 +148,11 @@ export function useAuthSession(): AuthSessionState {
     }
     removeStoredKey('iiq_authenticated');
     removeStoredKey('iiq_user_allowed_portals');
+    try {
+      sessionStorage.setItem('iiq_just_logged_out', '1');
+    } catch {
+      // ignore
+    }
     setCurrentUser(null);
     setIsAuthenticated(false);
     setAuthReady(true);

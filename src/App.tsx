@@ -1903,6 +1903,7 @@ export default function App({ onSwitchApp }: AppProps) {
     return (
       <TimeoutScreen
         onSignInAgain={handleTimeoutSignInAgain}
+        onBiometricUnlock={() => setIsTimedOut(false)}
         isDebugEnabled={isDebugEnabled}
         userName={userName}
       />

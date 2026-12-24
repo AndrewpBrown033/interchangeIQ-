@@ -5,5 +5,6 @@ class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(AppleFitnessPlugin())
+        bridge?.registerPluginInstance(AppleBiometricsPlugin())
     }
 }

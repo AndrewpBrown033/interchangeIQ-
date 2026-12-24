@@ -1,10 +1,16 @@
 import React, { useState } from 'react';
 import { Player, AuditLogEntry, TeamProfile } from '../types';
-import { Palette, Download, Upload, ClipboardList, RefreshCw, User, Volume2, VolumeX, Smartphone, Bell, FileSpreadsheet, Landmark, CheckCircle2, Cloud, Play, Loader2, Edit3 } from 'lucide-react';
+import { Palette, Download, Upload, ClipboardList, RefreshCw, User, Volume2, VolumeX, Smartphone, Bell, FileSpreadsheet, Landmark, CheckCircle2, Cloud, Play, Loader2, Edit3, ScanFace, Fingerprint } from 'lucide-react';
 import CsvImportGuide from './CsvImportGuide';
 import ConfirmModal from './ConfirmModal';
 import TeamEditModal from './TeamEditModal';
 import { triggerHaptic } from '../utils/nativeBridge';
+import {
+  disableAppleBiometrics,
+  getAppleBiometricsStatus,
+  getBiometryLabel,
+  type AppleBiometricsStatus,
+} from '../utils/appleBiometrics';
 
 interface SettingsScreenProps {
   currentTheme: string;
@@ -74,6 +80,17 @@ export default function SettingsScreen({
   onPerformLoginSync,
 }: SettingsScreenProps) {
   const [editingTeamProfile, setEditingTeamProfile] = useState<TeamProfile | null>(null);
+  const [biometrics, setBiometrics] = useState<AppleBiometricsStatus | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    getAppleBiometricsStatus().then((status) => {
+      if (active) setBiometrics(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Confirmation gate for every toggle on this screen (sound, haptics, theme)
   const [pendingConfirm, setPendingConfirm] = useState<{ title: string; message: string; action: () => void; toggleTargetState?: boolean; toggleColorClass?: string } | null>(null);
@@ -628,6 +645,49 @@ export default function SettingsScreen({
 
         {/* Column 2: System Preferences, Audio & Audit Logs */}
         <div className="space-y-6">
+          {/* Apple Face ID / Touch ID Biometric Security (iOS Native App) */}
+          {biometrics?.supported && (() => {
+            const label = getBiometryLabel(biometrics.biometryType);
+            const BioIcon = biometrics.biometryType === 'touchId' ? Fingerprint : ScanFace;
+            return (
+              <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-sm space-y-3">
+                <h3 className="font-black text-sm text-[var(--navy)] flex items-center gap-1.5 border-b border-gray-100 pb-2">
+                  <BioIcon className="w-4 h-4 text-indigo-600" />
+                  <span>Apple {label} Sign-In</span>
+                </h3>
+                {biometrics.hasStoredCredentials ? (
+                  <div className="space-y-3">
+                    <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
+                      {label} is active for <span className="text-[var(--ink)] font-bold">{biometrics.storedEmail}</span>. Credentials remain encrypted inside your iPhone Keychain.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        confirmToggle(
+                          `Disable ${label}?`,
+                          `Remove your saved ${label} credentials from this device? You can re-enable it anytime on the sign-in screen.`,
+                          async () => {
+                            await disableAppleBiometrics();
+                            setBiometrics((prev) =>
+                              prev ? { ...prev, hasStoredCredentials: false, storedEmail: '' } : prev
+                            );
+                          }
+                        );
+                      }}
+                      className="px-4 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl transition cursor-pointer"
+                    >
+                      Remove Saved {label}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
+                    {label} is available on this device. Sign out and sign in once with &ldquo;Save &amp; unlock with {label}&rdquo; checked to enroll your account.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Sound & Vibration Preferences */}
           <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-sm space-y-4">
             <h3 className="font-black text-sm text-[var(--navy)] flex items-center gap-1.5 border-b border-gray-100 pb-2">

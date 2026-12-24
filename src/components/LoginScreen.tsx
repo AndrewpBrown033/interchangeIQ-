@@ -10,7 +10,9 @@ import {
   ArrowRight,
   Info,
   UserPlus,
-  Terminal
+  Terminal,
+  ScanFace,
+  Fingerprint
 } from 'lucide-react';
 import {
   auth,
@@ -25,6 +27,14 @@ import {
   completePasswordReset,
 } from '../lib/firebase';
 import { formatFirebaseAuthError } from '../utils/firebaseAuthErrors';
+import {
+  disableAppleBiometrics,
+  enableAppleBiometrics,
+  getAppleBiometricsStatus,
+  getBiometryLabel,
+  unlockWithAppleBiometrics,
+  type AppleBiometricsStatus,
+} from '../utils/appleBiometrics';
 import { FirebaseDebugModal } from './FirebaseDebug';
 
 interface LoginScreenProps {
@@ -59,6 +69,12 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
 
   const [isSendingReset, setIsSendingReset] = useState(false);
 
+  // Apple Face ID / Touch ID biometric states (iOS native app only)
+  const [biometrics, setBiometrics] = useState<AppleBiometricsStatus | null>(null);
+  const [isBiometricLoading, setIsBiometricLoading] = useState(false);
+  const [enableBiometricsOnLogin, setEnableBiometricsOnLogin] = useState(true);
+  const autoBiometricAttemptedRef = React.useRef(false);
+
   // "Set New Password" flow — triggered when someone arrives via the real
   // Firebase reset link, which lands here as ?mode=resetPassword&oobCode=...
   const [resetOobCode, setResetOobCode] = useState<string | null>(null);
@@ -88,6 +104,84 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
       });
     }
   }, []);
+
+  const handleBiometricSignIn = React.useCallback(async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setIsBiometricLoading(true);
+
+    const biometryLabel = getBiometryLabel(biometrics?.biometryType || 'none');
+    const unlock = await unlockWithAppleBiometrics(`Sign in to InterchangeIQ with ${biometryLabel}`);
+    if (!unlock.ok || !unlock.email || !unlock.password) {
+      setIsBiometricLoading(false);
+      if (!unlock.cancelled && unlock.error) {
+        setErrorMessage(unlock.error);
+      }
+      return;
+    }
+
+    try {
+      const credential = await withAuthTimeout(
+        signInWithEmailAndPassword(auth, unlock.email, unlock.password)
+      );
+      if (!credential.user.emailVerified) {
+        setEmail(unlock.email);
+        setPassword(unlock.password);
+        setShowVerificationHelp(true);
+        setErrorMessage('Please verify your email address before signing in.');
+        setIsBiometricLoading(false);
+        return;
+      }
+      setShowVerificationHelp(false);
+      try {
+        localStorage.setItem('iiq_user_email', unlock.email);
+      } catch {
+        // ignore
+      }
+      setIsBiometricLoading(false);
+      onLoginSuccess(credential.user.displayName || unlock.email.split('@')[0], unlock.email);
+    } catch (err: any) {
+      console.error('Biometric Firebase login error:', err);
+      setIsBiometricLoading(false);
+      setEmail(unlock.email);
+      const code = err?.code;
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+        setErrorMessage('Your saved password no longer matches. Sign in with your password once to update Face ID / Touch ID.');
+      } else {
+        setErrorMessage(formatFirebaseAuthError(err, 'signin'));
+      }
+    }
+  }, [biometrics?.biometryType, onLoginSuccess]);
+
+  React.useEffect(() => {
+    let active = true;
+    getAppleBiometricsStatus().then((status) => {
+      if (!active) return;
+      setBiometrics(status);
+      if (status.storedEmail && !email) {
+        setEmail(status.storedEmail);
+      }
+      let justLoggedOut = false;
+      try {
+        justLoggedOut = sessionStorage.getItem('iiq_just_logged_out') === '1';
+      } catch {
+        // ignore
+      }
+      if (
+        status.supported &&
+        status.hasStoredCredentials &&
+        !justLoggedOut &&
+        !resetOobCode &&
+        !autoBiometricAttemptedRef.current
+      ) {
+        autoBiometricAttemptedRef.current = true;
+        void handleBiometricSignIn();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [handleBiometricSignIn, resetOobCode]);
 
   const handleSubmitNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -307,6 +401,23 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
       } catch {
         // ignore
       }
+
+      if (biometrics?.supported && enableBiometricsOnLogin) {
+        const label = getBiometryLabel(biometrics.biometryType);
+        const enrolled = await enableAppleBiometrics(
+          enteredEmail,
+          enteredPassword,
+          `Enable ${label} sign-in for InterchangeIQ`
+        );
+        if (enrolled.ok) {
+          setBiometrics((prev) =>
+            prev
+              ? { ...prev, hasStoredCredentials: true, storedEmail: enteredEmail }
+              : prev
+          );
+        }
+      }
+
       setIsLoading(false);
       onLoginSuccess(credential.user.displayName || enteredEmail.split('@')[0], enteredEmail);
     } catch (err: any) {
@@ -478,6 +589,40 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         {/* LOGIN FORM */}
         {!isRegistering ? (
           <form onSubmit={handlePasswordLogin} className="space-y-4 animate-in fade-in duration-150">
+            {biometrics?.supported && biometrics.hasStoredCredentials && (() => {
+              const label = getBiometryLabel(biometrics.biometryType);
+              const BioIcon = biometrics.biometryType === 'touchId' ? Fingerprint : ScanFace;
+              return (
+                <div className="p-3.5 rounded-2xl bg-slate-900 text-white space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300 font-semibold">
+                    <span className="truncate">Saved account: {biometrics.storedEmail}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await disableAppleBiometrics();
+                        setBiometrics((prev) =>
+                          prev ? { ...prev, hasStoredCredentials: false, storedEmail: '' } : prev
+                        );
+                        setSuccessMessage(`${label} sign-in removed from this device.`);
+                      }}
+                      className="text-slate-300 hover:text-white underline shrink-0 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleBiometricSignIn}
+                    disabled={isBiometricLoading || isLoading}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-slate-100 active:scale-[0.99] disabled:opacity-50 text-slate-900 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <BioIcon className="w-4 h-4 text-indigo-600" />
+                    <span>{isBiometricLoading ? `Verifying ${label}...` : `Sign In with ${label}`}</span>
+                  </button>
+                </div>
+              );
+            })()}
+
             <div className="space-y-1.5">
               <label className="text-[11px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-slate-500" />
@@ -524,9 +669,25 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               />
             </div>
 
+            {biometrics?.supported && (
+              <label className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableBiometricsOnLogin}
+                  onChange={(e) => setEnableBiometricsOnLogin(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-xs font-bold text-slate-700">
+                  {biometrics.hasStoredCredentials
+                    ? `Update saved ${getBiometryLabel(biometrics.biometryType)} credentials on sign-in`
+                    : `Save & unlock with ${getBiometryLabel(biometrics.biometryType)}`}
+                </span>
+              </label>
+            )}
+
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || isBiometricLoading}
               className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />

@@ -467,6 +467,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     return (
       <TimeoutScreen
         onSignInAgain={handleTimeoutSignInAgain}
+        onBiometricUnlock={() => setIsTimedOut(false)}
         userName={userName}
       />
     );

@@ -177,7 +177,7 @@ public class AppleFitnessPlugin: CAPPlugin, CAPBridgedPlugin {
         let limit = call.getInt("limit") ?? 40
         let sinceDate = Calendar.current.date(byAdding: .day, value: -max(1, days), to: Date()) ?? Date()
         let predicate = HKQuery.predicateForSamples(withStart: sinceDate, end: Date(), options: .strictStartDate)
-        let sort = NSSortDescriptor(key: HKSortIdentifierStartDate, ascending: false)
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
 
         let query = HKSampleQuery(
             sampleType: HKObjectType.workoutType(),

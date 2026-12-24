@@ -36,6 +36,8 @@
 	<string>InterchangeIQ saves recorded runs, walks, and conditioning workouts to Apple Health so they appear in Apple Fitness.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>InterchangeIQ uses GPS during live run and walk tracking to measure distance and pace.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>InterchangeIQ uses Face ID and Touch ID to securely sign in and unlock your coaching account.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
