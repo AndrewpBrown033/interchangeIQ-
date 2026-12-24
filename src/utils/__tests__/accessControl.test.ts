@@ -43,63 +43,63 @@ function team(partial: Partial<TeamProfile> & Pick<TeamProfile, 'id' | 'name'>):
 }
 
 describe('getDefaultPortalsForRole', () => {
-  it('gives Admin all portals', () => {
-    expect(getDefaultPortalsForRole('Admin')).toEqual(['app', 'training', 'portal']);
+  it('gives Admin all workspaces', () => {
+    expect(getDefaultPortalsForRole('Admin')).toEqual(['app', 'training']);
   });
 
-  it('gives Coach roles all portals', () => {
-    expect(getDefaultPortalsForRole('Coach')).toEqual(['app', 'training', 'portal']);
-    expect(getDefaultPortalsForRole('Head Coach')).toEqual(['app', 'training', 'portal']);
-    expect(getDefaultPortalsForRole('Assistant Coach')).toEqual(['app', 'training', 'portal']);
+  it('gives Coach roles all workspaces', () => {
+    expect(getDefaultPortalsForRole('Coach')).toEqual(['app', 'training']);
+    expect(getDefaultPortalsForRole('Head Coach')).toEqual(['app', 'training']);
+    expect(getDefaultPortalsForRole('Assistant Coach')).toEqual(['app', 'training']);
   });
 
-  it('gives Manager app + portal only', () => {
-    expect(getDefaultPortalsForRole('Manager')).toEqual(['app', 'portal']);
+  it('gives Manager app only', () => {
+    expect(getDefaultPortalsForRole('Manager')).toEqual(['app']);
   });
 
-  it('restricts player/parent/provisional to portal', () => {
-    expect(getDefaultPortalsForRole('Player')).toEqual(['portal']);
-    expect(getDefaultPortalsForRole('Parent')).toEqual(['portal']);
-    expect(getDefaultPortalsForRole('Provisional')).toEqual(['portal']);
+  it('restricts player/parent/provisional from coaching workspaces', () => {
+    expect(getDefaultPortalsForRole('Player')).toEqual([]);
+    expect(getDefaultPortalsForRole('Parent')).toEqual([]);
+    expect(getDefaultPortalsForRole('Provisional')).toEqual([]);
   });
 
-  it('falls back to portal when role is missing', () => {
-    expect(getDefaultPortalsForRole(undefined)).toEqual(['portal']);
-    expect(getDefaultPortalsForRole('')).toEqual(['portal']);
+  it('falls back to empty when role is missing', () => {
+    expect(getDefaultPortalsForRole(undefined)).toEqual([]);
+    expect(getDefaultPortalsForRole('')).toEqual([]);
   });
 });
 
 describe('getUserAllowedPortals', () => {
-  it('Admin always gets all portals', () => {
+  it('Admin always gets all workspaces', () => {
     const admin = user({
       uid: 'a1',
       role: 'Admin',
-      allowedPortals: ['portal'],
+      allowedPortals: ['app'],
     });
-    expect(getUserAllowedPortals(admin)).toEqual(['app', 'training', 'portal']);
+    expect(getUserAllowedPortals(admin)).toEqual(['app', 'training']);
   });
 
-  it('honours explicit allowedPortals on non-admin users', () => {
+  it('honours explicit allowedPortals on non-admin users and strips deprecated portal', () => {
     const coach = user({
       uid: 'c1',
       role: 'Coach',
       allowedPortals: ['app', 'portal'],
     });
-    expect(getUserAllowedPortals(coach)).toEqual(['app', 'portal']);
+    expect(getUserAllowedPortals(coach)).toEqual(['app']);
   });
 
   it('falls back to role defaults when allowedPortals is empty', () => {
     const manager = user({ uid: 'm1', role: 'Manager', allowedPortals: [] });
-    expect(getUserAllowedPortals(manager)).toEqual(['app', 'portal']);
+    expect(getUserAllowedPortals(manager)).toEqual(['app']);
   });
 
   it('reads cached portals from localStorage when user is null', () => {
-    localStorage.setItem('iiq_user_allowed_portals', JSON.stringify(['portal']));
-    expect(getUserAllowedPortals(null)).toEqual(['portal']);
+    localStorage.setItem('iiq_user_allowed_portals', JSON.stringify(['app']));
+    expect(getUserAllowedPortals(null)).toEqual(['app']);
   });
 
-  it('defaults to all portals when user is null and cache is empty', () => {
-    expect(getUserAllowedPortals(null)).toEqual(['app', 'training', 'portal']);
+  it('defaults to all workspaces when user is null and cache is empty', () => {
+    expect(getUserAllowedPortals(null)).toEqual(['app', 'training']);
   });
 });
 
@@ -108,23 +108,21 @@ describe('hasPortalAccess', () => {
   const parent = user({ uid: 'p1', role: 'Parent' });
   const admin = user({ uid: 'a1', role: 'Admin' });
 
-  it('allows coach into all portals by default', () => {
+  it('allows coach into app and training by default', () => {
     expect(hasPortalAccess('app', coach)).toBe(true);
     expect(hasPortalAccess('training', coach)).toBe(true);
-    expect(hasPortalAccess('portal', coach)).toBe(true);
   });
 
   it('blocks parent from app and training', () => {
     expect(hasPortalAccess('app', parent)).toBe(false);
     expect(hasPortalAccess('training', parent)).toBe(false);
-    expect(hasPortalAccess('portal', parent)).toBe(true);
   });
 
-  it('Admin bypasses team portal restrictions', () => {
+  it('Admin bypasses team workspace restrictions', () => {
     const restrictedTeam = team({
       id: 't1',
       name: 'Restricted',
-      allowedPortals: ['portal'],
+      allowedPortals: ['training'],
     });
     expect(hasPortalAccess('app', admin, restrictedTeam)).toBe(true);
   });
@@ -133,14 +131,15 @@ describe('hasPortalAccess', () => {
     const restrictedTeam = team({
       id: 't1',
       name: 'Restricted',
-      allowedPortals: ['portal'],
+      allowedPortals: ['training'],
     });
     expect(hasPortalAccess('app', coach, restrictedTeam)).toBe(false);
-    expect(hasPortalAccess('portal', coach, restrictedTeam)).toBe(true);
+    expect(hasPortalAccess('training', coach, restrictedTeam)).toBe(true);
   });
 
-  it('returns false for empty portal id', () => {
+  it('returns false for empty or removed portal id', () => {
     expect(hasPortalAccess('' as PortalId, coach)).toBe(false);
+    expect(hasPortalAccess('portal' as PortalId, coach)).toBe(false);
   });
 });
 
@@ -155,9 +154,9 @@ describe('hasFeatureAccess', () => {
     expect(hasFeatureAccess('jarvis', admin)).toBe(true);
   });
 
-  it('requires portal access for portal features', () => {
-    expect(hasFeatureAccess('chat', parent)).toBe(true);
-    expect(hasFeatureAccess('calendar', parent)).toBe(true);
+  it('requires app/training access for protected features', () => {
+    expect(hasFeatureAccess('chat', parent)).toBe(false);
+    expect(hasFeatureAccess('chat', coach)).toBe(true);
     expect(hasFeatureAccess('growth', parent)).toBe(false);
     expect(hasFeatureAccess('training', parent)).toBe(false);
   });

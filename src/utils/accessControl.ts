@@ -1,6 +1,6 @@
 import { UserProfile, TeamProfile } from '../types';
 
-export type PortalId = 'app' | 'training' | 'portal';
+export type PortalId = 'app' | 'training';
 
 export interface PortalDefinition {
   id: PortalId;
@@ -48,42 +48,32 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
       { key: 'practice_timer', label: 'Live Practice Timer', description: 'On-field practice session timer with audible bells and drill guidance' },
     ],
   },
-  portal: {
-    id: 'portal',
-    name: 'Team Portal',
-    shortName: 'Squad Hub',
-    tagline: 'Community, Chat & Match Calendar',
-    description: 'Community hub for coaches, players, and parents. Match attendance RSVPs, call-outs, and channel messaging.',
-    badge: 'Players & Squad',
-    color: 'emerald',
-    governedFeatures: [
-      { key: 'chat', label: 'Team Chat Channels', description: 'Real-time discussion channels for coaches, players, and parents' },
-      { key: 'calendar', label: 'Match & Training Calendar', description: 'Event scheduling and attendance tracking' },
-      { key: 'rsvp', label: 'Attendance RSVPs', description: 'Live availability confirmations for match days and training sessions' },
-      { key: 'tasks', label: 'Call-Outs & Coach Tasks', description: 'Action items, snack roster assignments, and squad call-outs' },
-    ],
-  },
 };
+
+function sanitizePortalIds(raw?: string[]): PortalId[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((p): p is PortalId => p === 'app' || p === 'training');
+}
 
 /**
  * Gets default portal access for a given role name
  */
 export function getDefaultPortalsForRole(role?: string): PortalId[] {
-  if (!role) return ['portal'];
+  if (!role) return [];
   const r = role.toLowerCase().trim();
   if (r === 'admin') {
-    return ['app', 'training', 'portal'];
+    return ['app', 'training'];
   }
   if (r.includes('head coach') || r === 'coach' || r.includes('assistant coach')) {
-    return ['app', 'training', 'portal'];
+    return ['app', 'training'];
   }
   if (r === 'manager') {
-    return ['app', 'portal'];
+    return ['app'];
   }
   if (r === 'player' || r === 'parent' || r === 'provisional') {
-    return ['portal'];
+    return [];
   }
-  return ['app', 'training', 'portal'];
+  return ['app', 'training'];
 }
 
 /**
@@ -96,22 +86,26 @@ export function getUserAllowedPortals(user?: UserProfile | null): PortalId[] {
       const cached = localStorage.getItem('iiq_user_allowed_portals');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        const sanitized = sanitizePortalIds(parsed);
+        if (sanitized.length > 0) return sanitized;
       }
     } catch {
       // ignore
     }
-    return ['app', 'training', 'portal'];
+    return ['app', 'training'];
   }
 
   // Admin always has universal access to all portals
   if (user.role === 'Admin') {
-    return ['app', 'training', 'portal'];
+    return ['app', 'training'];
   }
 
-  // If explicit allowedPortals array exists on user profile, use it
+  // If explicit allowedPortals array exists on user profile, use it (ignoring deprecated portal IDs)
   if (Array.isArray(user.allowedPortals) && user.allowedPortals.length > 0) {
-    return user.allowedPortals;
+    const sanitized = sanitizePortalIds(user.allowedPortals);
+    if (sanitized.length > 0) return sanitized;
+    // If legacy profile only contained ['portal'], fallback to role defaults or empty
+    return getDefaultPortalsForRole(user.role);
   }
 
   // Fallback to role-based default
@@ -122,7 +116,7 @@ export function getUserAllowedPortals(user?: UserProfile | null): PortalId[] {
  * Checks if a user has access to a specific portal
  */
 export function hasPortalAccess(portalId: PortalId, user?: UserProfile | null, team?: TeamProfile | null): boolean {
-  if (!portalId) return false;
+  if (!portalId || (portalId !== 'app' && portalId !== 'training')) return false;
   
   // Admin has universal override
   if (user?.role === 'Admin') return true;
@@ -132,9 +126,10 @@ export function hasPortalAccess(portalId: PortalId, user?: UserProfile | null, t
     return false;
   }
 
-  // If team explicitly disables a portal, check team configuration (if applicable)
+  // If team explicitly configures portals, check team configuration (if applicable)
   if (team && Array.isArray(team.allowedPortals) && team.allowedPortals.length > 0) {
-    if (!team.allowedPortals.includes(portalId)) {
+    const teamSanitized = sanitizePortalIds(team.allowedPortals);
+    if (!teamSanitized.includes(portalId)) {
       return false;
     }
   }
@@ -165,9 +160,7 @@ export function hasFeatureAccess(
   // 1. Check required portal access
   switch (feature) {
     case 'chat':
-    case 'calendar':
-    case 'tasks':
-      if (!hasPortalAccess('portal', user, team)) return false;
+      if (!hasPortalAccess('app', user, team)) return false;
       break;
     case 'growth':
     case 'training':

@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, ShieldCheck, Trophy, Users, LogOut, ArrowRight, UserCheck, Sparkles, BookOpen, Clock, Activity, Lock, Compass } from 'lucide-react';
+import { CalendarDays, ShieldCheck, Trophy, LogOut, ArrowRight, BookOpen, Clock, Activity, Lock, Compass } from 'lucide-react';
 import { auth, ensureFirebaseAuthSession } from './lib/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import LoginScreen from './components/LoginScreen';
 
 interface AppChooserProps {
-  onSelectApp: (app: 'app' | 'portal' | 'training') => void;
+  onSelectApp: (app: 'app' | 'training') => void;
 }
 
 export default function AppChooser({ onSelectApp }: AppChooserProps) {
@@ -128,15 +128,15 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
             Coaching Workspace Suite
           </p>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
-            Choose your portal
+            Choose your workspace
           </h2>
           <p className="text-sm sm:text-base text-slate-600 font-medium leading-relaxed">
-            Sign in once for matchday operations, training & strength design, and squad communications.
+            Sign in once for matchday operations, training & strength design, and live field tracking.
           </p>
         </div>
 
-        {/* 3 App Selection Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-6">
+        {/* 2 App Selection Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
           {/* Card 1: Game Management */}
           <div
             onClick={() => onSelectApp('app')}
@@ -230,55 +230,6 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
                 className="w-full py-2.5 px-4 bg-slate-900 group-hover:bg-indigo-600 text-white rounded-xl text-xs font-extrabold transition-colors cursor-pointer flex items-center justify-between"
               >
                 <span>Open Training Planner</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-              </button>
-            </div>
-          </div>
-
-          {/* Card 3: Team Portal */}
-          <div
-            onClick={() => onSelectApp('portal')}
-            className="group bg-white border border-slate-200 hover:border-emerald-400 rounded-2xl p-6 flex flex-col justify-between transition-all duration-200 cursor-pointer text-left shadow-xs hover:shadow-md"
-          >
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center text-white">
-                  <CalendarDays className="w-5 h-5" />
-                </div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
-                  Players & Squad
-                </span>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-extrabold text-slate-900 group-hover:text-emerald-700 transition-colors">
-                  Team Portal
-                </h3>
-                <p className="text-xs text-slate-600 mt-1.5 font-medium leading-relaxed">
-                  Squad hub for players and parents — schedules, RSVPs, tasks, and real-time chat channels.
-                </p>
-              </div>
-
-              <ul className="divide-y divide-slate-100 border-t border-slate-100 pt-1">
-                {[
-                  { icon: Users, label: 'Message Board & Chat' },
-                  { icon: CalendarDays, label: 'Training & Match Calendar' },
-                  { icon: UserCheck, label: 'RSVP & Call-Outs' },
-                ].map((item, idx) => (
-                  <li key={idx} className="flex items-center gap-2.5 py-2 text-slate-700 text-xs font-semibold">
-                    <item.icon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="pt-4 mt-4 border-t border-slate-100">
-              <button
-                type="button"
-                className="w-full py-2.5 px-4 bg-slate-900 group-hover:bg-emerald-600 text-white rounded-xl text-xs font-extrabold transition-colors cursor-pointer flex items-center justify-between"
-              >
-                <span>Open Team Portal</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

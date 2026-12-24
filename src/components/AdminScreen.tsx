@@ -666,7 +666,7 @@ export default function AdminScreen({
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<'Provisional' | 'Coach' | 'Assistant Coach' | 'Manager' | 'Admin'>('Provisional');
-  const [inviteAllowedPortals, setInviteAllowedPortals] = useState<('app' | 'training' | 'portal')[]>(['app', 'training', 'portal']);
+  const [inviteAllowedPortals, setInviteAllowedPortals] = useState<('app' | 'training')[]>(['app', 'training']);
   const [inviteAllowedFeatures, setInviteAllowedFeatures] = useState<string[]>([]);
   const [inviteSelectedTeams, setInviteSelectedTeams] = useState<string[]>(activeTeamId ? [activeTeamId] : []);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
@@ -871,12 +871,12 @@ export default function AdminScreen({
     setInviteName('');
     if (teamId) {
       setInviteRole('Coach');
-      setInviteAllowedPortals(['app', 'training', 'portal']);
+      setInviteAllowedPortals(['app', 'training']);
       setInviteAllowedFeatures(['training', 'growth', 'jarvis']);
       setInviteSelectedTeams([teamId]);
     } else {
       setInviteRole('Provisional');
-      setInviteAllowedPortals(['portal']);
+      setInviteAllowedPortals([]);
       setInviteAllowedFeatures([]);
       setInviteSelectedTeams([DEMO_TEAM_ID]);
     }
@@ -886,19 +886,19 @@ export default function AdminScreen({
   const handleInviteRoleChange = (role: 'Provisional' | 'Coach' | 'Assistant Coach' | 'Manager' | 'Admin') => {
     setInviteRole(role);
     if (role === 'Provisional') {
-      setInviteAllowedPortals(['portal']);
+      setInviteAllowedPortals([]);
       setInviteAllowedFeatures([]);
       setInviteSelectedTeams([DEMO_TEAM_ID]);
     } else if (role === 'Admin' || role === 'Coach') {
-      setInviteAllowedPortals(['app', 'training', 'portal']);
+      setInviteAllowedPortals(['app', 'training']);
       setInviteAllowedFeatures(['training', 'growth', 'jarvis']);
       setInviteSelectedTeams((prev) => prev.filter((id) => id !== DEMO_TEAM_ID));
     } else if (role === 'Assistant Coach') {
-      setInviteAllowedPortals(['app', 'training', 'portal']);
+      setInviteAllowedPortals(['app', 'training']);
       setInviteAllowedFeatures(['training', 'growth']);
       setInviteSelectedTeams((prev) => prev.filter((id) => id !== DEMO_TEAM_ID));
     } else {
-      setInviteAllowedPortals(['app', 'portal']);
+      setInviteAllowedPortals(['app']);
       setInviteAllowedFeatures(['training']);
       setInviteSelectedTeams((prev) => prev.filter((id) => id !== DEMO_TEAM_ID));
     }
@@ -1230,7 +1230,7 @@ export default function AdminScreen({
     onUpdateUsers(updated);
   };
 
-  const handleToggleUserPortal = (uid: string, portalId: 'app' | 'training' | 'portal') => {
+  const handleToggleUserPortal = (uid: string, portalId: 'app' | 'training') => {
     const updated = users.map((u) => {
       if (u.uid === uid) {
         const currentPortals = getUserAllowedPortals(u);
@@ -1245,7 +1245,7 @@ export default function AdminScreen({
     onUpdateUsers(updated);
   };
 
-  const handleToggleRolePortal = (role: string, portalId: 'app' | 'training' | 'portal') => {
+  const handleToggleRolePortal = (role: string, portalId: 'app' | 'training') => {
     const updated = users.map((u) => {
       if (u.role === role) {
         const currentPortals = getUserAllowedPortals(u);
@@ -1664,7 +1664,7 @@ export default function AdminScreen({
                   <span>Access Control & Permissions by Role Group</span>
                 </h3>
                 <p className="text-xs text-gray-500 font-semibold mt-0.5">
-                  Batch configure Portal access (Game Management, Training Planner, Team Portal) and individual feature permissions across all coaches in each role group.
+                  Batch configure workspace access (Game Management, Training Planner) and individual feature permissions across all coaches in each role group.
                 </p>
               </div>
             </div>
@@ -1683,16 +1683,15 @@ export default function AdminScreen({
                     </span>
                   </div>
 
-                  {/* Portal Permissions */}
+                  {/* Workspace Permissions */}
                   <div className="space-y-1">
                     <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">
-                      Portal Access
+                      Workspace Access
                     </span>
-                    <div className="grid grid-cols-3 gap-1">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {[
                         { key: 'app' as const, label: 'Game App' },
                         { key: 'training' as const, label: 'Training' },
-                        { key: 'portal' as const, label: 'Team Portal' },
                       ].map((portal) => {
                         const usersInRole = users.filter((u) => u.role === roleGroup.role);
                         const enabledCount = usersInRole.filter((u) => getUserAllowedPortals(u).includes(portal.key)).length;
@@ -2492,11 +2491,6 @@ export default function AdminScreen({
                                 key: 'training' as const,
                                 label: 'Training Planner',
                                 desc: 'Tactical Drill Studio & Drills (disabling hides Drills, Growth, & Skill Testing)'
-                              },
-                              {
-                                key: 'portal' as const,
-                                label: 'Team Portal',
-                                desc: 'Squad Hub & Tasks (disabling hides Team Chat in Game App)'
                               },
                             ].map((portal) => {
                               const userPortals = getUserAllowedPortals(u);
@@ -4639,11 +4633,10 @@ export default function AdminScreen({
                     <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400">
                       Permitted Portals
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       {[
                         { key: 'app' as const, label: 'Game App', desc: 'Match Day Suite' },
                         { key: 'training' as const, label: 'Training Planner', desc: 'Drills & Growth' },
-                        { key: 'portal' as const, label: 'Team Portal', desc: 'Squad & Chat' },
                       ].map((portal) => {
                         const isChecked = inviteAllowedPortals.includes(portal.key);
                         return (

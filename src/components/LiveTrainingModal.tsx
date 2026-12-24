@@ -16,6 +16,7 @@ import {
   Timer,
   Trash2,
   TrendingUp,
+  Upload,
   User,
   Users,
   X,
@@ -120,7 +121,7 @@ const RUNNING_PRESETS: ActivityPreset[] = [
 ];
 
 const BEEP_LEVEL_DATA = [
-  { level: 1, speed: 8.5, shuttles: 7 },
+  { level: 1, speed: 8.0, shuttles: 7 },
   { level: 2, speed: 9.0, shuttles: 8 },
   { level: 3, speed: 9.5, shuttles: 8 },
   { level: 4, speed: 10.0, shuttles: 9 },
@@ -143,9 +144,55 @@ const BEEP_LEVEL_DATA = [
   { level: 21, speed: 18.5, shuttles: 16 },
 ];
 
+const BTA_COUNT_IN_START_SEC = 12.22; // Start beep timestamp in beep-test-academy-preview.mp3
+const BTA_INTRO_END_SEC = 15.40; // End of spoken "Level 1, Shuttle 1" in preview clip
+const BTA_PREVIEW_URL = '/audio/beep-test-academy-preview.mp3';
+const BTA_LEVEL_BEEP_URL = '/audio/bta-level-beep.mp3';
+const BTA_SHUTTLE_BEEP_URL = '/audio/bta-shuttle-beep.mp3';
+
 function getShuttleDurationSec(speedKmh: number): number {
   const speedMs = (speedKmh * 1000) / 3600;
   return 20 / speedMs;
+}
+
+function getBeepStateAtTestTime(testSec: number): {
+  level: number;
+  shuttle: number;
+  speed: number;
+  totalShuttles: number;
+  shuttleSecLeft: number;
+  shuttleDuration: number;
+  finished: boolean;
+} {
+  let remaining = Math.max(0, testSec);
+  for (const lvl of BEEP_LEVEL_DATA) {
+    const dur = getShuttleDurationSec(lvl.speed);
+    const lvlTotal = dur * lvl.shuttles;
+    if (remaining < lvlTotal) {
+      const shuttleIdx = Math.min(lvl.shuttles - 1, Math.floor(remaining / dur));
+      const inShuttle = remaining - shuttleIdx * dur;
+      return {
+        level: lvl.level,
+        shuttle: shuttleIdx + 1,
+        speed: lvl.speed,
+        totalShuttles: lvl.shuttles,
+        shuttleSecLeft: Math.max(0, dur - inShuttle),
+        shuttleDuration: dur,
+        finished: false,
+      };
+    }
+    remaining -= lvlTotal;
+  }
+  const last = BEEP_LEVEL_DATA[BEEP_LEVEL_DATA.length - 1];
+  return {
+    level: last.level,
+    shuttle: last.shuttles,
+    speed: last.speed,
+    totalShuttles: last.shuttles,
+    shuttleSecLeft: 0,
+    shuttleDuration: getShuttleDurationSec(last.speed),
+    finished: true,
+  };
 }
 
 const JUMPING_PRESETS: ActivityPreset[] = [
@@ -288,95 +335,317 @@ export default function LiveTrainingModal({
   const [jumpValue, setJumpValue] = useState<string>('');
   const [jumpNote, setJumpNote] = useState<string>('');
 
-  // Beep Test Pacer State
+  // Beep Test Pacer & Official Audio State
   const [beepRunning, setBeepRunning] = useState<boolean>(false);
   const [beepLevel, setBeepLevel] = useState<number>(1);
   const [beepShuttle, setBeepShuttle] = useState<number>(1);
   const [beepElapsedSec, setBeepElapsedSec] = useState<number>(0);
-  const [beepShuttleSecLeft, setBeepShuttleSecLeft] = useState<number>(0);
+  const [beepShuttleSecLeft, setBeepShuttleSecLeft] = useState<number>(() =>
+    getShuttleDurationSec(BEEP_LEVEL_DATA[0].speed)
+  );
   const [beepSoundEnabled, setBeepSoundEnabled] = useState<boolean>(true);
+  const [beepWithCountIn, setBeepWithCountIn] = useState<boolean>(true);
+  const [beepPhase, setBeepPhase] = useState<'idle' | 'count_in' | 'running' | 'completed'>('idle');
+  const [beepCountInLeft, setBeepCountInLeft] = useState<number>(BTA_COUNT_IN_START_SEC);
+  const [customBeepAudioUrl, setCustomBeepAudioUrl] = useState<string | null>(null);
+  const [customBeepAudioName, setCustomBeepAudioName] = useState<string>('');
+  const [beepAudioError, setBeepAudioError] = useState<string | null>(null);
+
   const beepTimerRef = useRef<number | null>(null);
-
-  const playBeepTone = (type: 'single' | 'triple' | 'start') => {
-    if (!beepSoundEnabled) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-
-      const playToneAt = (freq: number, start: number, duration: number) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
-        gain.gain.setValueAtTime(0.35, ctx.currentTime + start);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + start);
-        osc.stop(ctx.currentTime + start + duration);
-      };
-
-      if (type === 'triple') {
-        playToneAt(880, 0, 0.12);
-        playToneAt(880, 0.18, 0.12);
-        playToneAt(1174.66, 0.36, 0.28);
-      } else if (type === 'start') {
-        playToneAt(659.25, 0, 0.15);
-      } else {
-        playToneAt(880, 0, 0.15);
-      }
-    } catch {}
-  };
+  const beepIntroAudioRef = useRef<HTMLAudioElement | null>(null);
+  const beepCustomAudioRef = useRef<HTMLAudioElement | null>(null);
+  const beepLevelAudioRef = useRef<HTMLAudioElement | null>(null);
+  const beepShuttleAudioRef = useRef<HTMLAudioElement | null>(null);
+  const beepAudioCtxRef = useRef<AudioContext | null>(null);
+  const beepLevelBufRef = useRef<AudioBuffer | null>(null);
+  const beepShuttleBufRef = useRef<AudioBuffer | null>(null);
+  const beepLastTickRef = useRef<number>(0);
+  const beepTestElapsedRef = useRef<number>(0);
+  const beepPrevLevelRef = useRef<number>(1);
+  const beepPrevShuttleRef = useRef<number>(1);
+  const beepFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentBeepData = useMemo(() => {
     return BEEP_LEVEL_DATA.find((l) => l.level === beepLevel) || BEEP_LEVEL_DATA[0];
   }, [beepLevel]);
 
+  // Preload official Beep Test Academy audio buffers + clean up object URLs on unmount
   useEffect(() => {
-    if (!beepRunning) {
+    let cancelled = false;
+    const preloadBuffers = async () => {
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = beepAudioCtxRef.current || new AudioCtx();
+        beepAudioCtxRef.current = ctx;
+
+        const [lvlRes, shutRes] = await Promise.all([
+          fetch(BTA_LEVEL_BEEP_URL),
+          fetch(BTA_SHUTTLE_BEEP_URL),
+        ]);
+        if (cancelled) return;
+        if (lvlRes.ok) {
+          const arr = await lvlRes.arrayBuffer();
+          beepLevelBufRef.current = await ctx.decodeAudioData(arr);
+        }
+        if (shutRes.ok) {
+          const arr = await shutRes.arrayBuffer();
+          beepShuttleBufRef.current = await ctx.decodeAudioData(arr);
+        }
+      } catch {
+        // Fallback to <audio> elements / synth if decode fails
+      }
+    };
+    preloadBuffers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (customBeepAudioUrl) URL.revokeObjectURL(customBeepAudioUrl);
+    };
+  }, [customBeepAudioUrl]);
+
+  // Keep <audio> mute state synced
+  useEffect(() => {
+    if (beepIntroAudioRef.current) beepIntroAudioRef.current.muted = !beepSoundEnabled;
+    if (beepCustomAudioRef.current) beepCustomAudioRef.current.muted = !beepSoundEnabled;
+    if (beepLevelAudioRef.current) beepLevelAudioRef.current.muted = !beepSoundEnabled;
+    if (beepShuttleAudioRef.current) beepShuttleAudioRef.current.muted = !beepSoundEnabled;
+  }, [beepSoundEnabled]);
+
+  const playBeepTone = (type: 'single' | 'triple' | 'start') => {
+    if (!beepSoundEnabled) return;
+    const ctx = beepAudioCtxRef.current;
+    const buf = type === 'single' ? beepShuttleBufRef.current : beepLevelBufRef.current;
+
+    if (ctx && buf) {
+      try {
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buf;
+        source.connect(ctx.destination);
+        source.start(0);
+        return;
+      } catch {
+        // fall through to HTMLAudio / oscillator
+      }
+    }
+
+    const fallbackEl = type === 'single' ? beepShuttleAudioRef.current : beepLevelAudioRef.current;
+    if (fallbackEl) {
+      try {
+        fallbackEl.currentTime = 0;
+        fallbackEl.play().catch(() => {});
+        return;
+      } catch {
+        // fall through
+      }
+    }
+
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const fallbackCtx = beepAudioCtxRef.current || new AudioCtx();
+      beepAudioCtxRef.current = fallbackCtx;
+      const osc = fallbackCtx.createOscillator();
+      const gain = fallbackCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(type === 'single' ? 880 : 1046.5, fallbackCtx.currentTime);
+      gain.gain.setValueAtTime(0.35, fallbackCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, fallbackCtx.currentTime + (type === 'single' ? 0.22 : 0.65));
+      osc.connect(gain);
+      gain.connect(fallbackCtx.destination);
+      osc.start(fallbackCtx.currentTime);
+      osc.stop(fallbackCtx.currentTime + (type === 'single' ? 0.24 : 0.68));
+    } catch {}
+  };
+
+  const resetBeepTest = () => {
+    setBeepRunning(false);
+    setBeepPhase('idle');
+    setBeepLevel(1);
+    setBeepShuttle(1);
+    setBeepElapsedSec(0);
+    setBeepCountInLeft(BTA_COUNT_IN_START_SEC);
+    setBeepShuttleSecLeft(getShuttleDurationSec(BEEP_LEVEL_DATA[0].speed));
+    beepTestElapsedRef.current = 0;
+    beepPrevLevelRef.current = 1;
+    beepPrevShuttleRef.current = 1;
+    setBeepAudioError(null);
+    if (beepIntroAudioRef.current) {
+      beepIntroAudioRef.current.pause();
+      beepIntroAudioRef.current.currentTime = 0;
+    }
+    if (beepCustomAudioRef.current) {
+      beepCustomAudioRef.current.pause();
+      beepCustomAudioRef.current.currentTime = 0;
+    }
+  };
+
+  const toggleBeepPlayback = () => {
+    setBeepAudioError(null);
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = beepAudioCtxRef.current || new AudioCtx();
+        beepAudioCtxRef.current = ctx;
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      }
+    } catch {}
+
+    // If user uploaded a custom full MP3 track from Beep Test Academy
+    if (customBeepAudioUrl && beepCustomAudioRef.current) {
+      const audioEl = beepCustomAudioRef.current;
+      audioEl.muted = !beepSoundEnabled;
+      if (beepRunning) {
+        audioEl.pause();
+        setBeepRunning(false);
+      } else {
+        audioEl.play().then(() => {
+          setBeepRunning(true);
+        }).catch(() => {
+          setBeepAudioError('Tap Play again or unmute your device to hear the audio track.');
+        });
+      }
+      return;
+    }
+
+    if (beepRunning) {
+      setBeepRunning(false);
+      if (beepIntroAudioRef.current && !beepIntroAudioRef.current.paused) {
+        beepIntroAudioRef.current.pause();
+      }
+      return;
+    }
+
+    // Starting fresh from idle
+    if (beepPhase === 'idle' || beepPhase === 'completed') {
+      beepTestElapsedRef.current = 0;
+      beepPrevLevelRef.current = 1;
+      beepPrevShuttleRef.current = 1;
+      setBeepLevel(1);
+      setBeepShuttle(1);
+      setBeepElapsedSec(0);
+      setBeepShuttleSecLeft(getShuttleDurationSec(BEEP_LEVEL_DATA[0].speed));
+
+      if (beepWithCountIn && beepIntroAudioRef.current) {
+        const introEl = beepIntroAudioRef.current;
+        introEl.muted = !beepSoundEnabled;
+        introEl.currentTime = 0;
+        introEl.play().catch(() => {
+          setBeepAudioError('Tap again if audio was blocked by browser autoplay rules.');
+        });
+        setBeepPhase('count_in');
+        setBeepCountInLeft(BTA_COUNT_IN_START_SEC);
+      } else {
+        setBeepPhase('running');
+        playBeepTone('start');
+      }
+      beepLastTickRef.current = performance.now();
+      setBeepRunning(true);
+      return;
+    }
+
+    // Resuming from pause
+    if (beepPhase === 'count_in' && beepIntroAudioRef.current) {
+      beepIntroAudioRef.current.muted = !beepSoundEnabled;
+      beepIntroAudioRef.current.play().catch(() => {});
+    }
+    beepLastTickRef.current = performance.now();
+    setBeepRunning(true);
+  };
+
+  useEffect(() => {
+    if (!beepRunning || customBeepAudioUrl) {
       if (beepTimerRef.current) window.clearInterval(beepTimerRef.current);
       return;
     }
 
-    const shuttleDuration = getShuttleDurationSec(currentBeepData.speed);
-    if (beepShuttleSecLeft <= 0) {
-      setBeepShuttleSecLeft(shuttleDuration);
-      playBeepTone('start');
-    }
+    beepLastTickRef.current = performance.now();
 
     beepTimerRef.current = window.setInterval(() => {
-      setBeepElapsedSec((prev) => prev + 0.1);
-      setBeepShuttleSecLeft((prev) => {
-        const next = prev - 0.1;
-        if (next <= 0) {
-          const nextShuttle = beepShuttle + 1;
-          if (nextShuttle > currentBeepData.shuttles) {
-            const nextLevel = beepLevel + 1;
-            const nextData = BEEP_LEVEL_DATA.find((l) => l.level === nextLevel);
-            if (nextData) {
-              setBeepLevel(nextLevel);
-              setBeepShuttle(1);
-              playBeepTone('triple');
-              return getShuttleDurationSec(nextData.speed);
-            } else {
-              setBeepRunning(false);
-              return 0;
-            }
-          } else {
-            setBeepShuttle(nextShuttle);
-            playBeepTone('single');
-            return getShuttleDurationSec(currentBeepData.speed);
+      const now = performance.now();
+      const dt = Math.min(0.25, Math.max(0, (now - beepLastTickRef.current) / 1000));
+      beepLastTickRef.current = now;
+
+      if (beepPhase === 'count_in') {
+        const introEl = beepIntroAudioRef.current;
+        if (introEl && !introEl.paused && !introEl.ended) {
+          const cur = introEl.currentTime;
+          const remainingCountIn = Math.max(0, BTA_COUNT_IN_START_SEC - cur);
+          setBeepCountInLeft(remainingCountIn);
+          if (cur >= BTA_COUNT_IN_START_SEC) {
+            beepTestElapsedRef.current = cur - BTA_COUNT_IN_START_SEC;
+            setBeepPhase('running');
           }
+          return;
         }
-        return next;
-      });
-    }, 100);
+        // Fallback count-in timer if intro audio finished early or paused
+        setBeepCountInLeft((prev) => {
+          const next = prev - dt;
+          if (next <= 0) {
+            beepTestElapsedRef.current = 0;
+            setBeepPhase('running');
+            playBeepTone('start');
+            return 0;
+          }
+          return next;
+        });
+        return;
+      }
+
+      // Stop intro preview audio cleanly after spoken "Level 1, Shuttle 1" so Shuttle 1 beep (21.2s) triggers cleanly once
+      if (beepIntroAudioRef.current && !beepIntroAudioRef.current.paused && beepIntroAudioRef.current.currentTime >= BTA_INTRO_END_SEC) {
+        beepIntroAudioRef.current.pause();
+      }
+
+      beepTestElapsedRef.current += dt;
+      const elapsed = beepTestElapsedRef.current;
+      const state = getBeepStateAtTestTime(elapsed);
+
+      setBeepElapsedSec(elapsed);
+      setBeepShuttleSecLeft(state.shuttleSecLeft);
+
+      if (state.finished) {
+        playBeepTone('triple');
+        setBeepRunning(false);
+        setBeepPhase('completed');
+        return;
+      }
+
+      if (state.level !== beepPrevLevelRef.current) {
+        beepPrevLevelRef.current = state.level;
+        beepPrevShuttleRef.current = state.shuttle;
+        setBeepLevel(state.level);
+        setBeepShuttle(state.shuttle);
+        playBeepTone('triple');
+      } else if (state.shuttle !== beepPrevShuttleRef.current) {
+        beepPrevShuttleRef.current = state.shuttle;
+        setBeepShuttle(state.shuttle);
+        playBeepTone('single');
+      }
+    }, 50);
 
     return () => {
       if (beepTimerRef.current) window.clearInterval(beepTimerRef.current);
     };
-  }, [beepRunning, beepLevel, beepShuttle, currentBeepData]);
+  }, [beepRunning, beepPhase, customBeepAudioUrl, beepSoundEnabled]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setBeepRunning(false);
+      if (beepIntroAudioRef.current) beepIntroAudioRef.current.pause();
+      if (beepCustomAudioRef.current) beepCustomAudioRef.current.pause();
+    }
+  }, [isOpen]);
 
   // Drill logging state
   const [selectedDrillId, setSelectedDrillId] = useState<string>(
@@ -1139,63 +1408,203 @@ export default function LiveTrainingModal({
 
                     {runPresetKey === 'beep_test' && (
                       <div className="bg-slate-900 text-white rounded-2xl p-4 space-y-4 border border-slate-800">
+                        {/* Hidden preloaded Beep Test Academy audio elements (iOS/Safari compatible) */}
+                        <audio ref={beepIntroAudioRef} src={BTA_PREVIEW_URL} preload="auto" playsInline />
+                        <audio ref={beepLevelAudioRef} src={BTA_LEVEL_BEEP_URL} preload="auto" playsInline />
+                        <audio ref={beepShuttleAudioRef} src={BTA_SHUTTLE_BEEP_URL} preload="auto" playsInline />
+                        <input
+                          ref={beepFileInputRef}
+                          type="file"
+                          accept="audio/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            resetBeepTest();
+                            if (customBeepAudioUrl) URL.revokeObjectURL(customBeepAudioUrl);
+                            const nextUrl = URL.createObjectURL(file);
+                            setCustomBeepAudioUrl(nextUrl);
+                            setCustomBeepAudioName(file.name);
+                          }}
+                        />
+
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <div className="flex items-center gap-2">
-                            <Volume2 className="w-4 h-4 text-amber-400" />
-                            <span className="text-xs font-black text-amber-300 uppercase tracking-wider">
-                              20m Beep Test Audio Pacer
-                            </span>
+                            <Volume2 className="w-4 h-4 text-amber-400 shrink-0" />
+                            <div>
+                              <span className="text-xs font-extrabold text-amber-300 uppercase tracking-wider block">
+                                20m Beep Test Audio Pacer
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {customBeepAudioUrl
+                                  ? `Custom MP3: ${customBeepAudioName}`
+                                  : 'Beep Test Academy official count-in & tones'}
+                              </span>
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => setBeepSoundEnabled(!beepSoundEnabled)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200 hover:text-white cursor-pointer"
+                              className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200 hover:text-white cursor-pointer flex items-center gap-1.5"
                             >
-                              {beepSoundEnabled ? 'Audio ON 🔊' : 'Audio Muted 🔇'}
+                              {beepSoundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-rose-400" />}
+                              <span>{beepSoundEnabled ? 'Audio ON' : 'Muted'}</span>
                             </button>
                             <a
                               href="https://beeptestacademy.com/how-to-conduct-a-beep-test/"
                               target="_blank"
                               rel="noreferrer"
-                              className="text-[11px] text-sky-400 underline underline-offset-2 hover:text-sky-300"
+                              className="text-xs text-sky-400 underline underline-offset-2 hover:text-sky-300 font-semibold"
                             >
-                              Guide ↗
+                              Protocol
                             </a>
                           </div>
                         </div>
 
+                        {/* Count-In & Custom Full MP3 Controls */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+                          {!customBeepAudioUrl ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setBeepWithCountIn(true)}
+                                disabled={beepRunning}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-60 ${
+                                  beepWithCountIn
+                                    ? 'bg-amber-400 text-slate-950'
+                                    : 'bg-slate-800 text-slate-300 hover:text-white'
+                                }`}
+                              >
+                                Site Count-In (12s)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setBeepWithCountIn(false)}
+                                disabled={beepRunning}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-60 ${
+                                  !beepWithCountIn
+                                    ? 'bg-amber-400 text-slate-950'
+                                    : 'bg-slate-800 text-slate-300 hover:text-white'
+                                }`}
+                              >
+                                Start Instant
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resetBeepTest();
+                                if (customBeepAudioUrl) URL.revokeObjectURL(customBeepAudioUrl);
+                                setCustomBeepAudioUrl(null);
+                                setCustomBeepAudioName('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              Use Built-In Site Audio
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => beepFileInputRef.current?.click()}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                            title="Optionally load your full downloaded MP3 from beeptestacademy.com"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{customBeepAudioUrl ? 'Change MP3' : 'Load Full MP3'}</span>
+                          </button>
+                        </div>
+
+                        {customBeepAudioUrl && (
+                          <audio
+                            ref={beepCustomAudioRef}
+                            src={customBeepAudioUrl}
+                            controls
+                            playsInline
+                            onPlay={() => setBeepRunning(true)}
+                            onPause={() => setBeepRunning(false)}
+                            onEnded={() => {
+                              setBeepRunning(false);
+                              setBeepPhase('completed');
+                            }}
+                            onTimeUpdate={(e) => {
+                              const cur = e.currentTarget.currentTime;
+                              if (cur < BTA_COUNT_IN_START_SEC) {
+                                setBeepPhase('count_in');
+                                setBeepCountInLeft(BTA_COUNT_IN_START_SEC - cur);
+                              } else {
+                                const state = getBeepStateAtTestTime(cur - BTA_COUNT_IN_START_SEC);
+                                setBeepPhase(state.finished ? 'completed' : 'running');
+                                setBeepElapsedSec(cur - BTA_COUNT_IN_START_SEC);
+                                setBeepLevel(state.level);
+                                setBeepShuttle(state.shuttle);
+                                setBeepShuttleSecLeft(state.shuttleSecLeft);
+                              }
+                            }}
+                            className="w-full h-10 rounded-lg"
+                          />
+                        )}
+
+                        {beepAudioError && (
+                          <p className="text-xs font-semibold text-amber-300 bg-amber-950/50 border border-amber-800/60 rounded-xl px-3 py-2">
+                            {beepAudioError}
+                          </p>
+                        )}
+
                         {/* Live Level & Shuttle Display */}
                         <div className="grid grid-cols-3 gap-3 text-center py-3 bg-slate-950 rounded-xl border border-slate-800">
                           <div>
-                            <div className="text-[10px] uppercase font-bold text-slate-400">Level</div>
-                            <div className="text-3xl font-black text-amber-400 font-mono">{beepLevel}</div>
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Level</div>
+                            <div className="text-3xl font-black text-amber-400 font-mono tabular-nums">{beepLevel}</div>
                           </div>
                           <div>
-                            <div className="text-[10px] uppercase font-bold text-slate-400">Shuttle</div>
-                            <div className="text-3xl font-black text-sky-400 font-mono">
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Shuttle</div>
+                            <div className="text-3xl font-black text-sky-400 font-mono tabular-nums">
                               {beepShuttle} <span className="text-xs font-normal text-slate-400">/ {currentBeepData.shuttles}</span>
                             </div>
                           </div>
                           <div>
-                            <div className="text-[10px] uppercase font-bold text-slate-400">Speed</div>
-                            <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">{currentBeepData.speed} <span className="text-xs">km/h</span></div>
+                            <div className="text-[11px] uppercase font-bold text-slate-400">Speed</div>
+                            <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono tabular-nums">
+                              {currentBeepData.speed.toFixed(1)} <span className="text-xs">km/h</span>
+                            </div>
                           </div>
                         </div>
 
-                        {/* Shuttle Countdown / Progress */}
+                        {/* Shuttle Countdown / Count-in Progress */}
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-xs font-mono text-slate-300">
-                            <span>Next shuttle beep in:</span>
-                            <span className="font-black text-amber-400 text-sm">
-                              {Math.max(0, beepShuttleSecLeft).toFixed(1)}s
+                          <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-300">
+                            <span>
+                              {beepPhase === 'count_in'
+                                ? 'Count-in — line up on 20m start:'
+                                : beepPhase === 'completed'
+                                ? 'Level 21 completed:'
+                                : 'Next shuttle beep in:'}
                             </span>
+                            <div className="flex items-center gap-3">
+                              <span className="text-[11px] text-slate-400">
+                                {String(Math.floor(beepElapsedSec / 60)).padStart(2, '0')}:
+                                {String(Math.floor(beepElapsedSec % 60)).padStart(2, '0')}
+                              </span>
+                              <span className="font-black text-amber-400 text-sm">
+                                {beepPhase === 'count_in'
+                                  ? `${Math.max(0, beepCountInLeft).toFixed(1)}s`
+                                  : `${Math.max(0, beepShuttleSecLeft).toFixed(1)}s`}
+                              </span>
+                            </div>
                           </div>
                           <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                             <div
-                              className="bg-amber-400 h-full transition-all duration-100"
+                              className={`h-full transition-all duration-100 ${
+                                beepPhase === 'count_in' ? 'bg-sky-400' : 'bg-amber-400'
+                              }`}
                               style={{
-                                width: `${Math.max(0, Math.min(100, (beepShuttleSecLeft / getShuttleDurationSec(currentBeepData.speed)) * 100))}%`,
+                                width:
+                                  beepPhase === 'count_in'
+                                    ? `${Math.max(0, Math.min(100, (beepCountInLeft / BTA_COUNT_IN_START_SEC) * 100))}%`
+                                    : `${Math.max(0, Math.min(100, (beepShuttleSecLeft / getShuttleDurationSec(currentBeepData.speed)) * 100))}%`,
                               }}
                             />
                           </div>
@@ -1205,7 +1614,7 @@ export default function LiveTrainingModal({
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => setBeepRunning(!beepRunning)}
+                            onClick={toggleBeepPlayback}
                             className={`flex-1 min-h-[46px] px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer ${
                               beepRunning
                                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
@@ -1213,18 +1622,18 @@ export default function LiveTrainingModal({
                             }`}
                           >
                             {beepRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                            <span>{beepRunning ? 'Pause Beep Test' : 'Play Beep Test Audio'}</span>
+                            <span>
+                              {beepRunning
+                                ? 'Pause Beep Test'
+                                : beepPhase === 'idle' || beepPhase === 'completed'
+                                ? 'Play Beep Test Audio'
+                                : 'Resume Beep Test'}
+                            </span>
                           </button>
 
                           <button
                             type="button"
-                            onClick={() => {
-                              setBeepRunning(false);
-                              setBeepLevel(1);
-                              setBeepShuttle(1);
-                              setBeepElapsedSec(0);
-                              setBeepShuttleSecLeft(0);
-                            }}
+                            onClick={resetBeepTest}
                             className="min-h-[46px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-black flex items-center justify-center cursor-pointer"
                             aria-label="Reset Beep Test"
                           >

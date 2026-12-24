@@ -45,7 +45,7 @@ import {
 } from 'lucide-react';
 
 interface TrainingPlannerAppProps {
-  onSwitchApp?: (app: 'chooser' | 'app' | 'portal' | 'training') => void;
+  onSwitchApp?: (app: 'chooser' | 'app' | 'training') => void;
 }
 
 export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppProps) {
@@ -547,16 +547,6 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             >
               <Trophy className="w-3.5 h-3.5 text-blue-700" />
               <span>Game Day</span>
-            </button>
-
-            {/* Quick Switch to Team Portal */}
-            <button
-              onClick={() => onSwitchApp ? onSwitchApp('portal') : window.location.href = '/portal'}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold transition cursor-pointer"
-              title="Open Team Portal"
-            >
-              <CalendarDays className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Team Portal</span>
             </button>
 
             {/* Back to All Apps */}
