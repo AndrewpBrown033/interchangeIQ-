@@ -15,8 +15,22 @@ public class AppleBiometricsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "disableBiometrics", returnType: CAPPluginReturnPromise)
     ]
 
-    private let keychainService = "com.interchangeiq.app.biometrics"
+    private var keychainService: String {
+        let bundleId = Bundle.main.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = (bundleId?.isEmpty == false) ? bundleId! : "com.interchangeiq.app"
+        return "\(prefix).biometrics"
+    }
     private let keychainAccount = "primary_coach_credentials"
+
+    private var appDisplayName: String {
+        if let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+           !displayName.isEmpty {
+            return displayName
+        }
+        return (Bundle.main.bundleIdentifier?.lowercased().contains("training") == true)
+            ? "InterchangeIQ-Training"
+            : "InterchangeIQ-Gameday"
+    }
 
     private func mapBiometryType(_ type: LABiometryType) -> String {
         switch type {
@@ -146,7 +160,7 @@ public class AppleBiometricsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func authenticate(_ call: CAPPluginCall) {
-        let reason = call.getString("reason") ?? "Verify your identity to unlock InterchangeIQ"
+        let reason = call.getString("reason") ?? "Verify your identity to unlock \(appDisplayName)"
         evaluateDeviceAuth(reason: reason) { success, errorMessage, cancelled in
             if success {
                 call.resolve(["verified": true])
@@ -162,7 +176,7 @@ public class AppleBiometricsPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func enableBiometrics(_ call: CAPPluginCall) {
         let email = (call.getString("email") ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let password = call.getString("password") ?? ""
-        let reason = call.getString("reason") ?? "Enable Face ID / Touch ID sign-in for InterchangeIQ"
+        let reason = call.getString("reason") ?? "Enable Face ID / Touch ID sign-in for \(appDisplayName)"
 
         guard !email.isEmpty, !password.isEmpty else {
             call.reject("Email and password are required to enable biometric sign-in.", "INVALID_INPUT")
@@ -202,7 +216,7 @@ public class AppleBiometricsPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
-        let reason = call.getString("reason") ?? "Sign in to InterchangeIQ"
+        let reason = call.getString("reason") ?? "Sign in to \(appDisplayName)"
         evaluateDeviceAuth(reason: reason) { [weak self] success, errorMessage, cancelled in
             guard let self = self else { return }
             guard success else {

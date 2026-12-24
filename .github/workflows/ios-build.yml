@@ -1,4 +1,4 @@
-name: Build iOS App
+name: Build iOS Apps
 
 on:
   workflow_dispatch:
@@ -23,13 +23,13 @@ jobs:
         run: npm run cap:sync
 
       - name: Resolve Swift Package dependencies
-        run: xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App
+        run: xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme InterchangeIQ-Gameday
 
-      - name: Build iOS app bundle (unsigned)
+      - name: Build InterchangeIQ-Gameday (unsigned)
         run: |
           xcodebuild build \
             -project ios/App/App.xcodeproj \
-            -scheme App \
+            -scheme InterchangeIQ-Gameday \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath ios/build/DerivedData \
@@ -37,8 +37,26 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
-      - name: Upload iOS app artifact
+      - name: Build InterchangeIQ-Training (unsigned)
+        run: |
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme InterchangeIQ-Training \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Upload InterchangeIQ-Gameday iOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: InterchangeIQ-iOS-unsigned
+          name: InterchangeIQ-Gameday-iOS-unsigned
           path: ios/build/DerivedData/Build/Products/Release-iphoneos/App.app
+
+      - name: Upload InterchangeIQ-Training iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: InterchangeIQ-Training-iOS-unsigned
+          path: ios/build/DerivedData/Build/Products/Release-iphoneos/Training.app

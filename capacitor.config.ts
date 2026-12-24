@@ -1,8 +1,10 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+const isTraining = process.env.CAPACITOR_APP_FLAVOR === 'training' || process.env.VITE_APP_FLAVOR === 'training';
+
 const config: CapacitorConfig = {
-  appId: 'com.interchangeiq.app',
-  appName: 'InterchangeIQ',
+  appId: isTraining ? 'com.interchangeiq.training' : 'com.interchangeiq.app',
+  appName: isTraining ? 'InterchangeIQ-Training' : 'InterchangeIQ-Gameday',
   webDir: 'dist',
   backgroundColor: '#f8fafc',
   server: {

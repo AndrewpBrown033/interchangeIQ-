@@ -1,6 +1,6 @@
 {
 	"appId": "com.interchangeiq.app",
-	"appName": "InterchangeIQ",
+	"appName": "InterchangeIQ-Gameday",
 	"webDir": "dist",
 	"backgroundColor": "#f8fafc",
 	"server": {

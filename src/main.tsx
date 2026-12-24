@@ -7,7 +7,14 @@ import TrainingPlannerApp from './TrainingPlannerApp.tsx';
 import LoginScreen from './components/LoginScreen.tsx';
 import './index.css';
 import { initializeNativeDevice } from './utils/nativeBridge';
-import { isIPhoneDevice } from './utils/deviceDetection';
+import {
+  coerceTargetForFlavor,
+  getAppDisplayName,
+  getAppFlavor,
+  isStandaloneFlavor,
+  resolveRootTarget,
+  type RootAppTarget,
+} from './utils/appFlavor';
 import { useAuthSession } from './hooks/useAuthSession';
 
 interface ErrorBoundaryState {
@@ -40,7 +47,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
               onClick={() => window.location.reload()}
               className="w-full py-2.5 px-4 bg-slate-900 text-white rounded-xl text-xs font-extrabold cursor-pointer"
             >
-              Reload InterchangeIQ
+              Reload {getAppDisplayName()}
             </button>
           </div>
         </div>
@@ -52,6 +59,13 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
 
 function RootApp() {
   const { authReady, isAuthenticated, userName, completeLogin } = useAuthSession();
+  const appFlavor = getAppFlavor();
+  const standalone = isStandaloneFlavor(appFlavor);
+  const appDisplayName = getAppDisplayName(appFlavor);
+
+  useEffect(() => {
+    document.title = appDisplayName;
+  }, [appDisplayName]);
 
   // Initialize native iOS/Android bridge & dismiss splash once React has mounted
   useEffect(() => {
@@ -71,19 +85,9 @@ function RootApp() {
     }
   }, []);
 
-  const getInitialApp = (): 'chooser' | 'app' | 'training' => {
-    const rawPath = window.location.pathname.replace(/\/$/, '') || '/';
-    const params = new URLSearchParams(window.location.search);
-    const queryApp = params.get('app');
-    if (queryApp === 'chooser') return 'chooser';
-    if (queryApp === 'game' || queryApp === 'app' || rawPath === '/app') return 'app';
-    if (queryApp === 'training' || queryApp === 'drills' || rawPath === '/training' || rawPath === '/drills') return 'training';
-    if (params.get('invite') || params.get('mode') === 'resetPassword') return 'app';
-    if (isIPhoneDevice()) return 'training';
-    return 'chooser';
-  };
+  const getInitialApp = (): RootAppTarget => resolveRootTarget();
 
-  const [activeApp, setActiveApp] = useState<'chooser' | 'app' | 'training'>(getInitialApp);
+  const [activeApp, setActiveApp] = useState<RootAppTarget>(getInitialApp);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -93,13 +97,15 @@ function RootApp() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleSelectApp = (target: 'chooser' | 'app' | 'training') => {
-    if ((target === 'app' || target === 'training') && !isAuthenticated) {
-      setActiveApp(target);
+  const handleSelectApp = (target: RootAppTarget) => {
+    const coerced = coerceTargetForFlavor(target, getAppFlavor());
+    if ((coerced === 'app' || coerced === 'training') && !isAuthenticated) {
+      setActiveApp(coerced);
       return;
     }
-    setActiveApp(target);
-    const newPath = target === 'chooser' ? '/' : `/${target}`;
+    setActiveApp(coerced);
+    if (standalone) return;
+    const newPath = coerced === 'chooser' ? '/' : `/${coerced}`;
     try {
       if (window.location.pathname !== newPath) {
         window.history.pushState(null, '', newPath);
@@ -133,7 +139,7 @@ function RootApp() {
         <LoginScreen
           defaultUserName={userName}
           isDebugEnabled={isDebugEnabled}
-          onBackToChooser={() => handleSelectApp('chooser')}
+          onBackToChooser={standalone ? undefined : () => handleSelectApp('chooser')}
           onLoginSuccess={(name, email) => {
             completeLogin(name, email);
           }}
@@ -142,10 +148,10 @@ function RootApp() {
     }
 
     if (activeApp === 'app') {
-      return <App onSwitchApp={handleSelectApp} />;
+      return <App onSwitchApp={standalone ? undefined : handleSelectApp} />;
     }
 
-    return <TrainingPlannerApp onSwitchApp={handleSelectApp} />;
+    return <TrainingPlannerApp onSwitchApp={standalone ? undefined : handleSelectApp} />;
   }
 
   return <AppChooser onSelectApp={handleSelectApp} />;

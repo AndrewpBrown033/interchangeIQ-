@@ -1,33 +1,31 @@
 # InterchangeIQ iOS (Xcode)
 
-This is a **Capacitor 8** native shell. The Swift app loads the built web UI from `App/public`.
+This Capacitor 8 project builds **two separate iOS apps** from the same codebase so coaches can install both side-by-side on the same iPhone/iPad:
 
-You do **not** need to invent a new Swift UI from scratch — the Xcode project is already under `ios/App/`.
+| App Name | Scheme in Xcode | Bundle ID | Opens After Login |
+|---|---|---|---|
+| **InterchangeIQ-Gameday** | `InterchangeIQ-Gameday` (target `App`) | `com.interchangeiq.app` | Game Management |
+| **InterchangeIQ-Training** | `InterchangeIQ-Training` (target `Training`) | `com.interchangeiq.training` | Training Portal |
 
 ## Project layout
 
 ```
 ios/
 ├── App/
-│   ├── App.xcodeproj          ← open this in Xcode
+│   ├── App.xcodeproj
+│   │   └── xcshareddata/xcschemes/
+│   │       ├── InterchangeIQ-Gameday.xcscheme
+│   │       └── InterchangeIQ-Training.xcscheme
 │   ├── App/
-│   │   ├── AppDelegate.swift  ← Swift entry
+│   │   ├── AppDelegate.swift
+│   │   ├── AppViewController.swift    ← injects bundle ID & flavor before JS loads
+│   │   ├── AppleBiometricsPlugin.swift ← Face ID / Touch ID + per-app Keychain storage
+│   │   ├── AppleFitnessPlugin.swift   ← HealthKit workout sync
 │   │   ├── Info.plist
-│   │   ├── Main.storyboard
-│   │   ├── LaunchScreen.storyboard
-│   │   ├── Assets.xcassets
-│   │   ├── capacitor.config.json
-│   │   └── public/            ← web build (from dist/ after cap sync)
-│   └── CapApp-SPM/            ← Swift Package (Capacitor + plugins)
+│   │   └── public/                    ← synced once via `npm run cap:sync`
+│   └── CapApp-SPM/
 └── debug.xcconfig
 ```
-
-| Setting | Value |
-|---------|--------|
-| Display name | InterchangeIQ |
-| Bundle ID | `com.interchangeiq.app` |
-| Min iOS | 15.0 |
-| Swift | 5 |
 
 ## Build on a Mac
 
@@ -36,45 +34,20 @@ ios/
 - Node.js 20+
 - Apple ID (Team) for signing
 
-### 2. From the repo root
+### 2. Sync web assets into iOS
 
 ```bash
 cd /path/to/interchangeIQ-
-git pull
 npm install
-
-# Build web app + copy into ios/App/App/public + update native plugins
 npm run cap:sync
-
-# Open Xcode
 npm run cap:open-ios
 ```
 
 ### 3. In Xcode
-1. Select the **App** target
-2. **Signing & Capabilities** → enable *Automatically manage signing* → pick your **Team**
-3. If the bundle ID is taken, change it (e.g. `com.yourname.interchangeiq`)
-4. Choose a Simulator or your iPhone
-5. Press **Run** (⌘R)
+1. In **Signing & Capabilities**, select your **Team** on **both** targets:
+   - **App** (`com.interchangeiq.app`, display name `InterchangeIQ-Gameday`)
+   - **Training** (`com.interchangeiq.training`, display name `InterchangeIQ-Training`)
+2. Confirm **HealthKit** is enabled on each target for Apple Fitness sync.
+3. Choose either **`InterchangeIQ-Gameday`** or **`InterchangeIQ-Training`** in Xcode's top scheme selector, pick your iPhone/Simulator, and press **Run (⌘R)**.
 
-### 4. After every web/code change
-
-```bash
-npm run cap:sync
-# then Run again in Xcode (or ⌘R)
-```
-
-## Archive for TestFlight
-
-1. Destination: **Any iOS Device (arm64)**
-2. **Product → Archive**
-3. **Distribute App** → App Store Connect
-
-Requires an Apple Developer Program membership.
-
-## Notes
-
-- Native Swift code is the Capacitor host (`AppDelegate.swift`, `AppViewController.swift`, `AppleFitnessPlugin.swift` + plugins). UI is the React app in `public/`.
-- HealthKit (`App.entitlements`), Camera, Photo Library, and Location usage strings live in `Info.plist`.
-- In Xcode **Signing & Capabilities**, confirm **HealthKit** is enabled for your Apple Developer Team so runs/walks sync with Apple Fitness.
-- Do not hand-edit `CapApp-SPM/Package.swift` — Capacitor CLI manages it on `cap sync`.
+Because they use distinct bundle IDs (`com.interchangeiq.app` and `com.interchangeiq.training`), both apps install side-by-side with isolated Face ID Keychain credentials while syncing squad data through the same Firebase project.

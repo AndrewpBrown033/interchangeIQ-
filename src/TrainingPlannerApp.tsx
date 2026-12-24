@@ -31,6 +31,7 @@ import {
   upsertLiveCombineAssessment,
 } from './utils/trainingLogSync';
 import { isIPhoneDevice } from './utils/deviceDetection';
+import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
 import { db } from './lib/firebase';
 import { doc, collection, onSnapshot, setDoc } from 'firebase/firestore';
 import { useAuthSession } from './hooks/useAuthSession';
@@ -53,6 +54,11 @@ interface TrainingPlannerAppProps {
 }
 
 export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppProps) {
+  const appFlavor = getAppFlavor();
+  const appDisplayName = getAppDisplayName(appFlavor);
+  const standalone = isStandaloneFlavor(appFlavor);
+  const effectiveSwitchApp = standalone ? undefined : onSwitchApp;
+
   // Authentication State (verified Firebase Auth session only)
   const {
     currentUser,
@@ -454,7 +460,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     return (
       <LoginScreen
         defaultUserName={userName}
-        onBackToChooser={onSwitchApp ? () => onSwitchApp('chooser') : undefined}
+        onBackToChooser={effectiveSwitchApp ? () => effectiveSwitchApp('chooser') : undefined}
         onLoginSuccess={(name, email) => {
           completeLogin(name, email);
           setIsTimedOut(false);
@@ -487,17 +493,17 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             </p>
           </div>
           <div className="flex flex-col gap-2.5">
-            {canAccess('app') && onSwitchApp && (
+            {canAccess('app') && effectiveSwitchApp && (
               <button
-                onClick={() => onSwitchApp('app')}
+                onClick={() => effectiveSwitchApp('app')}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-sm cursor-pointer transition"
               >
                 Open Game Management
               </button>
             )}
-            {onSwitchApp && (
+            {effectiveSwitchApp && (
               <button
-                onClick={() => onSwitchApp('chooser')}
+                onClick={() => effectiveSwitchApp('chooser')}
                 className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer transition"
               >
                 Switch App Portal
@@ -531,10 +537,10 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           ))}
         </select>
       )}
-      {iphoneMode === 'plan' && onSwitchApp && (
+      {iphoneMode === 'plan' && effectiveSwitchApp && (
         <button
           type="button"
-          onClick={() => onSwitchApp('chooser')}
+          onClick={() => effectiveSwitchApp('chooser')}
           title="All InterchangeIQ Apps"
           className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
         >
@@ -566,7 +572,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             </div>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
-                Training Planner
+                {standalone ? appDisplayName : 'Training Planner'}
               </h1>
               <p className="text-xs text-slate-600 font-medium truncate hidden sm:block">
                 Drills, Strength & Weekly Timelines
@@ -679,24 +685,28 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               <Printer className="w-4 h-4" />
             </button>
 
-            {/* Quick Switch to Game Management */}
-            <button
-              onClick={() => onSwitchApp ? onSwitchApp('app') : window.location.href = '/app'}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-extrabold transition cursor-pointer"
-              title="Open Match Day Game Management"
-            >
-              <Trophy className="w-3.5 h-3.5 text-blue-700" />
-              <span>Game Day</span>
-            </button>
+            {effectiveSwitchApp && (
+              <>
+                {/* Quick Switch to Game Management */}
+                <button
+                  onClick={() => effectiveSwitchApp('app')}
+                  className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-extrabold transition cursor-pointer"
+                  title="Open Match Day Game Management"
+                >
+                  <Trophy className="w-3.5 h-3.5 text-blue-700" />
+                  <span>Game Day</span>
+                </button>
 
-            {/* Back to All Apps */}
-            <button
-              onClick={() => onSwitchApp ? onSwitchApp('chooser') : window.location.href = '/'}
-              className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-              title="All InterchangeIQ Apps"
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
+                {/* Back to All Apps */}
+                <button
+                  onClick={() => effectiveSwitchApp('chooser')}
+                  className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                  title="All InterchangeIQ Apps"
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              </>
+            )}
 
             {/* User Profile / Auth */}
             <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
@@ -788,9 +798,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
           onUpdateDrills={handleUpdateDrills}
           trainingState={trainingState}
           onUpdateTrainingState={handleUpdateTrainingState}
-          onNavigateToJarvis={() => {
-            if (onSwitchApp) onSwitchApp('app');
-          }}
+          onNavigateToJarvis={effectiveSwitchApp ? () => effectiveSwitchApp('app') : undefined}
           apiKeys={apiKeys}
           embeddedInPortal={true}
           players={teamPlayers}

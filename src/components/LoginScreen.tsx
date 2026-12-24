@@ -35,6 +35,7 @@ import {
   unlockWithAppleBiometrics,
   type AppleBiometricsStatus,
 } from '../utils/appleBiometrics';
+import { getAppDisplayName, getAppFlavor, getAppLoginSubtitle } from '../utils/appFlavor';
 import { FirebaseDebugModal } from './FirebaseDebug';
 
 interface LoginScreenProps {
@@ -45,6 +46,9 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEnabled = false, onBackToChooser }: LoginScreenProps) {
+  const appFlavor = getAppFlavor();
+  const appDisplayName = getAppDisplayName(appFlavor);
+  const appSubtitle = getAppLoginSubtitle(appFlavor);
   const [isRegistering, setIsRegistering] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isDebugOpen, setIsDebugOpen] = useState(false);
@@ -111,7 +115,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
     setIsBiometricLoading(true);
 
     const biometryLabel = getBiometryLabel(biometrics?.biometryType || 'none');
-    const unlock = await unlockWithAppleBiometrics(`Sign in to InterchangeIQ with ${biometryLabel}`);
+    const unlock = await unlockWithAppleBiometrics(`Sign in to ${appDisplayName} with ${biometryLabel}`);
     if (!unlock.ok || !unlock.email || !unlock.password) {
       setIsBiometricLoading(false);
       if (!unlock.cancelled && unlock.error) {
@@ -407,7 +411,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
         const enrolled = await enableAppleBiometrics(
           enteredEmail,
           enteredPassword,
-          `Enable ${label} sign-in for InterchangeIQ`
+          `Enable ${label} sign-in for ${appDisplayName}`
         );
         if (enrolled.ok) {
           setBiometrics((prev) =>
@@ -529,18 +533,22 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
             >
               <span>&larr; Apps Selection</span>
             </button>
-            <span className="text-[11px] uppercase font-extrabold tracking-wider text-slate-500">InterchangeIQ</span>
+            <span className="text-[11px] uppercase font-extrabold tracking-wider text-slate-500">{appDisplayName}</span>
           </div>
         )}
 
         {/* Brand logo & header */}
         <div className="text-center space-y-2 pt-1 flex flex-col items-center">
-          <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-white">
+          <div
+            className={`w-12 h-12 rounded-xl flex items-center justify-center text-white ${
+              appFlavor === 'training' ? 'bg-indigo-600' : 'bg-slate-900'
+            }`}
+          >
             <TrendingUp className="w-6 h-6" strokeWidth={2.3} />
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">InterchangeIQ</h2>
+          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">{appDisplayName}</h2>
           <p className="text-xs text-slate-600 font-semibold">
-            Match Day, Training & Squad Portal Sign In
+            {appSubtitle}
           </p>
         </div>
 
@@ -881,7 +889,7 @@ export default function LoginScreen({ onLoginSuccess, defaultUserName, isDebugEn
               </>
             )}
           </div>
-          <span className="text-[11px] font-semibold">InterchangeIQ Secure Access</span>
+          <span className="text-[11px] font-semibold">{appDisplayName} Secure Access</span>
         </div>
 
         {/* Firebase Diagnostics Modal */}

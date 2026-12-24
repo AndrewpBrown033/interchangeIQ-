@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>InterchangeIQ</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,19 +25,19 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>InterchangeIQ uses the camera to capture lineup boards, scorecards, and training photos.</string>
+	<string>$(APP_DISPLAY_NAME) uses the camera to capture lineup boards, scorecards, and training photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>InterchangeIQ needs photo library access to import lineup and scorecard images.</string>
+	<string>$(APP_DISPLAY_NAME) needs photo library access to import lineup and scorecard images.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>InterchangeIQ may save exported diagrams and session cards to your photo library.</string>
+	<string>$(APP_DISPLAY_NAME) may save exported diagrams and session cards to your photo library.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>InterchangeIQ reads your runs, walks, steps, and workouts from Apple Health and Apple Fitness to log training sessions.</string>
+	<string>$(APP_DISPLAY_NAME) reads your runs, walks, steps, and workouts from Apple Health and Apple Fitness to log training sessions.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>InterchangeIQ saves recorded runs, walks, and conditioning workouts to Apple Health so they appear in Apple Fitness.</string>
+	<string>$(APP_DISPLAY_NAME) saves recorded runs, walks, and conditioning workouts to Apple Health so they appear in Apple Fitness.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>InterchangeIQ uses GPS during live run and walk tracking to measure distance and pace.</string>
+	<string>$(APP_DISPLAY_NAME) uses GPS during live run and walk tracking to measure distance and pace.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>InterchangeIQ uses Face ID and Touch ID to securely sign in and unlock your coaching account.</string>
+	<string>$(APP_DISPLAY_NAME) uses Face ID and Touch ID to securely sign in and unlock your coaching account.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

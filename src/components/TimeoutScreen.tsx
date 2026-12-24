@@ -18,6 +18,7 @@ import {
   getBiometryLabel,
   type AppleBiometricsStatus,
 } from '../utils/appleBiometrics';
+import { getAppDisplayName, getAppFlavor } from '../utils/appFlavor';
 
 interface TimeoutScreenProps {
   onSignInAgain: () => void;
@@ -32,6 +33,8 @@ export default function TimeoutScreen({
   isDebugEnabled = false,
   userName,
 }: TimeoutScreenProps) {
+  const appFlavor = getAppFlavor();
+  const appDisplayName = getAppDisplayName(appFlavor);
   const [isDebugOpen, setIsDebugOpen] = useState(false);
   const [biometrics, setBiometrics] = useState<AppleBiometricsStatus | null>(null);
   const [isUnlocking, setIsUnlocking] = useState(false);
@@ -52,7 +55,7 @@ export default function TimeoutScreen({
     setBioError(null);
     setIsUnlocking(true);
     const label = getBiometryLabel(biometrics?.biometryType || 'none');
-    const res = await authenticateWithAppleBiometrics(`Unlock InterchangeIQ with ${label}`);
+    const res = await authenticateWithAppleBiometrics(`Unlock ${appDisplayName} with ${label}`);
     setIsUnlocking(false);
     if (res.ok) {
       onBiometricUnlock();
@@ -81,7 +84,7 @@ export default function TimeoutScreen({
               <Clock className="w-3.5 h-3.5" strokeWidth={2.5} />
             </div>
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">InterchangeIQ</h2>
+          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">{appDisplayName}</h2>
           <p className="text-xs text-slate-600 font-semibold">
             Session Security & Inactivity Protection
           </p>
@@ -171,7 +174,7 @@ export default function TimeoutScreen({
               </>
             )}
           </div>
-          <span className="text-[11px] font-semibold">InterchangeIQ Secure Access</span>
+          <span className="text-[11px] font-semibold">{appDisplayName} Secure Access</span>
         </div>
 
         {/* Firebase Diagnostics Modal */}
