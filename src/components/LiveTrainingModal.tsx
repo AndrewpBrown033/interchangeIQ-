@@ -20,6 +20,8 @@ import {
   Users,
   X,
   Zap,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   Drill,
@@ -106,8 +108,45 @@ const RUNNING_PRESETS: ActivityPreset[] = [
     combineField: 'yoyoLevel',
     higherIsBetter: true,
   },
+  {
+    key: 'beep_test',
+    label: 'Beep Test',
+    unit: 'lvl.shut',
+    placeholder: '8.4',
+    combineField: 'yoyoLevel',
+    higherIsBetter: true,
+  },
   { key: 'run_custom', label: 'Custom Run', unit: 's', placeholder: '12.4', higherIsBetter: false },
 ];
+
+const BEEP_LEVEL_DATA = [
+  { level: 1, speed: 8.5, shuttles: 7 },
+  { level: 2, speed: 9.0, shuttles: 8 },
+  { level: 3, speed: 9.5, shuttles: 8 },
+  { level: 4, speed: 10.0, shuttles: 9 },
+  { level: 5, speed: 10.5, shuttles: 9 },
+  { level: 6, speed: 11.0, shuttles: 10 },
+  { level: 7, speed: 11.5, shuttles: 10 },
+  { level: 8, speed: 12.0, shuttles: 11 },
+  { level: 9, speed: 12.5, shuttles: 11 },
+  { level: 10, speed: 13.0, shuttles: 11 },
+  { level: 11, speed: 13.5, shuttles: 12 },
+  { level: 12, speed: 14.0, shuttles: 12 },
+  { level: 13, speed: 14.5, shuttles: 13 },
+  { level: 14, speed: 15.0, shuttles: 13 },
+  { level: 15, speed: 15.5, shuttles: 13 },
+  { level: 16, speed: 16.0, shuttles: 14 },
+  { level: 17, speed: 16.5, shuttles: 14 },
+  { level: 18, speed: 17.0, shuttles: 15 },
+  { level: 19, speed: 17.5, shuttles: 15 },
+  { level: 20, speed: 18.0, shuttles: 16 },
+  { level: 21, speed: 18.5, shuttles: 16 },
+];
+
+function getShuttleDurationSec(speedKmh: number): number {
+  const speedMs = (speedKmh * 1000) / 3600;
+  return 20 / speedMs;
+}
 
 const JUMPING_PRESETS: ActivityPreset[] = [
   {
@@ -248,6 +287,96 @@ export default function LiveTrainingModal({
   const [customJumpLabel, setCustomJumpLabel] = useState<string>('Single-Leg Hop');
   const [jumpValue, setJumpValue] = useState<string>('');
   const [jumpNote, setJumpNote] = useState<string>('');
+
+  // Beep Test Pacer State
+  const [beepRunning, setBeepRunning] = useState<boolean>(false);
+  const [beepLevel, setBeepLevel] = useState<number>(1);
+  const [beepShuttle, setBeepShuttle] = useState<number>(1);
+  const [beepElapsedSec, setBeepElapsedSec] = useState<number>(0);
+  const [beepShuttleSecLeft, setBeepShuttleSecLeft] = useState<number>(0);
+  const [beepSoundEnabled, setBeepSoundEnabled] = useState<boolean>(true);
+  const beepTimerRef = useRef<number | null>(null);
+
+  const playBeepTone = (type: 'single' | 'triple' | 'start') => {
+    if (!beepSoundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+
+      const playToneAt = (freq: number, start: number, duration: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime + start);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + start);
+        osc.stop(ctx.currentTime + start + duration);
+      };
+
+      if (type === 'triple') {
+        playToneAt(880, 0, 0.12);
+        playToneAt(880, 0.18, 0.12);
+        playToneAt(1174.66, 0.36, 0.28);
+      } else if (type === 'start') {
+        playToneAt(659.25, 0, 0.15);
+      } else {
+        playToneAt(880, 0, 0.15);
+      }
+    } catch {}
+  };
+
+  const currentBeepData = useMemo(() => {
+    return BEEP_LEVEL_DATA.find((l) => l.level === beepLevel) || BEEP_LEVEL_DATA[0];
+  }, [beepLevel]);
+
+  useEffect(() => {
+    if (!beepRunning) {
+      if (beepTimerRef.current) window.clearInterval(beepTimerRef.current);
+      return;
+    }
+
+    const shuttleDuration = getShuttleDurationSec(currentBeepData.speed);
+    if (beepShuttleSecLeft <= 0) {
+      setBeepShuttleSecLeft(shuttleDuration);
+      playBeepTone('start');
+    }
+
+    beepTimerRef.current = window.setInterval(() => {
+      setBeepElapsedSec((prev) => prev + 0.1);
+      setBeepShuttleSecLeft((prev) => {
+        const next = prev - 0.1;
+        if (next <= 0) {
+          const nextShuttle = beepShuttle + 1;
+          if (nextShuttle > currentBeepData.shuttles) {
+            const nextLevel = beepLevel + 1;
+            const nextData = BEEP_LEVEL_DATA.find((l) => l.level === nextLevel);
+            if (nextData) {
+              setBeepLevel(nextLevel);
+              setBeepShuttle(1);
+              playBeepTone('triple');
+              return getShuttleDurationSec(nextData.speed);
+            } else {
+              setBeepRunning(false);
+              return 0;
+            }
+          } else {
+            setBeepShuttle(nextShuttle);
+            playBeepTone('single');
+            return getShuttleDurationSec(currentBeepData.speed);
+          }
+        }
+        return next;
+      });
+    }, 100);
+
+    return () => {
+      if (beepTimerRef.current) window.clearInterval(beepTimerRef.current);
+    };
+  }, [beepRunning, beepLevel, beepShuttle, currentBeepData]);
 
   // Drill logging state
   const [selectedDrillId, setSelectedDrillId] = useState<string>(
@@ -1006,6 +1135,116 @@ export default function LiveTrainingModal({
                         placeholder="Custom running activity (e.g. 6 × 100m Shutttle)"
                         className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900"
                       />
+                    )}
+
+                    {runPresetKey === 'beep_test' && (
+                      <div className="bg-slate-900 text-white rounded-2xl p-4 space-y-4 border border-slate-800">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2">
+                            <Volume2 className="w-4 h-4 text-amber-400" />
+                            <span className="text-xs font-black text-amber-300 uppercase tracking-wider">
+                              20m Beep Test Audio Pacer
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setBeepSoundEnabled(!beepSoundEnabled)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200 hover:text-white cursor-pointer"
+                            >
+                              {beepSoundEnabled ? 'Audio ON 🔊' : 'Audio Muted 🔇'}
+                            </button>
+                            <a
+                              href="https://beeptestacademy.com/how-to-conduct-a-beep-test/"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] text-sky-400 underline underline-offset-2 hover:text-sky-300"
+                            >
+                              Guide ↗
+                            </a>
+                          </div>
+                        </div>
+
+                        {/* Live Level & Shuttle Display */}
+                        <div className="grid grid-cols-3 gap-3 text-center py-3 bg-slate-950 rounded-xl border border-slate-800">
+                          <div>
+                            <div className="text-[10px] uppercase font-bold text-slate-400">Level</div>
+                            <div className="text-3xl font-black text-amber-400 font-mono">{beepLevel}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase font-bold text-slate-400">Shuttle</div>
+                            <div className="text-3xl font-black text-sky-400 font-mono">
+                              {beepShuttle} <span className="text-xs font-normal text-slate-400">/ {currentBeepData.shuttles}</span>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase font-bold text-slate-400">Speed</div>
+                            <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">{currentBeepData.speed} <span className="text-xs">km/h</span></div>
+                          </div>
+                        </div>
+
+                        {/* Shuttle Countdown / Progress */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs font-mono text-slate-300">
+                            <span>Next shuttle beep in:</span>
+                            <span className="font-black text-amber-400 text-sm">
+                              {Math.max(0, beepShuttleSecLeft).toFixed(1)}s
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                            <div
+                              className="bg-amber-400 h-full transition-all duration-100"
+                              style={{
+                                width: `${Math.max(0, Math.min(100, (beepShuttleSecLeft / getShuttleDurationSec(currentBeepData.speed)) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Beep Test Controls */}
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setBeepRunning(!beepRunning)}
+                            className={`flex-1 min-h-[46px] px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer ${
+                              beepRunning
+                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                            }`}
+                          >
+                            {beepRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                            <span>{beepRunning ? 'Pause Beep Test' : 'Play Beep Test Audio'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBeepRunning(false);
+                              setBeepLevel(1);
+                              setBeepShuttle(1);
+                              setBeepElapsedSec(0);
+                              setBeepShuttleSecLeft(0);
+                            }}
+                            className="min-h-[46px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-black flex items-center justify-center cursor-pointer"
+                            aria-label="Reset Beep Test"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRunValue(`${beepLevel}.${beepShuttle}`);
+                              setRunNote(`Completed Level ${beepLevel}, Shuttle ${beepShuttle}`);
+                              setJustSavedMsg(`Filled Beep Test Score: ${beepLevel}.${beepShuttle}`);
+                              window.setTimeout(() => setJustSavedMsg(null), 2500);
+                            }}
+                            className="min-h-[46px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black whitespace-nowrap cursor-pointer shadow-xs"
+                          >
+                            Fill Score ({beepLevel}.{beepShuttle})
+                          </button>
+                        </div>
+                      </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
