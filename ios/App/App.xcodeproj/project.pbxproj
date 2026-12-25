@@ -15,6 +15,7 @@
 		A1B2C3D42F00000200000001 /* AppleFitnessPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000001 /* AppleFitnessPlugin.swift */; };
 		A1B2C3D42F00000200000002 /* AppViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000002 /* AppViewController.swift */; };
 		A1B2C3D42F00000200000003 /* AppleBiometricsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */; };
+		A1B2C3D42F00000200000005 /* LiveTimerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000006 /* LiveTimerPlugin.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
@@ -27,11 +28,41 @@
 		B1B2C3D42F00000200000005 /* AppleFitnessPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000001 /* AppleFitnessPlugin.swift */; };
 		B1B2C3D42F00000200000006 /* AppViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000002 /* AppViewController.swift */; };
 		B1B2C3D42F00000200000007 /* AppleBiometricsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */; };
+		B1B2C3D42F00000200000013 /* LiveTimerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F00000100000006 /* LiveTimerPlugin.swift */; };
 		B1B2C3D42F00000200000008 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		B1B2C3D42F00000200000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		B1B2C3D42F00000200000010 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		B1B2C3D42F00000200000011 /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		C1B2C3D42F00000200000001 /* TrainingWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2C3D42F00000100000002 /* TrainingWatchApp.swift */; };
+		C1B2C3D42F00000200000002 /* WatchTimerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2C3D42F00000100000003 /* WatchTimerModel.swift */; };
+		C1B2C3D42F00000200000003 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2C3D42F00000100000004 /* ContentView.swift */; };
+		C1B2C3D42F00000200000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C1B2C3D42F00000100000005 /* Assets.xcassets */; };
+		C1B2C3D42F00000200000005 /* TrainingWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C1B2C3D42F00000100000001 /* TrainingWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C1B2C3D42F00000800000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C1B2C3D42F00000400000001;
+			remoteInfo = TrainingWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C1B2C3D42F00000300000004 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				C1B2C3D42F00000200000005 /* TrainingWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -49,7 +80,14 @@
 		A1B2C3D42F00000100000003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleBiometricsPlugin.swift; sourceTree = "<group>"; };
 		A1B2C3D42F00000100000005 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A1B2C3D42F00000100000006 /* LiveTimerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimerPlugin.swift; sourceTree = "<group>"; };
 		B1B2C3D42F00000100000001 /* Training.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Training.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1B2C3D42F00000100000001 /* TrainingWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TrainingWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1B2C3D42F00000100000002 /* TrainingWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWatchApp.swift; sourceTree = "<group>"; };
+		C1B2C3D42F00000100000003 /* WatchTimerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTimerModel.swift; sourceTree = "<group>"; };
+		C1B2C3D42F00000100000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		C1B2C3D42F00000100000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C1B2C3D42F00000100000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +107,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1B2C3D42F00000300000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -77,6 +122,7 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				C1B2C3D42F00000900000001 /* TrainingWatch */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -86,6 +132,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				B1B2C3D42F00000100000001 /* Training.app */,
+				C1B2C3D42F00000100000001 /* TrainingWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -98,6 +145,7 @@
 				A1B2C3D42F00000100000005 /* SceneDelegate.swift */,
 				A1B2C3D42F00000100000001 /* AppleFitnessPlugin.swift */,
 				A1B2C3D42F00000100000004 /* AppleBiometricsPlugin.swift */,
+				A1B2C3D42F00000100000006 /* LiveTimerPlugin.swift */,
 				A1B2C3D42F00000100000002 /* AppViewController.swift */,
 				A1B2C3D42F00000100000003 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -108,6 +156,18 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		C1B2C3D42F00000900000001 /* TrainingWatch */ = {
+			isa = PBXGroup;
+			children = (
+				C1B2C3D42F00000100000002 /* TrainingWatchApp.swift */,
+				C1B2C3D42F00000100000003 /* WatchTimerModel.swift */,
+				C1B2C3D42F00000100000004 /* ContentView.swift */,
+				C1B2C3D42F00000100000005 /* Assets.xcassets */,
+				C1B2C3D42F00000100000006 /* Info.plist */,
+			);
+			path = TrainingWatch;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -140,10 +200,12 @@
 				B1B2C3D42F00000300000001 /* Sources */,
 				B1B2C3D42F00000300000002 /* Frameworks */,
 				B1B2C3D42F00000300000003 /* Resources */,
+				C1B2C3D42F00000300000004 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C1B2C3D42F00000A00000001 /* PBXTargetDependency */,
 			);
 			name = Training;
 			packageProductDependencies = (
@@ -151,6 +213,23 @@
 			);
 			productName = Training;
 			productReference = B1B2C3D42F00000100000001 /* Training.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C1B2C3D42F00000400000001 /* TrainingWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1B2C3D42F00000600000001 /* Build configuration list for PBXNativeTarget "TrainingWatch" */;
+			buildPhases = (
+				C1B2C3D42F00000300000001 /* Sources */,
+				C1B2C3D42F00000300000002 /* Frameworks */,
+				C1B2C3D42F00000300000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TrainingWatch;
+			productName = TrainingWatch;
+			productReference = C1B2C3D42F00000100000001 /* TrainingWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -168,6 +247,10 @@
 						ProvisioningStyle = Automatic;
 					};
 					B1B2C3D42F00000400000001 = {
+						CreatedOnToolsVersion = 15.0;
+						ProvisioningStyle = Automatic;
+					};
+					C1B2C3D42F00000400000001 = {
 						CreatedOnToolsVersion = 15.0;
 						ProvisioningStyle = Automatic;
 					};
@@ -191,6 +274,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				B1B2C3D42F00000400000001 /* Training */,
+				C1B2C3D42F00000400000001 /* TrainingWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -222,6 +306,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1B2C3D42F00000300000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1B2C3D42F00000200000004 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -233,6 +325,7 @@
 				A1B2C3D42F00000200000004 /* SceneDelegate.swift in Sources */,
 				A1B2C3D42F00000200000001 /* AppleFitnessPlugin.swift in Sources */,
 				A1B2C3D42F00000200000003 /* AppleBiometricsPlugin.swift in Sources */,
+				A1B2C3D42F00000200000005 /* LiveTimerPlugin.swift in Sources */,
 				A1B2C3D42F00000200000002 /* AppViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -245,11 +338,30 @@
 				B1B2C3D42F00000200000012 /* SceneDelegate.swift in Sources */,
 				B1B2C3D42F00000200000005 /* AppleFitnessPlugin.swift in Sources */,
 				B1B2C3D42F00000200000007 /* AppleBiometricsPlugin.swift in Sources */,
+				B1B2C3D42F00000200000013 /* LiveTimerPlugin.swift in Sources */,
 				B1B2C3D42F00000200000006 /* AppViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1B2C3D42F00000300000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1B2C3D42F00000200000001 /* TrainingWatchApp.swift in Sources */,
+				C1B2C3D42F00000200000002 /* WatchTimerModel.swift in Sources */,
+				C1B2C3D42F00000200000003 /* ContentView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C1B2C3D42F00000A00000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C1B2C3D42F00000400000001 /* TrainingWatch */;
+			targetProxy = C1B2C3D42F00000800000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -478,6 +590,48 @@
 			};
 			name = Release;
 		};
+		C1B2C3D42F00000500000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TrainingWatch/Info.plist;
+				MARKETING_VERSION = 1.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.interchangeiq.training.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		C1B2C3D42F00000500000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TrainingWatch/Info.plist;
+				MARKETING_VERSION = 1.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.interchangeiq.training.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -504,6 +658,15 @@
 			buildConfigurations = (
 				B1B2C3D42F00000500000001 /* Debug */,
 				B1B2C3D42F00000500000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C1B2C3D42F00000600000001 /* Build configuration list for PBXNativeTarget "TrainingWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1B2C3D42F00000500000001 /* Debug */,
+				C1B2C3D42F00000500000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

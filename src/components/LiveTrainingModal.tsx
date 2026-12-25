@@ -28,7 +28,19 @@ import {
   Zap,
   Volume2,
   VolumeX,
+  Square,
 } from 'lucide-react';
+import {
+  addLockScreenTimerCommandListener,
+  computeRemainingSecondsFromTarget,
+  computeTargetEndTimeMs,
+  formatCountdownClock,
+  formatLockScreenSubtitle,
+  isLockScreenTimerSupported,
+  startLockScreenTimer,
+  stopLockScreenTimer,
+  updateLockScreenTimer,
+} from '../utils/lockScreenTimer';
 import {
   Drill,
   LiveActivityCategory,
@@ -1005,7 +1017,7 @@ export default function LiveTrainingModal({
     window.setTimeout(() => setJustSavedMsg(null), 2400);
   };
 
-  // Drill logging state
+  // Drill logging & Drill Countdown Timer state (mirrors to iPhone Lock Screen & Apple Watch)
   const [selectedDrillId, setSelectedDrillId] = useState<string>(
     () => initialContext?.drillId || trainingState.activeId || drills[0]?.id || ''
   );
@@ -1013,6 +1025,11 @@ export default function LiveTrainingModal({
   const [drillRating, setDrillRating] = useState<number>(4);
   const [drillTags, setDrillTags] = useState<string[]>([]);
   const [drillNote, setDrillNote] = useState<string>('');
+  const [drillCountdownTotalSec, setDrillCountdownTotalSec] = useState<number>(600);
+  const [drillCountdownSec, setDrillCountdownSec] = useState<number>(0);
+  const [drillCountdownRunning, setDrillCountdownRunning] = useState<boolean>(false);
+  const drillCountdownTargetRef = useRef<number | null>(null);
+  const lockScreenSupported = useMemo(() => isLockScreenTimerSupported(), []);
 
   // General field note input
   const [quickNoteTitle, setQuickNoteTitle] = useState<string>('Field Observation');
@@ -1042,6 +1059,101 @@ export default function LiveTrainingModal({
       }
     }
   }, [isOpen, initialContext?.category, initialContext?.drillId, initialContext?.planId]);
+
+  // Wall-clock drill countdown tick & Lock Screen / Apple Watch command listener
+  useEffect(() => {
+    if (!drillCountdownRunning) return;
+    if (drillCountdownTargetRef.current === null && drillCountdownSec > 0) {
+      drillCountdownTargetRef.current = computeTargetEndTimeMs(drillCountdownSec);
+    }
+
+    const tick = () => {
+      if (drillCountdownTargetRef.current === null) return;
+      const nextRem = computeRemainingSecondsFromTarget(drillCountdownTargetRef.current);
+      setDrillCountdownSec(nextRem);
+      if (nextRem <= 0) {
+        drillCountdownTargetRef.current = null;
+        setDrillCountdownRunning(false);
+        void stopLockScreenTimer();
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [drillCountdownRunning]);
+
+  useEffect(() => {
+    if (drillCountdownSec <= 0 && !drillCountdownRunning) return;
+    const selectedDrillObj = drills.find((d) => d.id === selectedDrillId);
+    const drillLabel = selectedDrillObj?.title || 'Field Drill';
+    const subLabel = selectedDrillObj?.cat || sessionTitle || 'Live Training';
+
+    return addLockScreenTimerCommandListener((command) => {
+      if (command === 'pause') {
+        const rem =
+          drillCountdownTargetRef.current !== null
+            ? computeRemainingSecondsFromTarget(drillCountdownTargetRef.current)
+            : drillCountdownSec;
+        drillCountdownTargetRef.current = null;
+        setDrillCountdownSec(rem);
+        setDrillCountdownRunning(false);
+        void updateLockScreenTimer({
+          title: drillLabel,
+          subtitle: formatLockScreenSubtitle(false, subLabel),
+          totalSeconds: drillCountdownTotalSec,
+          remainingSeconds: rem,
+          running: false,
+        });
+      } else if (command === 'play') {
+        const rem = drillCountdownSec > 0 ? drillCountdownSec : drillCountdownTotalSec;
+        drillCountdownTargetRef.current = computeTargetEndTimeMs(rem);
+        setDrillCountdownSec(rem);
+        setDrillCountdownRunning(true);
+        void startLockScreenTimer({
+          title: drillLabel,
+          subtitle: formatLockScreenSubtitle(true, subLabel),
+          totalSeconds: drillCountdownTotalSec,
+          remainingSeconds: rem,
+          running: true,
+        });
+      } else if (command === 'toggle') {
+        if (drillCountdownRunning) {
+          const rem =
+            drillCountdownTargetRef.current !== null
+              ? computeRemainingSecondsFromTarget(drillCountdownTargetRef.current)
+              : drillCountdownSec;
+          drillCountdownTargetRef.current = null;
+          setDrillCountdownSec(rem);
+          setDrillCountdownRunning(false);
+          void updateLockScreenTimer({
+            title: drillLabel,
+            subtitle: formatLockScreenSubtitle(false, subLabel),
+            totalSeconds: drillCountdownTotalSec,
+            remainingSeconds: rem,
+            running: false,
+          });
+        } else {
+          const rem = drillCountdownSec > 0 ? drillCountdownSec : drillCountdownTotalSec;
+          drillCountdownTargetRef.current = computeTargetEndTimeMs(rem);
+          setDrillCountdownSec(rem);
+          setDrillCountdownRunning(true);
+          void startLockScreenTimer({
+            title: drillLabel,
+            subtitle: formatLockScreenSubtitle(true, subLabel),
+            totalSeconds: drillCountdownTotalSec,
+            remainingSeconds: rem,
+            running: true,
+          });
+        }
+      } else if (command === 'end') {
+        drillCountdownTargetRef.current = null;
+        setDrillCountdownRunning(false);
+        setDrillCountdownSec(0);
+        void stopLockScreenTimer();
+      }
+    });
+  }, [drillCountdownRunning, drillCountdownSec, drillCountdownTotalSec, selectedDrillId, drills, sessionTitle]);
 
   // Stopwatch loop
   useEffect(() => {
@@ -2453,6 +2565,119 @@ export default function LiveTrainingModal({
               {/* CATEGORY 3: DRILLS EXECUTION & NOTES */}
               {activeCategory === 'drill' && (
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+                  {/* Live Drill Block Countdown Timer (Lock Screen + Apple Watch) */}
+                  {(() => {
+                    const selectedDrillObj = drills.find((d) => d.id === selectedDrillId);
+                    const targetMins = Math.max(1, parseInt(drillMinsActual, 10) || selectedDrillObj?.mins || 10);
+                    const totalSec = targetMins * 60;
+                    const drillLabel = selectedDrillObj?.title || 'Field Drill';
+                    const subLabel = selectedDrillObj?.cat || sessionTitle || 'Live Training';
+
+                    return (
+                      <div className="bg-slate-900 text-white rounded-2xl p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Live Drill Timer</span>
+                            </div>
+                            <div className="text-2xl font-mono tabular-nums font-black text-amber-400 mt-0.5">
+                              {drillCountdownSec > 0
+                                ? formatCountdownClock(drillCountdownSec)
+                                : formatCountdownClock(totalSec)}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {drillCountdownSec > 0 ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (drillCountdownRunning) {
+                                      const rem =
+                                        drillCountdownTargetRef.current !== null
+                                          ? computeRemainingSecondsFromTarget(drillCountdownTargetRef.current)
+                                          : drillCountdownSec;
+                                      drillCountdownTargetRef.current = null;
+                                      setDrillCountdownSec(rem);
+                                      setDrillCountdownRunning(false);
+                                      void updateLockScreenTimer({
+                                        title: drillLabel,
+                                        subtitle: formatLockScreenSubtitle(false, subLabel),
+                                        totalSeconds: drillCountdownTotalSec,
+                                        remainingSeconds: rem,
+                                        running: false,
+                                      });
+                                    } else {
+                                      drillCountdownTargetRef.current = computeTargetEndTimeMs(drillCountdownSec);
+                                      setDrillCountdownRunning(true);
+                                      void startLockScreenTimer({
+                                        title: drillLabel,
+                                        subtitle: formatLockScreenSubtitle(true, subLabel),
+                                        totalSeconds: drillCountdownTotalSec,
+                                        remainingSeconds: drillCountdownSec,
+                                        running: true,
+                                      });
+                                    }
+                                  }}
+                                  className={`min-h-[40px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer ${
+                                    drillCountdownRunning
+                                      ? 'bg-amber-400 text-slate-950'
+                                      : 'bg-emerald-400 text-slate-950'
+                                  }`}
+                                >
+                                  {drillCountdownRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                                  <span>{drillCountdownRunning ? 'Pause' : 'Resume'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    drillCountdownTargetRef.current = null;
+                                    setDrillCountdownRunning(false);
+                                    setDrillCountdownSec(0);
+                                    void stopLockScreenTimer();
+                                  }}
+                                  className="min-h-[40px] px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Square className="w-3.5 h-3.5 fill-current" />
+                                  <span>End</span>
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDrillCountdownTotalSec(totalSec);
+                                  setDrillCountdownSec(totalSec);
+                                  drillCountdownTargetRef.current = computeTargetEndTimeMs(totalSec);
+                                  setDrillCountdownRunning(true);
+                                  void startLockScreenTimer({
+                                    title: drillLabel,
+                                    subtitle: formatLockScreenSubtitle(true, subLabel),
+                                    totalSeconds: totalSec,
+                                    remainingSeconds: totalSec,
+                                    running: true,
+                                  });
+                                }}
+                                className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Play className="w-3.5 h-3.5" />
+                                <span>Start {targetMins}m Timer</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {lockScreenSupported && drillCountdownSec > 0 && (
+                          <div className="text-[11px] font-bold text-emerald-300 border-t border-slate-800 pt-2">
+                            Active on iPhone Lock Screen &amp; Apple Watch · Pause or End from your lock screen or wrist
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {planDrills.length > 0 && (
                     <div className="space-y-1.5">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">

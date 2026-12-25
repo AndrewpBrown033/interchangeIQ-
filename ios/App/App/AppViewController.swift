@@ -21,5 +21,6 @@ class AppViewController: CAPBridgeViewController {
 
         bridge?.registerPluginInstance(AppleFitnessPlugin())
         bridge?.registerPluginInstance(AppleBiometricsPlugin())
+        bridge?.registerPluginInstance(LiveTimerPlugin())
     }
 }

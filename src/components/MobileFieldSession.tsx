@@ -1,0 +1,849 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Home,
+  Layers,
+  ListChecks,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  SlidersHorizontal,
+  Square,
+  Timer,
+  Watch,
+} from 'lucide-react';
+import type {
+  Drill,
+  LiveActivityCategory,
+  LiveActivityMetricEntry,
+  Player,
+  TrainingCalendarEvent,
+  TrainingSessionLog,
+  TrainingState,
+} from '../types';
+import TrainingDiagramCanvas from './TrainingDiagramCanvas';
+import {
+  addLockScreenTimerCommandListener,
+  computeRemainingSecondsFromTarget,
+  computeTargetEndTimeMs,
+  formatCountdownClock,
+  formatLockScreenSubtitle,
+  isLockScreenTimerSupported,
+  startLockScreenTimer,
+  stopLockScreenTimer,
+  updateLockScreenTimer,
+} from '../utils/lockScreenTimer';
+
+interface MobileFieldSessionProps {
+  drills: Drill[];
+  trainingState: TrainingState;
+  onUpdateTrainingState: (next: TrainingState) => void;
+  players: Player[];
+  teamId?: string;
+  teamName?: string;
+  coachName?: string;
+  trainingLogs: TrainingSessionLog[];
+  onSaveTrainingLogs: (nextLogs: TrainingSessionLog[]) => void;
+  onSyncPlayerCombine?: (payload: {
+    playerId: string;
+    date: string;
+    sprint20m?: string;
+    agilityTime?: string;
+    standingVerticalCm?: number;
+    timeTrial2km?: string;
+    yoyoLevel?: string;
+    note?: string;
+  }) => void;
+  activeEvent?: TrainingCalendarEvent | null;
+  initialTab?: 'drill' | 'log' | 'plan';
+  onBackToWelcome: () => void;
+  onOpenPlanEditor: () => void;
+  onOpenAdvancedRecorder: (category?: LiveActivityCategory) => void;
+}
+
+function parseNum(raw?: string | number): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (!raw) return null;
+  const parsed = parseFloat(String(raw).replace(/[^\d.]/g, ''));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export default function MobileFieldSession({
+  drills,
+  trainingState,
+  onUpdateTrainingState,
+  players,
+  teamId,
+  teamName,
+  coachName,
+  trainingLogs,
+  onSaveTrainingLogs,
+  onSyncPlayerCombine,
+  activeEvent,
+  initialTab = 'drill',
+  onBackToWelcome,
+  onOpenPlanEditor,
+  onOpenAdvancedRecorder,
+}: MobileFieldSessionProps) {
+  const [activeTab, setActiveTab] = useState<'drill' | 'log' | 'plan'>(initialTab);
+  const lockScreenSupported = useMemo(() => isLockScreenTimerSupported(), []);
+
+  // Resolve drills for active plan (or full drill library fallback)
+  const activePlan = useMemo(
+    () =>
+      trainingState.plans.find((p) => p.id === trainingState.activePlanId) ||
+      trainingState.plans[0] ||
+      null,
+    [trainingState.plans, trainingState.activePlanId]
+  );
+
+  const sessionDrills = useMemo(() => {
+    if (activePlan && activePlan.drills.length > 0) {
+      const mapped = activePlan.drills
+        .map((id) => drills.find((d) => d.id === id))
+        .filter((d): d is Drill => Boolean(d));
+      if (mapped.length > 0) return mapped;
+    }
+    return drills;
+  }, [activePlan, drills]);
+
+  const activeDrillIdx = useMemo(() => {
+    const idx = sessionDrills.findIndex((d) => d.id === trainingState.activeId);
+    return idx >= 0 ? idx : 0;
+  }, [sessionDrills, trainingState.activeId]);
+
+  const currentDrill = sessionDrills[activeDrillIdx] || drills[0];
+
+  // Lock-screen & Apple Watch synced Drill Countdown Timer
+  const [timerTotalSec, setTimerTotalSec] = useState<number>(() =>
+    Math.max(60, (currentDrill?.mins || 10) * 60)
+  );
+  const [timerRemainingSec, setTimerRemainingSec] = useState<number>(() =>
+    Math.max(60, (currentDrill?.mins || 10) * 60)
+  );
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const [timerSessionActive, setTimerSessionActive] = useState<boolean>(false);
+  const targetEndMsRef = useRef<number | null>(null);
+
+  // Sync timer preset whenever drill changes while timer isn't actively running
+  useEffect(() => {
+    if (!currentDrill || timerRunning || timerSessionActive) return;
+    const preset = Math.max(60, (currentDrill.mins || 10) * 60);
+    setTimerTotalSec(preset);
+    setTimerRemainingSec(preset);
+  }, [currentDrill?.id, currentDrill?.mins, timerRunning, timerSessionActive]);
+
+  // Wall-clock tick while running
+  useEffect(() => {
+    if (!timerRunning) return;
+    const interval = window.setInterval(() => {
+      if (targetEndMsRef.current === null) return;
+      const rem = computeRemainingSecondsFromTarget(targetEndMsRef.current);
+      setTimerRemainingSec(rem);
+      if (rem <= 0) {
+        targetEndMsRef.current = null;
+        setTimerRunning(false);
+        setTimerSessionActive(false);
+        void stopLockScreenTimer();
+      }
+    }, 500);
+    return () => window.clearInterval(interval);
+  }, [timerRunning]);
+
+  // Listen for iPhone Lock Screen & Apple Watch remote commands
+  useEffect(() => {
+    if (!timerSessionActive) return;
+    const unsubscribe = addLockScreenTimerCommandListener((action) => {
+      const drillName = currentDrill?.title || activeEvent?.title || 'Field Drill';
+      const subText = activePlan?.name || teamName || 'InterchangeIQ Training';
+
+      if (action === 'end') {
+        targetEndMsRef.current = null;
+        setTimerRunning(false);
+        setTimerSessionActive(false);
+        setTimerRemainingSec(Math.max(60, (currentDrill?.mins || 10) * 60));
+        void stopLockScreenTimer();
+        return;
+      }
+
+      const shouldRun =
+        action === 'play' ? true : action === 'pause' ? false : !timerRunning;
+
+      if (shouldRun) {
+        const startRem = timerRemainingSec > 0 ? timerRemainingSec : timerTotalSec;
+        targetEndMsRef.current = computeTargetEndTimeMs(startRem);
+        setTimerRemainingSec(startRem);
+        setTimerRunning(true);
+        void startLockScreenTimer({
+          title: drillName,
+          subtitle: formatLockScreenSubtitle(true, subText),
+          totalSeconds: timerTotalSec,
+          remainingSeconds: startRem,
+          running: true,
+        });
+      } else {
+        const rem =
+          targetEndMsRef.current !== null
+            ? computeRemainingSecondsFromTarget(targetEndMsRef.current)
+            : timerRemainingSec;
+        targetEndMsRef.current = null;
+        setTimerRemainingSec(rem);
+        setTimerRunning(false);
+        void updateLockScreenTimer({
+          title: drillName,
+          subtitle: formatLockScreenSubtitle(false, subText),
+          totalSeconds: timerTotalSec,
+          remainingSeconds: rem,
+          running: false,
+        });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [
+    timerSessionActive,
+    timerRunning,
+    timerRemainingSec,
+    timerTotalSec,
+    currentDrill,
+    activeEvent?.title,
+    activePlan?.name,
+    teamName,
+  ]);
+
+  const handleToggleTimer = () => {
+    const drillName = currentDrill?.title || activeEvent?.title || 'Field Drill';
+    const subText = activePlan?.name || teamName || 'InterchangeIQ Training';
+
+    if (timerRunning) {
+      const rem =
+        targetEndMsRef.current !== null
+          ? computeRemainingSecondsFromTarget(targetEndMsRef.current)
+          : timerRemainingSec;
+      targetEndMsRef.current = null;
+      setTimerRemainingSec(rem);
+      setTimerRunning(false);
+      setTimerSessionActive(true);
+      void updateLockScreenTimer({
+        title: drillName,
+        subtitle: formatLockScreenSubtitle(false, subText),
+        totalSeconds: timerTotalSec,
+        remainingSeconds: rem,
+        running: false,
+      });
+    } else {
+      const startRem = timerRemainingSec > 0 ? timerRemainingSec : timerTotalSec;
+      targetEndMsRef.current = computeTargetEndTimeMs(startRem);
+      setTimerRemainingSec(startRem);
+      setTimerRunning(true);
+      setTimerSessionActive(true);
+      void startLockScreenTimer({
+        title: drillName,
+        subtitle: formatLockScreenSubtitle(true, subText),
+        totalSeconds: timerTotalSec,
+        remainingSeconds: startRem,
+        running: true,
+      });
+    }
+  };
+
+  const handleEndTimer = () => {
+    const resetSec = Math.max(60, (currentDrill?.mins || 10) * 60);
+    targetEndMsRef.current = null;
+    setTimerRunning(false);
+    setTimerSessionActive(false);
+    setTimerTotalSec(resetSec);
+    setTimerRemainingSec(resetSec);
+    void stopLockScreenTimer();
+  };
+
+  const selectDrillForSession = (drill: Drill, autoStartTimer = false) => {
+    onUpdateTrainingState({
+      ...trainingState,
+      activeId: drill.id,
+      step: 0,
+    });
+    const nextSec = Math.max(60, (drill.mins || 10) * 60);
+    setTimerTotalSec(nextSec);
+    setTimerRemainingSec(nextSec);
+    if (autoStartTimer || timerRunning) {
+      targetEndMsRef.current = computeTargetEndTimeMs(nextSec);
+      setTimerRunning(true);
+      setTimerSessionActive(true);
+      void startLockScreenTimer({
+        title: drill.title,
+        subtitle: formatLockScreenSubtitle(true, activePlan?.name || teamName),
+        totalSeconds: nextSec,
+        remainingSeconds: nextSec,
+        running: true,
+      });
+    } else {
+      targetEndMsRef.current = null;
+      setTimerSessionActive(false);
+    }
+  };
+
+  const handleNextDrill = () => {
+    if (sessionDrills.length === 0) return;
+    const nextIdx = (activeDrillIdx + 1) % sessionDrills.length;
+    selectDrillForSession(sessionDrills[nextIdx], timerRunning);
+  };
+
+  // Derive recorded personal bests from trainingLogs per player
+  const playerBests = useMemo(() => {
+    const bestSprintByPlayer: Record<string, number> = {};
+    const bestLeapByPlayer: Record<string, number> = {};
+
+    trainingLogs.forEach((log) => {
+      log.entries.forEach((entry) => {
+        if (!entry.playerId) return;
+        const val = entry.numericValue ?? parseNum(entry.value);
+        if (val === null) return;
+        if (entry.activityKey === 'sprint_20m') {
+          const cur = bestSprintByPlayer[entry.playerId];
+          if (cur === undefined || val < cur) {
+            bestSprintByPlayer[entry.playerId] = val;
+          }
+        } else if (entry.activityKey === 'vert_standing' || entry.activityKey === 'vert_running') {
+          const cur = bestLeapByPlayer[entry.playerId];
+          if (cur === undefined || val > cur) {
+            bestLeapByPlayer[entry.playerId] = val;
+          }
+        }
+      });
+    });
+
+    return { bestSprintByPlayer, bestLeapByPlayer };
+  }, [trainingLogs]);
+
+  // --- TAB 2: 1-TAP FIELD LOG STATE ---
+  const [fieldMetric, setFieldMetric] = useState<'sprint' | 'leap'>('sprint');
+  const [draftSprints, setDraftSprints] = useState<Record<string, number>>(() => {
+    const init: Record<string, number> = {};
+    players.forEach((p) => {
+      init[p.id] = playerBests.bestSprintByPlayer[p.id] ?? 3.25;
+    });
+    return init;
+  });
+  const [draftLeaps, setDraftLeaps] = useState<Record<string, number>>(() => {
+    const init: Record<string, number> = {};
+    players.forEach((p) => {
+      init[p.id] = playerBests.bestLeapByPlayer[p.id] ?? 48;
+    });
+    return init;
+  });
+  const [touchedPlayers, setTouchedPlayers] = useState<Record<string, boolean>>({});
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  // Sync defaults when squad changes
+  useEffect(() => {
+    setDraftSprints((prev) => {
+      const next = { ...prev };
+      players.forEach((p) => {
+        if (next[p.id] === undefined) {
+          next[p.id] = playerBests.bestSprintByPlayer[p.id] ?? 3.25;
+        }
+      });
+      return next;
+    });
+    setDraftLeaps((prev) => {
+      const next = { ...prev };
+      players.forEach((p) => {
+        if (next[p.id] === undefined) {
+          next[p.id] = playerBests.bestLeapByPlayer[p.id] ?? 48;
+        }
+      });
+      return next;
+    });
+  }, [players, playerBests]);
+
+  const adjustPlayerMetric = (playerId: string, delta: number) => {
+    setSavedNotice(null);
+    setTouchedPlayers((prev) => ({ ...prev, [playerId]: true }));
+    if (fieldMetric === 'sprint') {
+      setDraftSprints((prev) => {
+        const cur = prev[playerId] ?? 3.25;
+        const nextVal = Math.max(2.5, Math.min(6.0, Number((cur + delta).toFixed(2))));
+        return { ...prev, [playerId]: nextVal };
+      });
+    } else {
+      setDraftLeaps((prev) => {
+        const cur = prev[playerId] ?? 48;
+        const nextVal = Math.max(20, Math.min(95, Math.round(cur + delta)));
+        return { ...prev, [playerId]: nextVal };
+      });
+    }
+  };
+
+  const handleSaveFieldCheck = () => {
+    const nowMs = Date.now();
+    const todayStr = new Date().toISOString().split('T')[0];
+    const targetIds = Object.keys(touchedPlayers).filter((id) => touchedPlayers[id]);
+    const playersToSave =
+      targetIds.length > 0
+        ? players.filter((p) => targetIds.includes(p.id))
+        : players.slice(0, 6);
+
+    if (playersToSave.length === 0) {
+      setSavedNotice('Add players to your roster to save checks.');
+      return;
+    }
+
+    const entries: LiveActivityMetricEntry[] = playersToSave.map((p, idx) => {
+      const numeric =
+        fieldMetric === 'sprint'
+          ? Number((draftSprints[p.id] ?? 3.25).toFixed(2))
+          : Math.round(draftLeaps[p.id] ?? 48);
+      const val = fieldMetric === 'sprint' ? numeric.toFixed(2) : String(numeric);
+
+      if (onSyncPlayerCombine) {
+        onSyncPlayerCombine({
+          playerId: p.id,
+          date: todayStr,
+          ...(fieldMetric === 'sprint'
+            ? { sprint20m: val }
+            : { standingVerticalCm: numeric }),
+          note: `Quick Field Check · ${activeEvent?.title || activePlan?.name || 'Training'}`,
+        });
+      }
+
+      return {
+        id: `entry-${nowMs}-${idx}-${p.id}`,
+        category: fieldMetric === 'sprint' ? 'running' : 'jumping',
+        activityKey: fieldMetric === 'sprint' ? 'sprint_20m' : 'vert_standing',
+        label: fieldMetric === 'sprint' ? '20m Sprint' : 'Standing Vertical Jump',
+        value: val,
+        numericValue: numeric,
+        unit: fieldMetric === 'sprint' ? 's' : 'cm',
+        playerId: p.id,
+        playerName: p.name,
+        playerNumber: p.number,
+        recordedAt: nowMs,
+      };
+    });
+
+    const newLog: TrainingSessionLog = {
+      id: `log-${nowMs}`,
+      teamId: teamId || 'default',
+      date: todayStr,
+      title: activeEvent?.title || activePlan?.name || 'Field Check',
+      planId: activePlan?.id,
+      coachName: coachName || 'Coach',
+      sessionNote: 'Quick Field Check logged on mobile',
+      createdAt: nowMs,
+      updatedAt: nowMs,
+      entries,
+    };
+
+    onSaveTrainingLogs([newLog, ...trainingLogs]);
+    setTouchedPlayers({});
+    setSavedNotice(
+      `Saved ${entries.length} ${fieldMetric === 'sprint' ? '20m sprint' : 'vertical leap'} check${
+        entries.length === 1 ? '' : 's'
+      }`
+    );
+  };
+
+  return (
+    <div
+      className={`min-h-screen flex flex-col ${
+        activeTab === 'drill' ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'
+      }`}
+    >
+      {/* Clean Mobile Top Bar */}
+      <header
+        className={`px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-3 border-b ${
+          activeTab === 'drill'
+            ? 'border-slate-800 bg-slate-950'
+            : 'border-slate-200 bg-white'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={onBackToWelcome}
+          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition ${
+            activeTab === 'drill'
+              ? 'bg-slate-900 hover:bg-slate-800 text-slate-200'
+              : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+          }`}
+          title="Back to Training Home"
+          aria-label="Back to Training Home"
+        >
+          <Home className="w-4 h-4" />
+        </button>
+
+        <div className="min-w-0 flex-1 text-center">
+          <div
+            className={`text-[11px] font-bold truncate ${
+              activeTab === 'drill' ? 'text-emerald-400' : 'text-emerald-700'
+            }`}
+          >
+            {activeTab === 'drill'
+              ? `Drill ${activeDrillIdx + 1} of ${sessionDrills.length} · ${
+                  currentDrill?.cat || 'Training'
+                }`
+              : activeTab === 'log'
+              ? '1-Tap Field Check'
+              : activePlan?.name || 'Session Plan'}
+          </div>
+          <div className="text-sm font-extrabold truncate">
+            {activeTab === 'drill'
+              ? currentDrill?.title || activeEvent?.title || 'Practice Drill'
+              : activeTab === 'log'
+              ? teamName || 'Squad Roster'
+              : `${sessionDrills.length} Drills in Plan`}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onOpenAdvancedRecorder(activeTab === 'log' ? 'running' : 'drill')}
+          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition ${
+            activeTab === 'drill'
+              ? 'bg-slate-900 hover:bg-slate-800 text-slate-200'
+              : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+          }`}
+          title="Open Full Stopwatch, Beep Test & Apple Fitness"
+          aria-label="Open Full Tools"
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+        </button>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col justify-between px-4 py-4 pb-24 max-w-lg w-full mx-auto">
+        {activeTab === 'drill' && currentDrill && (
+          <div className="flex-1 flex flex-col justify-between space-y-5">
+            {/* Compact Oval Drill Diagram + 1-Line Cue */}
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 space-y-3">
+              <div className="w-full overflow-hidden rounded-xl border border-emerald-900/60 bg-emerald-950/50">
+                <TrainingDiagramCanvas
+                  drill={currentDrill}
+                  stepIndex={0}
+                  isPaused={!timerRunning}
+                  animSpeed={1}
+                  isThumbnail={true}
+                  fieldView={currentDrill.diagram?.fieldView || 'centre_square'}
+                  lengthM={currentDrill.diagram?.dimensions?.lengthM || 40}
+                  widthM={currentDrill.diagram?.dimensions?.widthM || 30}
+                  showDimensionLines={false}
+                />
+              </div>
+
+              <p className="text-sm text-slate-100 font-medium leading-relaxed">
+                {currentDrill.coachingNote || currentDrill.overview}
+              </p>
+
+              <div className="text-xs text-slate-400 font-medium">
+                {currentDrill.players} · {currentDrill.mins} min target
+              </div>
+            </div>
+
+            {/* Giant Countdown Display */}
+            <div className="text-center py-2 space-y-1.5">
+              <div className="text-6xl font-mono tabular-nums font-black tracking-tight text-amber-400">
+                {formatCountdownClock(timerRemainingSec)}
+              </div>
+              <div className="text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5">
+                <Watch className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>
+                  {timerSessionActive
+                    ? timerRunning
+                      ? lockScreenSupported
+                        ? 'Synced to Lock Screen & Apple Watch'
+                        : 'Drill Timer Running'
+                      : 'Paused on Phone, Lock Screen & Watch'
+                    : 'Tap Start to mirror to Lock Screen & Watch'}
+                </span>
+              </div>
+            </div>
+
+            {/* Bottom Thumb Controls */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={handleToggleTimer}
+                className={`w-full min-h-[52px] rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer ${
+                  timerRunning
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                }`}
+              >
+                {timerRunning ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+                <span>
+                  {timerRunning
+                    ? 'Pause Timer'
+                    : timerSessionActive
+                    ? 'Resume Timer'
+                    : 'Start Drill Timer'}
+                </span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleNextDrill}
+                  className="min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Next Drill</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleEndTimer}
+                  className="min-h-[48px] rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span>End</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'log' && (
+          <div className="space-y-4">
+            {/* Segmented Metric Picker */}
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-200/80 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setFieldMetric('sprint');
+                  setSavedNotice(null);
+                }}
+                className={`min-h-[44px] rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  fieldMetric === 'sprint'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-700'
+                }`}
+              >
+                20m Sprint (s)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFieldMetric('leap');
+                  setSavedNotice(null);
+                }}
+                className={`min-h-[44px] rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  fieldMetric === 'leap'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-700'
+                }`}
+              >
+                Vertical Leap (cm)
+              </button>
+            </div>
+
+            {savedNotice && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-bold text-emerald-900 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{savedNotice}</span>
+              </div>
+            )}
+
+            {/* Clean Hairline List of Squad Players */}
+            <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+              {players.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500 font-medium">
+                  No squad players loaded yet. Switch team or open Full Tools to record.
+                </div>
+              ) : (
+                players.map((p) => {
+                  const val =
+                    fieldMetric === 'sprint'
+                      ? (draftSprints[p.id] ?? 3.25).toFixed(2)
+                      : String(draftLeaps[p.id] ?? 48);
+                  const bestSprint = playerBests.bestSprintByPlayer[p.id];
+                  const bestLeap = playerBests.bestLeapByPlayer[p.id];
+                  const bestVal =
+                    fieldMetric === 'sprint'
+                      ? bestSprint !== undefined
+                        ? `Best: ${bestSprint.toFixed(2)}s`
+                        : 'Tap ± to set'
+                      : bestLeap !== undefined
+                      ? `Best: ${bestLeap} cm`
+                      : 'Tap ± to set';
+                  const isTouched = Boolean(touchedPlayers[p.id]);
+
+                  return (
+                    <div
+                      key={p.id}
+                      className="py-3.5 flex items-center justify-between gap-2 min-h-[64px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-slate-900 truncate">
+                          #{p.number} {p.name}
+                        </div>
+                        <div
+                          className={`text-xs font-medium ${
+                            isTouched ? 'text-emerald-700 font-bold' : 'text-slate-500'
+                          }`}
+                        >
+                          {isTouched ? 'Ready to save' : bestVal}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            adjustPlayerMetric(p.id, fieldMetric === 'sprint' ? -0.02 : -1)
+                          }
+                          className="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 flex items-center justify-center cursor-pointer"
+                          aria-label={`Decrease ${p.name}`}
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="w-16 text-center font-mono tabular-nums text-sm font-black text-slate-900">
+                          {fieldMetric === 'sprint' ? `${val}s` : `${val}cm`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            adjustPlayerMetric(p.id, fieldMetric === 'sprint' ? 0.02 : 1)
+                          }
+                          className="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 flex items-center justify-center cursor-pointer"
+                          aria-label={`Increase ${p.name}`}
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveFieldCheck}
+              className="w-full min-h-[50px] rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Check className="w-4 h-4 text-emerald-400" />
+              <span>Save Field Check</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenAdvancedRecorder('running')}
+              className="w-full min-h-[44px] rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Timer className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Need Stopwatch, Beep Test, or Apple Fitness?</span>
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'plan' && (
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+              {sessionDrills.map((d, idx) => {
+                const isActive = d.id === currentDrill?.id;
+                return (
+                  <button
+                    key={`${d.id}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      selectDrillForSession(d, false);
+                      setActiveTab('drill');
+                    }}
+                    className="w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[60px]"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-slate-900 truncate">
+                        {idx + 1}. {d.title}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {d.cat} · {d.players}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`font-mono tabular-nums text-xs font-bold ${
+                          isActive ? 'text-emerald-700' : 'text-slate-600'
+                        }`}
+                      >
+                        {d.mins}m
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenPlanEditor}
+              className="w-full min-h-[48px] rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Layers className="w-4 h-4" />
+              <span>Edit Drills & Session Plan</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Fixed Bottom 3-Tab Thumb Bar */}
+      <nav
+        className={`fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur-md pb-[env(safe-area-inset-bottom)] ${
+          activeTab === 'drill'
+            ? 'bg-slate-950/95 border-slate-800 text-slate-400'
+            : 'bg-white/95 border-slate-200 text-slate-600'
+        }`}
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-3 h-16">
+          <button
+            type="button"
+            onClick={() => setActiveTab('drill')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold cursor-pointer ${
+              activeTab === 'drill' ? 'text-emerald-400' : ''
+            }`}
+          >
+            <Clock className="w-5 h-5" />
+            <span>Drill &amp; Timer</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('log')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold cursor-pointer ${
+              activeTab === 'log'
+                ? 'text-emerald-700'
+                : activeTab === 'drill'
+                ? 'text-slate-400'
+                : 'text-slate-600'
+            }`}
+          >
+            <Activity className="w-5 h-5" />
+            <span>Field Log</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('plan')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold cursor-pointer ${
+              activeTab === 'plan'
+                ? 'text-emerald-700'
+                : activeTab === 'drill'
+                ? 'text-slate-400'
+                : 'text-slate-600'
+            }`}
+          >
+            <ListChecks className="w-5 h-5" />
+            <span>Plan Drills</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import App from './App.tsx';
 import AppChooser from './AppChooser.tsx';
 import TrainingPlannerApp from './TrainingPlannerApp.tsx';
 import LoginScreen from './components/LoginScreen.tsx';
+import TrainingUxMockups from './components/TrainingUxMockups.tsx';
 import './index.css';
 import { initializeNativeDevice } from './utils/nativeBridge';
 import {
@@ -88,6 +89,18 @@ function RootApp() {
   const getInitialApp = (): RootAppTarget => resolveRootTarget();
 
   const [activeApp, setActiveApp] = useState<RootAppTarget>(getInitialApp);
+  const [showTrainingMockups, setShowTrainingMockups] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return (
+        params.get('mockups') === '1' ||
+        params.get('view') === 'training-mockups' ||
+        window.location.pathname === '/training-mockups'
+      );
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     const handlePopState = () => {
@@ -115,6 +128,15 @@ function RootApp() {
     }
   };
 
+  if (showTrainingMockups) {
+    return (
+      <TrainingUxMockups
+        onClose={() => setShowTrainingMockups(false)}
+        closeLabel="Back to App"
+      />
+    );
+  }
+
   if (activeApp === 'app' || activeApp === 'training') {
     if (!authReady) {
       return (
@@ -141,6 +163,7 @@ function RootApp() {
           isDebugEnabled={isDebugEnabled}
           portal={activeApp === 'app' ? 'gameday' : 'training'}
           onBackToChooser={standalone ? undefined : () => handleSelectApp('chooser')}
+          onOpenTrainingMockups={() => setShowTrainingMockups(true)}
           onLoginSuccess={(name, email) => {
             completeLogin(name, email);
           }}
@@ -152,10 +175,20 @@ function RootApp() {
       return <App onSwitchApp={standalone ? undefined : handleSelectApp} />;
     }
 
-    return <TrainingPlannerApp onSwitchApp={standalone ? undefined : handleSelectApp} />;
+    return (
+      <TrainingPlannerApp
+        onSwitchApp={standalone ? undefined : handleSelectApp}
+        onOpenUxMockups={() => setShowTrainingMockups(true)}
+      />
+    );
   }
 
-  return <AppChooser onSelectApp={handleSelectApp} />;
+  return (
+    <AppChooser
+      onSelectApp={handleSelectApp}
+      onOpenTrainingMockups={() => setShowTrainingMockups(true)}
+    />
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

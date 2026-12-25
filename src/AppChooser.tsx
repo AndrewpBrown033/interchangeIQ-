@@ -6,9 +6,10 @@ import { resolveChooserPortalClick } from './utils/authGate';
 
 interface AppChooserProps {
   onSelectApp: (app: 'app' | 'training') => void;
+  onOpenTrainingMockups?: () => void;
 }
 
-export default function AppChooser({ onSelectApp }: AppChooserProps) {
+export default function AppChooser({ onSelectApp, onOpenTrainingMockups }: AppChooserProps) {
   const {
     currentUser,
     authReady,
@@ -78,35 +79,47 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
           </div>
         </div>
 
-        {isAuthenticated ? (
-          <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl">
-            <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold">
-              {displayName.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="hidden sm:block text-left text-xs leading-tight pr-1">
-              <span className="font-bold text-slate-900 block truncate max-w-[140px]">{displayName}</span>
-              {displayEmail && <span className="text-[11px] text-slate-600 block truncate max-w-[140px]">{displayEmail}</span>}
-            </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          {onOpenTrainingMockups && (
             <button
-              onClick={logout}
-              title="Sign Out"
-              className="p-1.5 hover:bg-rose-50 hover:text-rose-700 text-slate-600 rounded-lg transition-colors cursor-pointer"
+              type="button"
+              onClick={onOpenTrainingMockups}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
             >
-              <LogOut className="w-4 h-4" />
+              <Compass className="w-3.5 h-3.5" />
+              <span>UX Mockups</span>
             </button>
-          </div>
-        ) : (
-          <button
-            onClick={() => {
-              setPendingTargetApp(null);
-              setShowLoginModal(true);
-            }}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Sign In / Register</span>
-          </button>
-        )}
+          )}
+          {isAuthenticated ? (
+            <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl">
+              <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold">
+                {displayName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="hidden sm:block text-left text-xs leading-tight pr-1">
+                <span className="font-bold text-slate-900 block truncate max-w-[140px]">{displayName}</span>
+                {displayEmail && <span className="text-[11px] text-slate-600 block truncate max-w-[140px]">{displayEmail}</span>}
+              </div>
+              <button
+                onClick={logout}
+                title="Sign Out"
+                className="p-1.5 hover:bg-rose-50 hover:text-rose-700 text-slate-600 rounded-lg transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                setPendingTargetApp(null);
+                setShowLoginModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Sign In / Register</span>
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Main Center Content */}
@@ -231,6 +244,20 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
             </div>
           </div>
         </div>
+
+        {onOpenTrainingMockups && (
+          <div className="max-w-4xl mx-auto flex justify-center">
+            <button
+              type="button"
+              onClick={onOpenTrainingMockups}
+              className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 text-slate-800 text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-2 shadow-xs"
+            >
+              <Compass className="w-4 h-4 text-emerald-600" />
+              <span>Preview Simple Mobile vs Detailed Laptop Training UX Mockups</span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+            </button>
+          </div>
+        )}
       </main>
 
       <footer className="max-w-6xl w-full mx-auto text-center py-4 border-t border-slate-200 text-xs text-slate-600 font-medium">

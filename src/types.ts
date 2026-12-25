@@ -339,6 +339,25 @@ export interface TrainingSessionLog {
   updatedAt: number;
 }
 
+export interface TrainingCalendarEvent {
+  id: string;
+  teamId: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  durationMins: number;
+  location?: string;
+  planId?: string;
+  drillId?: string;
+  focus?: string;
+  notes?: string;
+  type?: 'training' | 'fitness' | 'recovery' | 'match';
+  createdBy?: string;
+  createdByName?: string;
+  createdAt: number;
+  rsvps?: Record<string, 'going' | 'maybe' | 'unavailable'>;
+}
+
 export interface AuditLogEntry {
   ts: number;
   user: string;

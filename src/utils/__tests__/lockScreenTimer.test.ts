@@ -1,0 +1,32 @@
+import { describe, it, expect } from 'vitest';
+import {
+  computeRemainingSecondsFromTarget,
+  computeTargetEndTimeMs,
+  formatCountdownClock,
+  formatLockScreenSubtitle,
+} from '../lockScreenTimer';
+
+describe('lockScreenTimer helpers', () => {
+  it('computes accurate wall-clock target end timestamps and remaining seconds', () => {
+    const now = 1_700_000_000_000;
+    const targetEnd = computeTargetEndTimeMs(300, now);
+    expect(targetEnd).toBe(now + 300_000);
+
+    expect(computeRemainingSecondsFromTarget(targetEnd, now)).toBe(300);
+    expect(computeRemainingSecondsFromTarget(targetEnd, now + 125_400)).toBe(175);
+    expect(computeRemainingSecondsFromTarget(targetEnd, now + 400_000)).toBe(0);
+  });
+
+  it('formats countdown clock cleanly', () => {
+    expect(formatCountdownClock(0)).toBe('00:00');
+    expect(formatCountdownClock(65)).toBe('01:05');
+    expect(formatCountdownClock(600)).toBe('10:00');
+  });
+
+  it('formats readable Lock Screen status subtitles', () => {
+    expect(formatLockScreenSubtitle(true, 'Handball Loop')).toBe('Handball Loop · Running');
+    expect(formatLockScreenSubtitle(false, 'Handball Loop')).toBe('Handball Loop · Paused');
+    expect(formatLockScreenSubtitle(true)).toBe('Running');
+    expect(formatLockScreenSubtitle(false)).toBe('Paused');
+  });
+});

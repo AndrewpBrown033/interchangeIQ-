@@ -7,6 +7,7 @@ import {
   Player,
   SkillAssessment,
   TrainingSessionLog,
+  TrainingCalendarEvent,
   UserProfile,
 } from './types';
 import {
@@ -30,14 +31,34 @@ import {
   saveLocalTrainingLogs,
   upsertLiveCombineAssessment,
 } from './utils/trainingLogSync';
+import {
+  canManageTrainingEvents,
+  loadLocalTrainingEvents,
+  mergeTrainingEvents,
+  saveLocalTrainingEvents,
+} from './utils/trainingEvents';
+import {
+  addLockScreenTimerCommandListener,
+  computeRemainingSecondsFromTarget,
+  computeTargetEndTimeMs,
+  formatCountdownClock,
+  formatLockScreenSubtitle,
+  isLockScreenTimerSupported,
+  startLockScreenTimer,
+  stopLockScreenTimer,
+  updateLockScreenTimer,
+} from './utils/lockScreenTimer';
 import { isIPhoneDevice } from './utils/deviceDetection';
 import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
 import { db } from './lib/firebase';
-import { doc, collection, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, collection, onSnapshot, setDoc, deleteDoc } from 'firebase/firestore';
 import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
 
 import TrainingScreen from './components/TrainingScreen';
+import TrainingWelcomeScreen, { type CreateTrainingEventInput } from './components/TrainingWelcomeScreen';
+import MobileFieldSession from './components/MobileFieldSession';
+import LiveTrainingModal from './components/LiveTrainingModal';
 import LoginScreen from './components/LoginScreen';
 import TimeoutScreen from './components/TimeoutScreen';
 import ConfirmModal from './components/ConfirmModal';
@@ -46,14 +67,16 @@ import {
   Trophy, CalendarDays, LayoutGrid, Sparkles, BookOpen, Clock, Users,
   Play, Pause, RotateCcw, Volume2, VolumeX, Printer, Download, Share2,
   Plus, Check, ChevronRight, LogOut, Lock, ShieldCheck, Dumbbell, Compass,
-  Layers, ArrowLeft, Target, Award, ListFilter, HelpCircle, FileText, CheckCircle2
+  Layers, ArrowLeft, Target, Award, ListFilter, HelpCircle, FileText, CheckCircle2,
+  Home, Square
 } from 'lucide-react';
 
 interface TrainingPlannerAppProps {
   onSwitchApp?: (app: 'chooser' | 'app' | 'training') => void;
+  onOpenUxMockups?: () => void;
 }
 
-export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppProps) {
+export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: TrainingPlannerAppProps) {
   const appFlavor = getAppFlavor();
   const appDisplayName = getAppDisplayName(appFlavor);
   const standalone = isStandaloneFlavor(appFlavor);
@@ -117,15 +140,33 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     loadSyncedTrainingState(drills)
   );
 
-  // Quick Practice Timer modal state
+  // Welcome Screen & Calendar Events State
+  const [showWelcomeScreen, setShowWelcomeScreen] = useState<boolean>(true);
+  const [trainingEvents, setTrainingEvents] = useState<TrainingCalendarEvent[]>(() =>
+    loadLocalTrainingEvents(activeTeamId)
+  );
+  const [liveRecorderTrigger, setLiveRecorderTrigger] = useState<number>(0);
+
+  // Quick Practice Timer modal & Lock Screen state
   const [showPracticeClock, setShowPracticeClock] = useState<boolean>(false);
+  const [practiceTimerSessionActive, setPracticeTimerSessionActive] = useState<boolean>(false);
+  const [practiceTotalSeconds, setPracticeTotalSeconds] = useState<number>(600);
   const [practiceSecondsLeft, setPracticeSecondsLeft] = useState<number>(600);
   const [practiceTimerRunning, setPracticeTimerRunning] = useState<boolean>(false);
+  const [practiceTimerTitle, setPracticeTimerTitle] = useState<string>('Practice Drill');
+  const [practiceTimerSubtitle, setPracticeTimerSubtitle] = useState<string>('InterchangeIQ Training');
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const practiceTargetEndMsRef = useRef<number | null>(null);
+  const lockScreenSupported = useMemo(() => isLockScreenTimerSupported(), []);
 
   // iPhone-only Live Session default mode (explicitly excludes iPads and desktop)
   const isIPhone = useMemo(() => isIPhoneDevice(), []);
   const [iphoneMode, setIphoneMode] = useState<'live' | 'plan'>('live');
+  const [selectedWelcomeEvent, setSelectedWelcomeEvent] = useState<TrainingCalendarEvent | null>(null);
+  const [showAdvancedIphoneRecorder, setShowAdvancedIphoneRecorder] = useState<boolean>(false);
+  const [advancedIphoneCategory, setAdvancedIphoneCategory] = useState<
+    'running' | 'jumping' | 'drill' | 'note' | undefined
+  >(undefined);
 
   // Active Team Memo
   const activeTeamProfile = useMemo(() => {
@@ -386,29 +427,106 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     }
   };
 
+  // Sync Calendar Training Events for active team (Firestore portalTeams/{teamId}/events + local cache)
+  useEffect(() => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    const cached = loadLocalTrainingEvents(tid);
+    setTrainingEvents(cached);
+
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous || !tid) {
+      return;
+    }
+
+    const eventsCol = collection(db, 'portalTeams', tid, 'events');
+    const unsub = onSnapshot(
+      eventsCol,
+      (snapshot) => {
+        const remote = snapshot.docs.map((d) => ({
+          id: d.id,
+          teamId: tid,
+          ...(d.data() as Omit<TrainingCalendarEvent, 'id' | 'teamId'>),
+        })) as TrainingCalendarEvent[];
+        const merged = mergeTrainingEvents(remote, loadLocalTrainingEvents(tid));
+        setTrainingEvents(merged);
+        saveLocalTrainingEvents(tid, merged);
+      },
+      (err) => {
+        console.warn('Training events snapshot fallback:', err?.message || err);
+      }
+    );
+    return () => unsub();
+  }, [activeTeamId, isAuthenticated, currentUser]);
+
+  const canSetupCalendarEvents = useMemo(
+    () => canManageTrainingEvents(currentUserProfile),
+    [currentUserProfile]
+  );
+
+  const handleCreateTrainingEvent = async (input: CreateTrainingEventInput) => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    const now = Date.now();
+    const id = `tevent-${now}-${Math.random().toString(36).slice(2, 6)}`;
+    const newEvent: TrainingCalendarEvent = {
+      id,
+      teamId: tid,
+      title: input.title,
+      date: input.date,
+      startTime: input.startTime,
+      durationMins: input.durationMins,
+      location: input.location,
+      planId: input.planId,
+      notes: input.notes,
+      type: input.type,
+      createdBy: currentUser?.uid || 'coach',
+      createdByName: userName || currentUserProfile?.name || 'Coach',
+      createdAt: now,
+    };
+
+    const nextList = mergeTrainingEvents([newEvent], trainingEvents);
+    setTrainingEvents(nextList);
+    saveLocalTrainingEvents(tid, nextList);
+
+    if (currentUser && !currentUser.isAnonymous && tid) {
+      const payload = {
+        teamId: tid,
+        title: newEvent.title,
+        date: newEvent.date,
+        startTime: newEvent.startTime,
+        durationMins: newEvent.durationMins,
+        ...(newEvent.location ? { location: newEvent.location } : {}),
+        ...(newEvent.planId ? { planId: newEvent.planId } : {}),
+        ...(newEvent.notes ? { notes: newEvent.notes } : {}),
+        type: newEvent.type,
+        createdBy: newEvent.createdBy,
+        createdByName: newEvent.createdByName,
+        createdAt: newEvent.createdAt,
+      };
+      setDoc(doc(db, 'portalTeams', tid, 'events', id), payload).catch((err) => {
+        console.warn('Could not sync training event to Firestore:', err);
+      });
+    }
+  };
+
+  const handleDeleteTrainingEvent = async (eventId: string) => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    const nextList = trainingEvents.filter((e) => e.id !== eventId);
+    setTrainingEvents(nextList);
+    saveLocalTrainingEvents(tid, nextList);
+
+    if (currentUser && !currentUser.isAnonymous && tid) {
+      deleteDoc(doc(db, 'portalTeams', tid, 'events', eventId)).catch((err) => {
+        console.warn('Could not delete training event from Firestore:', err);
+      });
+    }
+  };
+
   // Switch Active Team
   const handleSelectTeam = (id: string) => {
     setActiveTeamId(id);
     localStorage.setItem('iiq_active_team_id', id);
   };
 
-  // Practice Timer Tick
-  useEffect(() => {
-    let interval: any = null;
-    if (practiceTimerRunning && practiceSecondsLeft > 0) {
-      interval = setInterval(() => {
-        setPracticeSecondsLeft(prev => {
-          if (prev <= 1) {
-            setPracticeTimerRunning(false);
-            playBuzzerSound();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [practiceTimerRunning, practiceSecondsLeft]);
+  const activeDrill = drills.find(d => d.id === trainingState.activeId) || drills[0];
 
   const playBuzzerSound = () => {
     if (soundMuted) return;
@@ -428,8 +546,130 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     } catch (_e) {}
   };
 
+  const launchPracticeTimer = (opts: {
+    title: string;
+    subtitle?: string;
+    seconds: number;
+    autoStart?: boolean;
+  }) => {
+    const safeSeconds = Math.max(60, Math.round(opts.seconds || 600));
+    const shouldStart = opts.autoStart !== false;
+    const label = opts.title || 'Practice Drill';
+    const sub = opts.subtitle || activeTeamProfile?.name || 'InterchangeIQ Training';
+
+    setPracticeTimerTitle(label);
+    setPracticeTimerSubtitle(sub);
+    setPracticeTotalSeconds(safeSeconds);
+    setPracticeSecondsLeft(safeSeconds);
+    setPracticeTimerSessionActive(true);
+    setShowPracticeClock(true);
+
+    if (shouldStart) {
+      practiceTargetEndMsRef.current = computeTargetEndTimeMs(safeSeconds);
+      setPracticeTimerRunning(true);
+      void startLockScreenTimer({
+        title: label,
+        subtitle: formatLockScreenSubtitle(true, sub),
+        totalSeconds: safeSeconds,
+        remainingSeconds: safeSeconds,
+        running: true,
+      });
+    } else {
+      practiceTargetEndMsRef.current = null;
+      setPracticeTimerRunning(false);
+    }
+  };
+
+  const pauseOrResumePracticeTimer = (forceRunning?: boolean) => {
+    const nextRunning = typeof forceRunning === 'boolean' ? forceRunning : !practiceTimerRunning;
+    if (nextRunning) {
+      const startSec = practiceSecondsLeft > 0 ? practiceSecondsLeft : practiceTotalSeconds;
+      if (practiceSecondsLeft <= 0) {
+        setPracticeSecondsLeft(practiceTotalSeconds);
+      }
+      practiceTargetEndMsRef.current = computeTargetEndTimeMs(startSec);
+      setPracticeTimerSessionActive(true);
+      setPracticeTimerRunning(true);
+      void startLockScreenTimer({
+        title: practiceTimerTitle || activeDrill?.title || 'Practice Drill',
+        subtitle: formatLockScreenSubtitle(true, practiceTimerSubtitle),
+        totalSeconds: practiceTotalSeconds,
+        remainingSeconds: startSec,
+        running: true,
+      });
+    } else {
+      let currentRemaining = practiceSecondsLeft;
+      if (practiceTargetEndMsRef.current !== null) {
+        currentRemaining = computeRemainingSecondsFromTarget(practiceTargetEndMsRef.current);
+        setPracticeSecondsLeft(currentRemaining);
+      }
+      practiceTargetEndMsRef.current = null;
+      setPracticeTimerRunning(false);
+      void updateLockScreenTimer({
+        title: practiceTimerTitle || activeDrill?.title || 'Practice Drill',
+        subtitle: formatLockScreenSubtitle(false, practiceTimerSubtitle),
+        totalSeconds: practiceTotalSeconds,
+        remainingSeconds: currentRemaining,
+        running: false,
+      });
+    }
+  };
+
+  const endPracticeTimer = (closeModal = true) => {
+    practiceTargetEndMsRef.current = null;
+    setPracticeTimerRunning(false);
+    setPracticeTimerSessionActive(false);
+    setPracticeSecondsLeft(practiceTotalSeconds);
+    if (closeModal) setShowPracticeClock(false);
+    void stopLockScreenTimer();
+  };
+
+  // Practice Timer Wall-Clock Tick (accurate even after iPhone screen locks)
+  useEffect(() => {
+    if (!practiceTimerRunning) return;
+
+    if (practiceTargetEndMsRef.current === null) {
+      practiceTargetEndMsRef.current = computeTargetEndTimeMs(practiceSecondsLeft);
+    }
+
+    const syncTick = () => {
+      if (practiceTargetEndMsRef.current === null) return;
+      const nextRemaining = computeRemainingSecondsFromTarget(practiceTargetEndMsRef.current);
+      setPracticeSecondsLeft(nextRemaining);
+      if (nextRemaining <= 0) {
+        practiceTargetEndMsRef.current = null;
+        setPracticeTimerRunning(false);
+        setPracticeTimerSessionActive(false);
+        playBuzzerSound();
+        void stopLockScreenTimer();
+      }
+    };
+
+    syncTick();
+    const interval = window.setInterval(syncTick, 500);
+    return () => window.clearInterval(interval);
+  }, [practiceTimerRunning]);
+
+  // Listen to iPhone Lock Screen remote controls (Pause / Play / Toggle / End)
+  useEffect(() => {
+    if (!practiceTimerSessionActive) return;
+    return addLockScreenTimerCommandListener((command) => {
+      if (command === 'pause') {
+        pauseOrResumePracticeTimer(false);
+      } else if (command === 'play') {
+        pauseOrResumePracticeTimer(true);
+      } else if (command === 'toggle') {
+        pauseOrResumePracticeTimer();
+      } else if (command === 'end') {
+        endPracticeTimer(true);
+      }
+    });
+  }, [practiceTimerSessionActive, practiceTimerRunning, practiceSecondsLeft, practiceTotalSeconds, practiceTimerTitle, practiceTimerSubtitle]);
+
   const handleLogout = async () => {
+    endPracticeTimer(true);
     setIsTimedOut(false);
+    setShowWelcomeScreen(true);
     setCurrentUserProfile(null);
     await logout();
   };
@@ -438,8 +678,6 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     setIsTimedOut(false);
     handleLogout();
   };
-
-  const activeDrill = drills.find(d => d.id === trainingState.activeId) || drills[0];
 
   const handlePrintSession = () => {
     window.print();
@@ -523,13 +761,132 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     );
   }
 
+  const handleWelcomeStartFromEvent = (event: TrainingCalendarEvent, mode: 'session' | 'timer') => {
+    setSelectedWelcomeEvent(event);
+    const linkedPlan = event.planId
+      ? trainingState.plans.find((p) => p.id === event.planId)
+      : undefined;
+    const firstDrillId = linkedPlan?.drills[0] || event.drillId || activeDrill?.id || drills[0]?.id || '';
+    const firstDrill = drills.find((d) => d.id === firstDrillId);
+
+    handleUpdateTrainingState({
+      ...trainingState,
+      ...(linkedPlan ? { activePlanId: linkedPlan.id } : {}),
+      ...(firstDrillId ? { activeId: firstDrillId, step: 0 } : {}),
+      view: isIPhone ? 'plans' : 'viewer',
+    });
+
+    if (mode === 'timer') {
+      const mins = firstDrill?.mins || event.durationMins || 10;
+      launchPracticeTimer({
+        title: firstDrill ? firstDrill.title : event.title,
+        subtitle: event.title,
+        seconds: mins * 60,
+        autoStart: true,
+      });
+      setShowWelcomeScreen(false);
+      return;
+    }
+
+    setShowWelcomeScreen(false);
+    setShowAdvancedIphoneRecorder(false);
+    if (isIPhone) {
+      setIphoneMode('live');
+    } else {
+      setLiveRecorderTrigger((c) => c + 1);
+    }
+  };
+
+  const handleWelcomeSelectPlan = (planId: string, mode: 'session' | 'studio' | 'timer') => {
+    const chosenPlan = trainingState.plans.find((p) => p.id === planId);
+    const firstDrillId = chosenPlan?.drills[0] || trainingState.activeId;
+    const firstDrill = drills.find((d) => d.id === firstDrillId);
+
+    handleUpdateTrainingState({
+      ...trainingState,
+      activePlanId: planId,
+      ...(firstDrillId ? { activeId: firstDrillId, step: 0 } : {}),
+      view: mode === 'studio' ? 'viewer' : 'plans',
+    });
+
+    if (mode === 'timer') {
+      launchPracticeTimer({
+        title: firstDrill?.title || chosenPlan?.name || 'Training Plan Drill',
+        subtitle: chosenPlan?.name || 'Training Plan',
+        seconds: (firstDrill?.mins || 10) * 60,
+        autoStart: true,
+      });
+      setShowWelcomeScreen(false);
+      return;
+    }
+
+    setShowWelcomeScreen(false);
+    if (isIPhone) {
+      setIphoneMode(mode === 'session' ? 'live' : 'plan');
+    }
+  };
+
+  const handleWelcomeQuickOpen = (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline') => {
+    setShowWelcomeScreen(false);
+    if (target === 'live') {
+      if (isIPhone) {
+        setIphoneMode('live');
+      } else {
+        setLiveRecorderTrigger((c) => c + 1);
+      }
+      return;
+    }
+    const viewMap: Record<'studio' | 'library' | 'plans' | 'strength' | 'timeline', TrainingState['view']> = {
+      studio: 'viewer',
+      library: 'library',
+      plans: 'plans',
+      strength: 'strength',
+      timeline: 'timeline',
+    };
+    handleUpdateTrainingState({ ...trainingState, view: viewMap[target] });
+    if (isIPhone) {
+      setIphoneMode('plan');
+    }
+  };
+
   const iphoneHeaderSlot = isIPhone ? (
     <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => setShowWelcomeScreen(true)}
+        title="Training Welcome & Calendar"
+        className="w-10 h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center cursor-pointer"
+      >
+        <Home className="w-4 h-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          if (practiceTimerSessionActive) {
+            setShowPracticeClock(true);
+          } else {
+            launchPracticeTimer({
+              title: activeDrill?.title || 'Practice Drill',
+              subtitle: activeTeamProfile?.name || 'Training Timer',
+              seconds: (activeDrill?.mins || 10) * 60,
+              autoStart: false,
+            });
+          }
+        }}
+        title="Drill & Lock-Screen Timer"
+        className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer ${
+          practiceTimerRunning
+            ? 'bg-amber-400 text-slate-950 animate-pulse'
+            : 'bg-amber-50 hover:bg-amber-100 text-amber-800'
+        }`}
+      >
+        <Clock className="w-4 h-4" />
+      </button>
       {teams.length > 1 && (
         <select
           value={activeTeamId}
           onChange={(e) => handleSelectTeam(e.target.value)}
-          className="bg-slate-100 border border-slate-200 rounded-xl px-2 min-h-[40px] text-xs font-bold text-slate-800 outline-none max-w-[105px] truncate cursor-pointer"
+          className="bg-slate-100 border border-slate-200 rounded-xl px-2 min-h-[40px] text-xs font-bold text-slate-800 outline-none max-w-[100px] truncate cursor-pointer"
           title="Select Target Squad"
         >
           {teams.map((t) => (
@@ -562,29 +919,66 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
-      {/* Top Header (hidden on iPhone to show only Live Session Recording / Plan Update screens) */}
-      {!isIPhone && (
-      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 px-3 sm:px-6 py-2.5">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          
-          {/* Logo & Workspace Title */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 ${
-                standalone ? 'bg-emerald-600' : 'bg-slate-900'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
-                {standalone ? appDisplayName : 'Training Planner'}
-              </h1>
-              <p className="text-xs text-slate-600 font-medium truncate hidden sm:block">
-                Drills, Strength & Weekly Timelines
-              </p>
-            </div>
-          </div>
+      {showWelcomeScreen ? (
+        <TrainingWelcomeScreen
+          appDisplayName={appDisplayName}
+          userName={currentUserProfile?.name || userName}
+          teamName={activeTeamProfile?.name}
+          teams={teams}
+          activeTeamId={activeTeamId}
+          onSelectTeam={handleSelectTeam}
+          drills={drills}
+          trainingState={trainingState}
+          events={trainingEvents}
+          canManageEvents={canSetupCalendarEvents}
+          onCreateEvent={handleCreateTrainingEvent}
+          onDeleteEvent={handleDeleteTrainingEvent}
+          onStartFromEvent={handleWelcomeStartFromEvent}
+          onSelectPlan={handleWelcomeSelectPlan}
+          onQuickOpen={handleWelcomeQuickOpen}
+          onOpenUxMockups={onOpenUxMockups}
+          onSwitchApp={effectiveSwitchApp}
+          onLogout={handleLogout}
+          isIPhone={isIPhone}
+          activeTimerSummary={
+            practiceTimerSessionActive
+              ? {
+                  title: practiceTimerTitle,
+                  remainingText: formatCountdownClock(practiceSecondsLeft),
+                  running: practiceTimerRunning,
+                  onOpen: () => setShowPracticeClock(true),
+                }
+              : null
+          }
+        />
+      ) : (
+        <>
+          {/* Top Header (hidden on iPhone to show only Live Session Recording / Plan Update screens) */}
+          {!isIPhone && (
+          <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 px-3 sm:px-6 py-2.5">
+            <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              
+              {/* Logo & Workspace Title */}
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setShowWelcomeScreen(true)}
+                  title="Back to Training Welcome & Calendar"
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 cursor-pointer transition ${
+                    standalone ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-900 hover:bg-slate-800'
+                  }`}
+                >
+                  <Home className="w-4 h-4" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
+                    {standalone ? appDisplayName : 'Training Planner'}
+                  </h1>
+                  <p className="text-xs text-slate-600 font-medium truncate hidden sm:block">
+                    Drills, Strength & Weekly Timelines
+                  </p>
+                </div>
+              </div>
 
           {/* Center Tabs: Studio / Library / Session Plans / Strength / Timeline */}
           <nav className="hidden lg:flex items-center gap-1 bg-slate-100 border border-slate-200 p-1 rounded-xl">
@@ -670,17 +1064,41 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             {/* Practice Stopwatch Launcher */}
             <button
               onClick={() => {
-                if (activeDrill) {
-                  setPracticeSecondsLeft((activeDrill.mins || 10) * 60);
+                if (practiceTimerSessionActive) {
+                  setShowPracticeClock(true);
+                } else {
+                  launchPracticeTimer({
+                    title: activeDrill?.title || 'Practice Drill',
+                    subtitle: activeTeamProfile?.name || 'Training Timer',
+                    seconds: (activeDrill?.mins || 10) * 60,
+                    autoStart: false,
+                  });
                 }
-                setShowPracticeClock(true);
               }}
               title="Launch Practice Timer"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold transition cursor-pointer"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                practiceTimerRunning
+                  ? 'bg-amber-400 text-slate-950 border-amber-500'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+              }`}
             >
-              <Clock className="w-3.5 h-3.5 text-amber-700" />
-              <span className="hidden sm:inline">Timer</span>
+              <Clock className={`w-3.5 h-3.5 ${practiceTimerRunning ? 'text-slate-950' : 'text-amber-700'}`} />
+              <span className="hidden sm:inline">
+                {practiceTimerSessionActive ? formatCountdownClock(practiceSecondsLeft) : 'Timer'}
+              </span>
             </button>
+
+            {onOpenUxMockups && (
+              <button
+                type="button"
+                onClick={onOpenUxMockups}
+                title="Preview Simple Mobile vs Detailed Laptop UX Mockups"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>UX Mockups</span>
+              </button>
+            )}
 
             {/* Print / Export */}
             <button
@@ -789,7 +1207,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       </header>
       )}
 
-      {/* Main Content Area: Core Tactical Drill Studio Engine (or iPhone Live Session Recorder) */}
+      {/* Main Content Area: Simple Guided iPhone Field Session vs Detailed Laptop Studio */}
       <main
         className={
           isIPhone
@@ -799,37 +1217,93 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             : 'flex-1 max-w-[1440px] w-full mx-auto p-3 sm:p-5 lg:p-6'
         }
       >
-        <TrainingScreen
-          drills={drills}
-          onUpdateDrills={handleUpdateDrills}
-          trainingState={trainingState}
-          onUpdateTrainingState={handleUpdateTrainingState}
-          onNavigateToJarvis={effectiveSwitchApp ? () => effectiveSwitchApp('app') : undefined}
-          apiKeys={apiKeys}
-          embeddedInPortal={true}
-          players={teamPlayers}
-          teamId={activeTeamId}
-          teamName={activeTeamProfile?.name}
-          coachName={userName}
-          trainingLogs={trainingLogs}
-          onSaveTrainingLogs={handleSaveTrainingLogs}
-          onSyncPlayerCombine={handleSyncPlayerCombine}
-          iphoneFocusMode={isIPhone ? iphoneMode : undefined}
-          iphoneStandalone={isIPhone}
-          onRequestIphonePlan={
-            isIPhone
-              ? () => {
-                  handleUpdateTrainingState({ ...trainingState, view: 'plans' });
-                  setIphoneMode('plan');
+        {isIPhone && iphoneMode === 'live' ? (
+          <>
+            <MobileFieldSession
+              drills={drills}
+              trainingState={trainingState}
+              onUpdateTrainingState={handleUpdateTrainingState}
+              players={teamPlayers}
+              teamId={activeTeamId}
+              teamName={activeTeamProfile?.name}
+              coachName={userName}
+              trainingLogs={trainingLogs}
+              onSaveTrainingLogs={handleSaveTrainingLogs}
+              onSyncPlayerCombine={handleSyncPlayerCombine}
+              activeEvent={selectedWelcomeEvent}
+              onBackToWelcome={() => setShowWelcomeScreen(true)}
+              onOpenPlanEditor={() => {
+                handleUpdateTrainingState({ ...trainingState, view: 'plans' });
+                setIphoneMode('plan');
+              }}
+              onOpenAdvancedRecorder={(category) => {
+                setAdvancedIphoneCategory(category);
+                setShowAdvancedIphoneRecorder(true);
+              }}
+            />
+            {showAdvancedIphoneRecorder && (
+              <LiveTrainingModal
+                isOpen={true}
+                inlineScreen={false}
+                onClose={() => setShowAdvancedIphoneRecorder(false)}
+                teamId={activeTeamId}
+                teamName={activeTeamProfile?.name}
+                coachName={userName}
+                players={teamPlayers}
+                drills={drills}
+                trainingState={trainingState}
+                logs={trainingLogs}
+                onSaveLogs={handleSaveTrainingLogs}
+                onSyncPlayerCombine={handleSyncPlayerCombine}
+                initialContext={
+                  advancedIphoneCategory ? { category: advancedIphoneCategory } : undefined
                 }
-              : undefined
-          }
-          onBackToIphoneLive={isIPhone ? () => setIphoneMode('live') : undefined}
-          iphoneHeaderSlot={iphoneHeaderSlot}
-        />
+              />
+            )}
+          </>
+        ) : (
+          <TrainingScreen
+            drills={drills}
+            onUpdateDrills={handleUpdateDrills}
+            trainingState={trainingState}
+            onUpdateTrainingState={handleUpdateTrainingState}
+            onNavigateToJarvis={effectiveSwitchApp ? () => effectiveSwitchApp('app') : undefined}
+            apiKeys={apiKeys}
+            embeddedInPortal={true}
+            players={teamPlayers}
+            teamId={activeTeamId}
+            teamName={activeTeamProfile?.name}
+            coachName={userName}
+            trainingLogs={trainingLogs}
+            onSaveTrainingLogs={handleSaveTrainingLogs}
+            onSyncPlayerCombine={handleSyncPlayerCombine}
+            liveRecorderTrigger={liveRecorderTrigger}
+            iphoneFocusMode={isIPhone ? iphoneMode : undefined}
+            iphoneStandalone={isIPhone}
+            onRequestIphonePlan={
+              isIPhone
+                ? () => {
+                    handleUpdateTrainingState({ ...trainingState, view: 'plans' });
+                    setIphoneMode('plan');
+                  }
+                : undefined
+            }
+            onBackToIphoneLive={isIPhone ? () => setIphoneMode('live') : undefined}
+            iphoneHeaderSlot={iphoneHeaderSlot}
+          />
+        )}
       </main>
 
-      {/* Practice Timer On-Screen Modal / HUD */}
+      {/* Footer (desktop & iPad only) */}
+      {!isIPhone && (
+        <footer className="bg-white border-t border-slate-200 py-3.5 text-center text-xs text-slate-600 font-medium">
+          InterchangeIQ Training Planner &bull; Tactical Drills, Strength & Athlete Progression
+        </footer>
+      )}
+        </>
+      )}
+
+      {/* Practice Timer On-Screen Modal / HUD (Accessible from Welcome & Studio) */}
       {showPracticeClock && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-6 text-center">
@@ -847,10 +1321,8 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                   {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
                 <button
-                  onClick={() => {
-                    setShowPracticeClock(false);
-                    setPracticeTimerRunning(false);
-                  }}
+                  onClick={() => setShowPracticeClock(false)}
+                  title="Minimize Timer"
                   className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -860,45 +1332,76 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
 
             {/* Drill Info */}
             <div className="space-y-1">
-              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">Current Drill</span>
-              <h3 className="text-2xl font-black text-white">{activeDrill?.title || 'Tactical Drill'}</h3>
-              <p className="text-xs text-sky-300 font-semibold">{activeDrill?.cat} &bull; {activeDrill?.players}</p>
+              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                {practiceTimerSubtitle || 'Current Drill'}
+              </span>
+              <h3 className="text-2xl font-black text-white">
+                {practiceTimerTitle || activeDrill?.title || 'Tactical Drill'}
+              </h3>
+              {activeDrill && (
+                <p className="text-xs text-sky-300 font-semibold">
+                  {activeDrill.cat} &bull; {activeDrill.players}
+                </p>
+              )}
             </div>
 
             {/* Digital Timer Display */}
-            <div className="py-6 bg-slate-950 rounded-2xl border border-slate-800 shadow-inner">
+            <div className="py-6 bg-slate-950 rounded-2xl border border-slate-800 shadow-inner space-y-2">
               <div className="text-6xl sm:text-7xl font-mono tabular-nums font-black text-amber-400 tracking-wider">
-                {Math.floor(practiceSecondsLeft / 60).toString().padStart(2, '0')}:
-                {(practiceSecondsLeft % 60).toString().padStart(2, '0')}
+                {formatCountdownClock(practiceSecondsLeft)}
               </div>
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest block mt-2">
+              <span className="text-xs font-bold text-slate-300 uppercase tracking-widest block">
                 {practiceTimerRunning ? 'Drill in progress' : 'Timer paused'}
               </span>
+              {lockScreenSupported && practiceTimerSessionActive && (
+                <span className="text-[11px] font-bold text-emerald-400 block">
+                  Visible on iPhone Lock Screen · Tap ⏸ to Pause or ⏭ to End
+                </span>
+              )}
             </div>
 
-            {/* Controls */}
-            <div className="flex items-center justify-center gap-3">
+            {/* Controls: Pause / Resume, Reset, End */}
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
-                onClick={() => setPracticeTimerRunning(!practiceTimerRunning)}
-                className={`px-6 py-3 rounded-2xl font-black text-sm flex items-center gap-2 shadow-lg transition cursor-pointer ${
+                onClick={() => pauseOrResumePracticeTimer()}
+                className={`px-5 py-3 rounded-2xl font-black text-sm flex items-center gap-2 shadow-lg transition cursor-pointer ${
                   practiceTimerRunning
                     ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                     : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                 }`}
               >
                 {practiceTimerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{practiceTimerRunning ? 'Pause Drill' : 'Start Drill'}</span>
+                <span>{practiceTimerRunning ? 'Pause' : 'Start / Resume'}</span>
               </button>
 
               <button
                 onClick={() => {
+                  const resetSec = practiceTotalSeconds || (activeDrill?.mins || 10) * 60;
+                  practiceTargetEndMsRef.current = null;
                   setPracticeTimerRunning(false);
-                  setPracticeSecondsLeft((activeDrill?.mins || 10) * 60);
+                  setPracticeSecondsLeft(resetSec);
+                  if (practiceTimerSessionActive) {
+                    void updateLockScreenTimer({
+                      title: practiceTimerTitle,
+                      subtitle: formatLockScreenSubtitle(false, practiceTimerSubtitle),
+                      totalSeconds: resetSec,
+                      remainingSeconds: resetSec,
+                      running: false,
+                    });
+                  }
                 }}
                 className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-black text-sm flex items-center gap-2 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Reset</span>
+              </button>
+
+              <button
+                onClick={() => endPracticeTimer(true)}
+                className="px-4 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm flex items-center gap-2 transition cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>End</span>
               </button>
             </div>
 
@@ -915,13 +1418,6 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             )}
           </div>
         </div>
-      )}
-
-      {/* Footer (desktop & iPad only) */}
-      {!isIPhone && (
-        <footer className="bg-white border-t border-slate-200 py-3.5 text-center text-xs text-slate-600 font-medium">
-          InterchangeIQ Training Planner &bull; Tactical Drills, Strength & Athlete Progression
-        </footer>
       )}
     </div>
   );

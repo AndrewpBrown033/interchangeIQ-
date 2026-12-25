@@ -49,6 +49,7 @@ interface LoginScreenProps {
   defaultUserName: string;
   isDebugEnabled?: boolean;
   onBackToChooser?: () => void;
+  onOpenTrainingMockups?: () => void;
   portal?: 'gameday' | 'training';
 }
 
@@ -57,6 +58,7 @@ export default function LoginScreen({
   defaultUserName,
   isDebugEnabled = false,
   onBackToChooser,
+  onOpenTrainingMockups,
   portal,
 }: LoginScreenProps) {
   const detectedFlavor = getAppFlavor();
@@ -891,6 +893,16 @@ export default function LoginScreen({
             )}
 
           </form>
+        )}
+
+        {onOpenTrainingMockups && (
+          <button
+            type="button"
+            onClick={onOpenTrainingMockups}
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-extrabold transition cursor-pointer"
+          >
+            Preview Simple Mobile vs Detailed Laptop UX Mockups
+          </button>
         )}
 
         {/* Footer */}
