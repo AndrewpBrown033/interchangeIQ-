@@ -6,6 +6,7 @@ import {
   FieldViewMode,
   DiagramSpec,
   Player,
+  TrainingCalendarEvent,
   TrainingSessionLog,
   LiveActivityCategory,
 } from '../types';
@@ -17,6 +18,7 @@ import LiveTrainingModal from './LiveTrainingModal';
 import SquadLoadMatrixCard from './SquadLoadMatrixCard';
 import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
 import { isIPhoneDevice } from '../utils/deviceDetection';
+import { formatEventDateLabel, formatTime12h, getTodayDateStr, getUpcomingTrainingEvents } from '../utils/trainingEvents';
 import {
   addLockScreenTimerCommandListener,
   computeRemainingSecondsFromTarget,
@@ -66,7 +68,8 @@ import {
   SlidersHorizontal,
   RefreshCw,
   Timer,
-  Square
+  Square,
+  Minus
 } from 'lucide-react';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
@@ -121,6 +124,7 @@ interface TrainingScreenProps {
     yoyoLevel?: string;
     note?: string;
   }) => void;
+  upcomingEvents?: TrainingCalendarEvent[];
   liveRecorderTrigger?: number;
   iphoneFocusMode?: 'live' | 'plan';
   onRequestIphonePlan?: () => void;
@@ -144,6 +148,7 @@ export default function TrainingScreen({
   trainingLogs,
   onSaveTrainingLogs,
   onSyncPlayerCombine,
+  upcomingEvents = [],
   liveRecorderTrigger = 0,
   iphoneFocusMode,
   onRequestIphonePlan,
@@ -156,6 +161,8 @@ export default function TrainingScreen({
   const [isDrillSaved, setIsDrillSaved] = useState(false);
   const [editingDrill, setEditingDrill] = useState<Drill | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [studioLibCat, setStudioLibCat] = useState<string>('All');
+  const [timelineSectionTab, setTimelineSectionTab] = useState<'all' | 'load' | 'schedule'>('all');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
   const [regeneratedBanner, setRegeneratedBanner] = useState<boolean>(false);
 
@@ -859,7 +866,59 @@ export default function TrainingScreen({
     return matchesCat && matchesSearch;
   });
 
-  const activePlan = trainingState.plans.find((p) => p.id === trainingState.activePlanId) || null;
+  const activePlan =
+    trainingState.plans.find((p) => p.id === trainingState.activePlanId) ||
+    trainingState.plans[0] ||
+    null;
+
+  const studioLibraryDrills = drills.filter(
+    (d) => studioLibCat === 'All' || (d.cat || 'General') === studioLibCat
+  );
+
+  const studioPlanDrills = activePlan
+    ? activePlan.drills
+        .map((id, planIdx) => {
+          const found = drills.find((d) => d.id === id);
+          return found ? { drill: found, planIdx } : null;
+        })
+        .filter((item): item is { drill: Drill; planIdx: number } => Boolean(item))
+    : [];
+
+  const studioPlanTotalMins = studioPlanDrills.reduce((sum, item) => sum + (item.drill.mins || 0), 0);
+
+  const nextScheduledEvent = React.useMemo(() => {
+    const todayStr = getTodayDateStr();
+    return getUpcomingTrainingEvents(upcomingEvents, todayStr).upcoming[0] || null;
+  }, [upcomingEvents]);
+
+  const handleAdjustDrillMins = (drillId: string, delta: number) => {
+    onUpdateDrills(
+      drills.map((d) =>
+        d.id === drillId
+          ? { ...d, mins: Math.max(5, Math.min(60, (d.mins || 10) + delta)) }
+          : d
+      )
+    );
+  };
+
+  const handleAddToPlanInStudio = (drillId: string) => {
+    if (!activePlan) {
+      const newPlanId = `tp-${Date.now()}`;
+      onUpdateTrainingState({
+        ...trainingState,
+        plans: [...trainingState.plans, { id: newPlanId, name: 'Training Session 1', drills: [drillId] }],
+        activePlanId: newPlanId,
+      });
+      return;
+    }
+    if (activePlan.drills.includes(drillId)) return;
+    onUpdateTrainingState({
+      ...trainingState,
+      plans: trainingState.plans.map((p) =>
+        p.id === activePlan.id ? { ...p, drills: [...p.drills, drillId] } : p
+      ),
+    });
+  };
 
   const handleOpenAddDrill = () => {
     setEditingDrill(null);
@@ -1778,16 +1837,95 @@ export default function TrainingScreen({
         </div>
       )}
 
-      {/* VIEW 2: INTERACTIVE DRILL STUDIO (VIEWER) - Unified Blueprint Stage */}
+      {/* VIEW 2: INTERACTIVE DRILL STUDIO (VIEWER) - 3-Pane Desktop Studio & Plan Builder */}
       {trainingState.view === 'viewer' && activeDrill && (
         <div className="space-y-6">
           <div
-            className={`grid grid-cols-1 gap-6 items-start ${
+            className={`grid grid-cols-1 gap-5 items-start ${
               isStudioSidebarCollapsed ? 'xl:grid-cols-1' : 'xl:grid-cols-12'
             }`}
           >
-            {/* Left Zone (~60%): Dark Blueprint Pitch Stage + Stepper */}
-            <div className={isStudioSidebarCollapsed ? 'space-y-3.5' : 'xl:col-span-7 space-y-3.5'}>
+            {/* LEFT PANE (3 cols on xl): Quick Drill Library */}
+            {!isStudioSidebarCollapsed && (
+              <aside className="xl:col-span-3 bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden hidden xl:flex flex-col">
+                <div className="px-4 py-3.5 bg-slate-50/90 border-b border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                        Drill Library
+                      </h3>
+                      <span className="text-[11px] font-mono tabular-nums text-slate-500 font-bold">
+                        {studioLibraryDrills.length} of {drills.length} drills
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenAddDrill}
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>New</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1">
+                    {categories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setStudioLibCat(cat)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          studioLibCat === cat
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
+                  {studioLibraryDrills.map((d) => {
+                    const isSelected = d.id === activeDrill.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateTrainingState({
+                            ...trainingState,
+                            activeId: d.id,
+                            step: 0,
+                          })
+                        }
+                        className={`w-full px-4 py-3 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-50 border-l-4 border-emerald-600'
+                            : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-slate-900 truncate">
+                            {d.title}
+                          </span>
+                          <span className="text-xs font-mono tabular-nums font-bold text-slate-600 shrink-0">
+                            {d.mins}m
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                          {d.cat} · {d.players}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
+
+            {/* CENTER PANE (6 cols on xl): Dark Blueprint Pitch Stage + Stepper + Coaching Details */}
+            <div className={isStudioSidebarCollapsed ? 'space-y-4' : 'xl:col-span-6 space-y-4'}>
               <div className="bg-[#0B1324] rounded-3xl border border-slate-800 overflow-hidden shadow-lg">
                 {/* Stage Header Bar (matches StrengthMovementDiagram) */}
                 <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap">
@@ -2494,11 +2632,9 @@ export default function TrainingScreen({
                   />
                 </div>
               )}
-            </div>
 
-            {/* Right Zone (~40%): Football Drill Prescription, Countdown Timer & Clickable Step Cards */}
-            {!isStudioSidebarCollapsed && (
-              <div className="xl:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+              {/* Coaching Prescription, Sequence Steps & Built-In Timer (Below Pitch Stage inside Center Pane) */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
@@ -2733,11 +2869,173 @@ export default function TrainingScreen({
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* RIGHT PANE (3 cols on xl): Active Session Plan Builder & Calendar Sync */}
+            {!isStudioSidebarCollapsed && (
+              <aside className="xl:col-span-3 bg-white rounded-3xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
+                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                      Session Plan Builder
+                    </div>
+                    <h4 className="text-sm font-black text-slate-900 truncate mt-0.5">
+                      {activePlan?.name || 'No Plan Selected'}
+                    </h4>
+                  </div>
+                  <span className="font-mono tabular-nums text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg shrink-0">
+                    {studioPlanTotalMins}m
+                  </span>
+                </div>
+
+                {trainingState.plans.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Switch Active Plan
+                    </label>
+                    <select
+                      value={activePlan?.id || ''}
+                      onChange={(e) =>
+                        onUpdateTrainingState({
+                          ...trainingState,
+                          activePlanId: e.target.value,
+                        })
+                      }
+                      className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 cursor-pointer outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {trainingState.plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.drills.length} drills)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Active Plan Drills List with Live ± Duration Adjustment */}
+                <div className="divide-y divide-slate-100 border-t border-b border-slate-200">
+                  {studioPlanDrills.length === 0 ? (
+                    <div className="py-5 text-center text-xs text-slate-500 font-medium">
+                      No drills in this plan yet. Add the active drill below.
+                    </div>
+                  ) : (
+                    studioPlanDrills.map(({ drill: planDrill, planIdx }) => {
+                      const isCurrent = planDrill.id === activeDrill.id;
+                      return (
+                        <div
+                          key={`${planDrill.id}-${planIdx}`}
+                          className={`py-2.5 flex items-center justify-between gap-2 ${
+                            isCurrent ? 'bg-emerald-50/60 -mx-2 px-2 rounded-xl' : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateTrainingState({
+                                ...trainingState,
+                                activeId: planDrill.id,
+                                step: 0,
+                              })
+                            }
+                            className="min-w-0 flex-1 text-left cursor-pointer"
+                          >
+                            <div className="text-xs font-extrabold text-slate-900 truncate">
+                              {planIdx + 1}. {planDrill.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">{planDrill.cat}</div>
+                          </button>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustDrillMins(planDrill.id, -5)}
+                              className="w-6 h-6 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+                              title="Decrease 5m"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-9 text-center font-mono tabular-nums text-xs font-bold text-slate-900">
+                              {planDrill.mins}m
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustDrillMins(planDrill.id, 5)}
+                              className="w-6 h-6 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+                              title="Increase 5m"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!activePlan) return;
+                                const updatedPlans = trainingState.plans.map((p) => {
+                                  if (p.id !== activePlan.id) return p;
+                                  const next = [...p.drills];
+                                  next.splice(planIdx, 1);
+                                  return { ...p, drills: next };
+                                });
+                                onUpdateTrainingState({ ...trainingState, plans: updatedPlans });
+                              }}
+                              className="w-6 h-6 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                              title="Remove from plan"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {(!activePlan || !activePlan.drills.includes(activeDrill.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => handleAddToPlanInStudio(activeDrill.id)}
+                      className="w-full min-h-[38px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Active Drill to Plan</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdateTrainingState({ ...trainingState, view: 'plans' })}
+                    className="w-full min-h-[36px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition"
+                  >
+                    Manage All Plans
+                  </button>
+                </div>
+
+                {/* Calendar Sync Block */}
+                <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between font-bold text-slate-800">
+                    <span>Calendar Sync</span>
+                    <span className="font-mono tabular-nums text-emerald-700">
+                      {nextScheduledEvent
+                        ? `${formatEventDateLabel(nextScheduledEvent.date, getTodayDateStr())} · ${formatTime12h(
+                            nextScheduledEvent.startTime
+                          )}`
+                        : 'Live Ready'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    {nextScheduledEvent
+                      ? `${nextScheduledEvent.title}${
+                          nextScheduledEvent.location ? ` at ${nextScheduledEvent.location}` : ''
+                        } — updates here sync straight to the simple iPhone view.`
+                      : 'Changes made here sync straight to the simple iPhone view for training night.'}
+                  </p>
+                </div>
+              </aside>
             )}
           </div>
 
-          {/* Football Drills Quick Switcher List (matches Strength schedule table) */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          {/* Football Drills Quick Switcher List (shown below studio on <xl tablets/screens where left pane isn't pinned) */}
+          <div className="xl:hidden bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <h4 className="text-sm font-black text-slate-900">Football Drill Roster</h4>
@@ -3056,33 +3354,65 @@ export default function TrainingScreen({
       {/* VIEW 4: GIRLS U/12 - U/16 SPEED & VERTICAL STRENGTH PROGRAM */}
       {trainingState.view === 'strength' && <StrengthProgramView />}
 
-      {/* VIEW 5: GIRLS TRAINING PLAN TIMELINE VISUALIZATION */}
+      {/* VIEW 5: GIRLS TRAINING PLAN TIMELINE & SQUAD LOAD MATRIX */}
       {trainingState.view === 'timeline' && (
         <div className="space-y-6">
-          <GirlsTrainingTimeline
-            drills={drills}
-            trainingState={trainingState}
-            onOpenFootballDrill={(drillId) =>
-              onUpdateTrainingState({
-                ...trainingState,
-                view: 'viewer',
-                activeId: drillId,
-                step: 0,
-              })
-            }
-            onOpenStrengthView={() =>
-              onUpdateTrainingState({
-                ...trainingState,
-                view: 'strength',
-              })
-            }
-          />
           {effectiveIphoneMode === 'desktop' && (
-            <SquadLoadMatrixCard
-              players={players}
-              trainingLogs={resolvedTrainingLogs}
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl">
+                {([
+                  { id: 'all', label: 'All Analytics & Schedule' },
+                  { id: 'load', label: 'Squad Load & Testing Matrix' },
+                  { id: 'schedule', label: 'Weekly & 6-Week Curve' },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTimelineSectionTab(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                      timelineSectionTab === tab.id
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {effectiveIphoneMode === 'desktop' &&
+            (timelineSectionTab === 'all' || timelineSectionTab === 'load') && (
+              <SquadLoadMatrixCard
+                players={players}
+                trainingLogs={resolvedTrainingLogs}
+                drills={drills}
+                trainingState={trainingState}
+                upcomingEvents={upcomingEvents}
+              />
+            )}
+
+          {(effectiveIphoneMode !== 'desktop' ||
+            timelineSectionTab === 'all' ||
+            timelineSectionTab === 'schedule') && (
+            <GirlsTrainingTimeline
               drills={drills}
               trainingState={trainingState}
+              onOpenFootballDrill={(drillId) =>
+                onUpdateTrainingState({
+                  ...trainingState,
+                  view: 'viewer',
+                  activeId: drillId,
+                  step: 0,
+                })
+              }
+              onOpenStrengthView={() =>
+                onUpdateTrainingState({
+                  ...trainingState,
+                  view: 'strength',
+                })
+              }
             />
           )}
         </div>

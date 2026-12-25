@@ -61,6 +61,7 @@ interface MobileFieldSessionProps {
   }) => void;
   activeEvent?: TrainingCalendarEvent | null;
   initialTab?: 'drill' | 'log' | 'plan';
+  autoStartTimerKey?: number;
   onBackToWelcome: () => void;
   onOpenPlanEditor: () => void;
   onOpenAdvancedRecorder: (category?: LiveActivityCategory) => void;
@@ -86,12 +87,17 @@ export default function MobileFieldSession({
   onSyncPlayerCombine,
   activeEvent,
   initialTab = 'drill',
+  autoStartTimerKey = 0,
   onBackToWelcome,
   onOpenPlanEditor,
   onOpenAdvancedRecorder,
 }: MobileFieldSessionProps) {
   const [activeTab, setActiveTab] = useState<'drill' | 'log' | 'plan'>(initialTab);
   const lockScreenSupported = useMemo(() => isLockScreenTimerSupported(), []);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Resolve drills for active plan (or full drill library fallback)
   const activePlan = useMemo(
@@ -137,6 +143,27 @@ export default function MobileFieldSession({
     setTimerTotalSec(preset);
     setTimerRemainingSec(preset);
   }, [currentDrill?.id, currentDrill?.mins, timerRunning, timerSessionActive]);
+
+  // Auto-start countdown & lock-screen sync when launched from Watch/Timer CTA on Welcome
+  const lastAutoStartKeyRef = useRef<number>(0);
+  useEffect(() => {
+    if (!autoStartTimerKey || autoStartTimerKey === lastAutoStartKeyRef.current) return;
+    lastAutoStartKeyRef.current = autoStartTimerKey;
+    const total = Math.max(60, (currentDrill?.mins || 10) * 60);
+    targetEndMsRef.current = computeTargetEndTimeMs(total);
+    setTimerTotalSec(total);
+    setTimerRemainingSec(total);
+    setTimerRunning(true);
+    setTimerSessionActive(true);
+    setActiveTab('drill');
+    void startLockScreenTimer({
+      title: currentDrill?.title || activeEvent?.title || 'Field Drill',
+      subtitle: formatLockScreenSubtitle(true, activePlan?.name || teamName || 'InterchangeIQ Training'),
+      totalSeconds: total,
+      remainingSeconds: total,
+      running: true,
+    });
+  }, [autoStartTimerKey, currentDrill?.mins, currentDrill?.title, activeEvent?.title, activePlan?.name, teamName]);
 
   // Wall-clock tick while running
   useEffect(() => {

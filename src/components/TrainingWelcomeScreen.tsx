@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -61,7 +62,7 @@ interface TrainingWelcomeScreenProps {
   onStartFromEvent: (event: TrainingCalendarEvent, mode: 'session' | 'timer') => void;
   onSelectPlan: (planId: string, mode: 'session' | 'studio' | 'timer') => void;
   onQuickOpen: (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline') => void;
-  onOpenUxMockups?: () => void;
+  onOpenMobileTab?: (tab: 'drill' | 'log', autoStartTimer?: boolean) => void;
   onSwitchApp?: (app: 'chooser' | 'app' | 'training') => void;
   onLogout: () => void;
   isIPhone?: boolean;
@@ -96,7 +97,7 @@ export default function TrainingWelcomeScreen({
   onStartFromEvent,
   onSelectPlan,
   onQuickOpen,
-  onOpenUxMockups,
+  onOpenMobileTab,
   onSwitchApp,
   onLogout,
   isIPhone = false,
@@ -234,6 +235,27 @@ export default function TrainingWelcomeScreen({
             )}
             <button
               type="button"
+              onClick={() => {
+                if (activeTimerSummary) {
+                  activeTimerSummary.onOpen();
+                } else if (onOpenMobileTab) {
+                  onOpenMobileTab('drill', true);
+                } else if (heroEvent) {
+                  onStartFromEvent(heroEvent, 'timer');
+                }
+              }}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                activeTimerSummary?.running
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+              }`}
+              title="Open Watch & Lock-Screen Timer"
+              aria-label="Watch & Lock-Screen Timer"
+            >
+              <Watch className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={onLogout}
               className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 flex items-center justify-center cursor-pointer transition"
               title="Sign Out"
@@ -243,7 +265,7 @@ export default function TrainingWelcomeScreen({
           </div>
         </header>
 
-        <main className="px-4 py-4 space-y-4 flex-1 max-w-md w-full mx-auto">
+        <main className="px-4 py-4 pb-24 space-y-4 flex-1 max-w-md w-full mx-auto">
           {activeTimerSummary && (
             <button
               type="button"
@@ -640,19 +662,51 @@ export default function TrainingWelcomeScreen({
               </>
             )}
           </section>
-
-          {onOpenUxMockups && (
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={onOpenUxMockups}
-                className="text-xs font-bold text-slate-500 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
-              >
-                View UX Mockups
-              </button>
-            </div>
-          )}
         </main>
+
+        {/* 3-Tab Simple Mobile Bottom Nav */}
+        <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+          <div className="max-w-md mx-auto grid grid-cols-3 h-16">
+            <button
+              type="button"
+              onClick={() => setMobilePanel('none')}
+              className="flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-emerald-700 cursor-pointer"
+            >
+              <CalendarDays className="w-5 h-5" />
+              <span>Today</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenMobileTab) {
+                  onOpenMobileTab('drill', false);
+                } else {
+                  onQuickOpen('live');
+                }
+              }}
+              className="flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <Clock className="w-5 h-5" />
+              <span>Timer</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenMobileTab) {
+                  onOpenMobileTab('log', false);
+                } else {
+                  onQuickOpen('live');
+                }
+              }}
+              className="flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <Activity className="w-5 h-5" />
+              <span>Log</span>
+            </button>
+          </div>
+        </nav>
       </div>
     );
   }
@@ -693,17 +747,6 @@ export default function TrainingWelcomeScreen({
                 </option>
               ))}
             </select>
-          )}
-          {onOpenUxMockups && (
-            <button
-              type="button"
-              onClick={onOpenUxMockups}
-              className="px-3 min-h-[40px] rounded-xl bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0"
-              title="Preview Simple Mobile & Detailed Laptop UX Mockups"
-            >
-              <Compass className="w-3.5 h-3.5 text-emerald-600" />
-              <span>UX Mockups</span>
-            </button>
           )}
           {onSwitchApp && (
             <button

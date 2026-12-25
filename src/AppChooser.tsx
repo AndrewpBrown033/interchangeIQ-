@@ -6,10 +6,9 @@ import { resolveChooserPortalClick } from './utils/authGate';
 
 interface AppChooserProps {
   onSelectApp: (app: 'app' | 'training') => void;
-  onOpenTrainingMockups?: () => void;
 }
 
-export default function AppChooser({ onSelectApp, onOpenTrainingMockups }: AppChooserProps) {
+export default function AppChooser({ onSelectApp }: AppChooserProps) {
   const {
     currentUser,
     authReady,
@@ -80,16 +79,6 @@ export default function AppChooser({ onSelectApp, onOpenTrainingMockups }: AppCh
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          {onOpenTrainingMockups && (
-            <button
-              type="button"
-              onClick={onOpenTrainingMockups}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>UX Mockups</span>
-            </button>
-          )}
           {isAuthenticated ? (
             <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl">
               <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-extrabold">
@@ -244,20 +233,6 @@ export default function AppChooser({ onSelectApp, onOpenTrainingMockups }: AppCh
             </div>
           </div>
         </div>
-
-        {onOpenTrainingMockups && (
-          <div className="max-w-4xl mx-auto flex justify-center">
-            <button
-              type="button"
-              onClick={onOpenTrainingMockups}
-              className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/60 text-slate-800 text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-2 shadow-xs"
-            >
-              <Compass className="w-4 h-4 text-emerald-600" />
-              <span>Preview Simple Mobile vs Detailed Laptop Training UX Mockups</span>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
-            </button>
-          </div>
-        )}
       </main>
 
       <footer className="max-w-6xl w-full mx-auto text-center py-4 border-t border-slate-200 text-xs text-slate-600 font-medium">

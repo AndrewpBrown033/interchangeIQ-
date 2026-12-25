@@ -73,10 +73,9 @@ import {
 
 interface TrainingPlannerAppProps {
   onSwitchApp?: (app: 'chooser' | 'app' | 'training') => void;
-  onOpenUxMockups?: () => void;
 }
 
-export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: TrainingPlannerAppProps) {
+export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppProps) {
   const appFlavor = getAppFlavor();
   const appDisplayName = getAppDisplayName(appFlavor);
   const standalone = isStandaloneFlavor(appFlavor);
@@ -162,6 +161,8 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
   // iPhone-only Live Session default mode (explicitly excludes iPads and desktop)
   const isIPhone = useMemo(() => isIPhoneDevice(), []);
   const [iphoneMode, setIphoneMode] = useState<'live' | 'plan'>('live');
+  const [mobileSessionTab, setMobileSessionTab] = useState<'drill' | 'log' | 'plan'>('drill');
+  const [mobileAutoStartTimerKey, setMobileAutoStartTimerKey] = useState<number>(0);
   const [selectedWelcomeEvent, setSelectedWelcomeEvent] = useState<TrainingCalendarEvent | null>(null);
   const [showAdvancedIphoneRecorder, setShowAdvancedIphoneRecorder] = useState<boolean>(false);
   const [advancedIphoneCategory, setAdvancedIphoneCategory] = useState<
@@ -777,6 +778,14 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
     });
 
     if (mode === 'timer') {
+      if (isIPhone) {
+        setMobileSessionTab('drill');
+        setMobileAutoStartTimerKey((k) => k + 1);
+        setShowWelcomeScreen(false);
+        setShowAdvancedIphoneRecorder(false);
+        setIphoneMode('live');
+        return;
+      }
       const mins = firstDrill?.mins || event.durationMins || 10;
       launchPracticeTimer({
         title: firstDrill ? firstDrill.title : event.title,
@@ -791,6 +800,7 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
     setShowWelcomeScreen(false);
     setShowAdvancedIphoneRecorder(false);
     if (isIPhone) {
+      setMobileSessionTab('drill');
       setIphoneMode('live');
     } else {
       setLiveRecorderTrigger((c) => c + 1);
@@ -810,6 +820,13 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
     });
 
     if (mode === 'timer') {
+      if (isIPhone) {
+        setMobileSessionTab('drill');
+        setMobileAutoStartTimerKey((k) => k + 1);
+        setShowWelcomeScreen(false);
+        setIphoneMode('live');
+        return;
+      }
       launchPracticeTimer({
         title: firstDrill?.title || chosenPlan?.name || 'Training Plan Drill',
         subtitle: chosenPlan?.name || 'Training Plan',
@@ -822,6 +839,7 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
 
     setShowWelcomeScreen(false);
     if (isIPhone) {
+      setMobileSessionTab('drill');
       setIphoneMode(mode === 'session' ? 'live' : 'plan');
     }
   };
@@ -830,6 +848,7 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
     setShowWelcomeScreen(false);
     if (target === 'live') {
       if (isIPhone) {
+        setMobileSessionTab('drill');
         setIphoneMode('live');
       } else {
         setLiveRecorderTrigger((c) => c + 1);
@@ -847,6 +866,16 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
     if (isIPhone) {
       setIphoneMode('plan');
     }
+  };
+
+  const handleOpenMobileTab = (tab: 'drill' | 'log', autoStartTimer = false) => {
+    setMobileSessionTab(tab);
+    if (autoStartTimer) {
+      setMobileAutoStartTimerKey((k) => k + 1);
+    }
+    setShowWelcomeScreen(false);
+    setShowAdvancedIphoneRecorder(false);
+    setIphoneMode('live');
   };
 
   const iphoneHeaderSlot = isIPhone ? (
@@ -936,7 +965,7 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
           onStartFromEvent={handleWelcomeStartFromEvent}
           onSelectPlan={handleWelcomeSelectPlan}
           onQuickOpen={handleWelcomeQuickOpen}
-          onOpenUxMockups={onOpenUxMockups}
+          onOpenMobileTab={isIPhone ? handleOpenMobileTab : undefined}
           onSwitchApp={effectiveSwitchApp}
           onLogout={handleLogout}
           isIPhone={isIPhone}
@@ -1088,18 +1117,6 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
               </span>
             </button>
 
-            {onOpenUxMockups && (
-              <button
-                type="button"
-                onClick={onOpenUxMockups}
-                title="Preview Simple Mobile vs Detailed Laptop UX Mockups"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Compass className="w-3.5 h-3.5" />
-                <span>UX Mockups</span>
-              </button>
-            )}
-
             {/* Print / Export */}
             <button
               onClick={handlePrintSession}
@@ -1231,6 +1248,8 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
               onSaveTrainingLogs={handleSaveTrainingLogs}
               onSyncPlayerCombine={handleSyncPlayerCombine}
               activeEvent={selectedWelcomeEvent}
+              initialTab={mobileSessionTab}
+              autoStartTimerKey={mobileAutoStartTimerKey}
               onBackToWelcome={() => setShowWelcomeScreen(true)}
               onOpenPlanEditor={() => {
                 handleUpdateTrainingState({ ...trainingState, view: 'plans' });
@@ -1277,6 +1296,7 @@ export default function TrainingPlannerApp({ onSwitchApp, onOpenUxMockups }: Tra
             trainingLogs={trainingLogs}
             onSaveTrainingLogs={handleSaveTrainingLogs}
             onSyncPlayerCombine={handleSyncPlayerCombine}
+            upcomingEvents={trainingEvents}
             liveRecorderTrigger={liveRecorderTrigger}
             iphoneFocusMode={isIPhone ? iphoneMode : undefined}
             iphoneStandalone={isIPhone}

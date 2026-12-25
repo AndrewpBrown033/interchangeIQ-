@@ -1,12 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import type { Drill, Player, TrainingSessionLog, TrainingState } from '../types';
+import type {
+  Drill,
+  Player,
+  TrainingCalendarEvent,
+  TrainingSessionLog,
+  TrainingState,
+} from '../types';
+import { formatEventDateLabel, getTodayDateStr, getUpcomingTrainingEvents } from '../utils/trainingEvents';
 
 interface SquadLoadMatrixCardProps {
   players: Player[];
   trainingLogs: TrainingSessionLog[];
   drills: Drill[];
   trainingState: TrainingState;
+  upcomingEvents?: TrainingCalendarEvent[];
 }
 
 export default function SquadLoadMatrixCard({
@@ -14,6 +22,7 @@ export default function SquadLoadMatrixCard({
   trainingLogs,
   drills,
   trainingState,
+  upcomingEvents = [],
 }: SquadLoadMatrixCardProps) {
   const [search, setSearch] = useState('');
 
@@ -53,6 +62,23 @@ export default function SquadLoadMatrixCard({
       pct: Math.round((e.mins / maxMins) * 100),
     }));
   }, [activePlan, drills]);
+
+  const scheduledLoad = useMemo(() => {
+    const todayStr = getTodayDateStr();
+    const { upcoming } = getUpcomingTrainingEvents(upcomingEvents, todayStr);
+    const slice = upcoming.slice(0, 4);
+    const totalMins = slice.reduce((acc, ev) => acc + (ev.durationMins || 0), 0);
+    const maxMins = Math.max(1, ...slice.map((ev) => ev.durationMins || 0));
+    return {
+      totalMins,
+      rows: slice.map((ev) => ({
+        id: ev.id,
+        label: `${formatEventDateLabel(ev.date, todayStr)} · ${ev.title}`,
+        mins: ev.durationMins || 0,
+        pct: Math.round(((ev.durationMins || 0) / maxMins) * 100),
+      })),
+    };
+  }, [upcomingEvents]);
 
   const playerRowData = useMemo(() => {
     const entriesByPlayer: Record<string, number> = {};
@@ -154,6 +180,33 @@ export default function SquadLoadMatrixCard({
               ))
             )}
           </div>
+
+          {scheduledLoad.rows.length > 0 && (
+            <div className="border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  Upcoming Scheduled Load
+                </h4>
+                <span className="text-xs font-mono tabular-nums text-slate-500">
+                  {scheduledLoad.totalMins}m planned
+                </span>
+              </div>
+              {scheduledLoad.rows.map((row) => (
+                <div key={row.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-bold text-slate-800 truncate">{row.label}</span>
+                    <span className="font-mono tabular-nums text-slate-600 shrink-0">{row.mins}m</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-slate-900"
+                      style={{ width: `${row.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right 7 cols: Searchable Tabular Matrix */}
