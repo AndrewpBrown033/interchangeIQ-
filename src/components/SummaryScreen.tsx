@@ -1,6 +1,24 @@
-import React from 'react';
-import { Player, GameInfo, TeamProfile } from '../types';
-import { ShieldCheck, UserX, Users, Trophy, History, TrendingUp, Landmark, Check, BookOpen, Bot, AlertTriangle } from 'lucide-react';
+import React, { useMemo } from 'react';
+import {
+  BookOpen,
+  Bot,
+  Calendar,
+  Check,
+  ChevronRight,
+  Clock,
+  History,
+  Layers,
+  Play,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  TrendingUp,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import type { GameInfo, Player, Rotation, Score, TeamProfile } from '../types';
+import { PLAYING_TEMPLATES } from '../constants';
+import { isIPhoneDevice } from '../utils/deviceDetection';
 
 interface SummaryScreenProps {
   players: Player[];
@@ -18,6 +36,22 @@ interface SummaryScreenProps {
   isTrainingEnabled?: boolean;
   isGrowthEnabled?: boolean;
   isJarvisEnabled?: boolean;
+  score?: Score;
+  lineup?: Record<string, string>;
+  rotations?: Rotation[];
+  activeTeamProfile?: TeamProfile;
+  isIPhone?: boolean;
+}
+
+function getFriendlyGreeting(): string {
+  const hours = new Date().getHours();
+  if (hours < 12) return 'Good morning';
+  if (hours < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function formatScorePoints(goals: number, behinds: number): number {
+  return goals * 6 + behinds;
 }
 
 export default function SummaryScreen({
@@ -26,7 +60,6 @@ export default function SummaryScreen({
   historyCount,
   cloudRoom,
   userName,
-  role,
   email,
   onNavigate,
   onStartNewGame,
@@ -36,341 +69,598 @@ export default function SummaryScreen({
   isTrainingEnabled = true,
   isGrowthEnabled = true,
   isJarvisEnabled = true,
+  score,
+  lineup = {},
+  rotations = [],
+  activeTeamProfile,
+  isIPhone: isIPhoneProp,
 }: SummaryScreenProps) {
+  const isIPhone = useMemo(() => isIPhoneProp ?? isIPhoneDevice(), [isIPhoneProp]);
+
+  const greeting = getFriendlyGreeting();
+  const firstName = useMemo(() => {
+    const clean = (userName || email || '').trim();
+    if (!clean) return 'Coach';
+    if (clean.includes('@')) return clean.split('@')[0];
+    return clean.split(/\s+/)[0] || 'Coach';
+  }, [userName, email]);
+
   const availablePlayers = players.filter((p) => p.status === 'available');
   const injuredPlayers = players.filter((p) => p.status === 'injured');
   const awayPlayers = players.filter((p) => p.status === 'away');
+  const otherTeamPlayers = players.filter((p) => p.status === 'other_team');
+  const unavailableCount = injuredPlayers.length + awayPlayers.length + otherTeamPlayers.length;
 
-  const getGreeting = () => {
-    const hours = new Date().getHours();
-    if (hours < 12) return 'Good morning';
-    if (hours < 18) return 'Good afternoon';
-    return 'Good evening';
-  };
+  const filledPositions = Object.values(lineup).filter(Boolean).length;
+  const templateId =
+    gameInfo.playingTemplateId || activeTeamProfile?.defaultPlayingTemplateId || '18-a-side';
+  const templateInfo = PLAYING_TEMPLATES[templateId] || PLAYING_TEMPLATES['18-a-side'];
+  const targetFieldCount = templateInfo?.teamSize || 18;
+
+  const pendingRotationsCount = rotations.filter((r) => !r.applied).length;
+  const activeSquads = teams.filter((t) => !t.isInactive);
+
+  const homePoints = score ? formatScorePoints(score.home.goals, score.home.behinds) : 0;
+  const awayPoints = score ? formatScorePoints(score.away.goals, score.away.behinds) : 0;
+  const hasScoreActivity = Boolean(
+    score && (homePoints > 0 || awayPoints > 0 || score.quarter > 1)
+  );
+
+  const matchupTitle = useMemo(() => {
+    if (gameInfo.opponent && gameInfo.team && gameInfo.opponent !== gameInfo.team) {
+      return `${gameInfo.team} vs ${gameInfo.opponent}`;
+    }
+    if (gameInfo.opponent) return `vs ${gameInfo.opponent}`;
+    if (gameInfo.team) return `vs ${gameInfo.team}`;
+    return 'Match Day Lineup';
+  }, [gameInfo.opponent, gameInfo.team]);
+
+  const matchSubline = [
+    gameInfo.round || 'Match Day',
+    gameInfo.date || null,
+    gameInfo.time || null,
+    templateInfo?.shortLabel || null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  if (isIPhone) {
+    return (
+      <div className="space-y-4 max-w-md mx-auto">
+        {/* Clean Mobile Greeting & Team Pill Switcher */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-blue-700 truncate">
+              {cloudRoom || 'Match Operations'}
+            </div>
+            <h1 className="text-xl font-extrabold text-slate-900 tracking-tight truncate">
+              {greeting}, {firstName}
+            </h1>
+          </div>
+          {activeSquads.length > 1 && onSelectTeam && (
+            <select
+              value={activeTeamId || ''}
+              onChange={(e) => onSelectTeam(e.target.value)}
+              className="bg-white border border-slate-200 rounded-xl px-2.5 min-h-[40px] text-xs font-bold text-slate-800 max-w-[130px] truncate cursor-pointer"
+              aria-label="Select Active Squad"
+            >
+              {activeSquads.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {/* SINGLE FOCAL HERO: NEXT / LIVE MATCH */}
+        <section className="rounded-3xl bg-slate-900 text-white p-5 space-y-4 shadow-sm">
+          <div className="space-y-1.5">
+            <div className="text-xs font-bold text-sky-400">
+              {matchSubline}
+            </div>
+            <h2 className="text-xl font-extrabold leading-snug text-white">
+              {matchupTitle}
+            </h2>
+            <p className="text-xs text-slate-300 font-mono tabular-nums">
+              {filledPositions}/{targetFieldCount} on field · {availablePlayers.length} available
+              {hasScoreActivity && score ? ` · Q${score.quarter} ${homePoints}–${awayPoints}` : ''}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('lineup')}
+              className="w-full min-h-[48px] rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>{hasScoreActivity ? 'Resume Live Match' : 'Open Live Match Day'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onStartNewGame}
+              className="w-full min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-sky-400" />
+              <span>New Match Setup</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Clean Unboxed Hairline Navigation List */}
+        <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+          <button
+            type="button"
+            onClick={() => onNavigate('rotations')}
+            className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+                <RefreshCw className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">
+                  Rotations &amp; Plans
+                </div>
+                <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                  {pendingRotationsCount} queued interchange{pendingRotationsCount === 1 ? '' : 's'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('scoring')}
+            className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+                <Trophy className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">
+                  Match Scoreboard
+                </div>
+                <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                  {score
+                    ? `Q${score.quarter} · ${homePoints} (${score.home.goals}.${score.home.behinds}) vs ${awayPoints} (${score.away.goals}.${score.away.behinds})`
+                    : 'Goals, behinds & quarters'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('team')}
+            className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">
+                  Squad &amp; Availability
+                </div>
+                <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                  {availablePlayers.length} available · {unavailableCount} unavailable
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('history')}
+            className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                <History className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">
+                  Match History
+                </div>
+                <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                  {historyCount} saved match{historyCount === 1 ? '' : 'es'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('rules')}
+            className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">
+                  Junior AFL Rules
+                </div>
+                <div className="text-xs text-slate-500 truncate">
+                  Age rules &amp; zone restrictions
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+
+          {isJarvisEnabled && (
+            <button
+              type="button"
+              onClick={() => onNavigate('jarvis')}
+              className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+                  <Bot className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 truncate">
+                    Jarvis Tactical AI
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">
+                    Rotation &amp; lineup recommendations
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-white p-6 rounded-2xl border border-[var(--line)] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-[var(--navy)] tracking-tight">
-            {getGreeting()}, {userName || email || 'Coach'}
-          </h2>
-          <p className="text-xs text-[var(--muted)] font-semibold mt-1">
-            Welcome back to InterchangeIQ — managing {cloudRoom || 'your squad'}
-          </p>
-        </div>
-        <button
-          onClick={onStartNewGame}
-          className="bg-[var(--green)] text-white px-4 py-2.5 rounded-xl font-bold text-xs hover:opacity-95 transition shadow-sm cursor-pointer"
-        >
-          New Game Line Up
-        </button>
-      </div>
-
-      {/* Squad / Team Select Toggle Tab Bar */}
-      {teams && teams.length > 0 && onSelectTeam && (() => {
-        const activeSquads = teams.filter((t) => !t.isInactive);
-        if (activeSquads.length === 0) return null;
-        
-        return (
-          <div className="bg-white p-5 rounded-2xl border border-[var(--line)] shadow-sm space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 bg-blue-900 text-white rounded-lg shadow-2xs">
-                  <Landmark className="w-4 h-4" />
-                </div>
-                <span className="text-xs font-black tracking-wider uppercase text-[var(--navy)]">Select Active Squad</span>
-              </div>
-              <span className="text-xs font-bold text-[var(--muted)]">
-                {activeSquads.length} Active {activeSquads.length === 1 ? 'Squad' : 'Squads'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-              {activeSquads.map((t) => {
-                const isActive = t.id === activeTeamId;
-                const teamLogo = t.logoUrl || t.iconUrl;
-                return (
-                  <button
-                    key={`summary-team-tab-${t.id}`}
-                    onClick={() => onSelectTeam(t.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer shrink-0 flex items-center gap-2 border ${
-                      isActive
-                        ? 'bg-blue-900 hover:bg-blue-950 text-white border-blue-950 shadow-sm'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    {isActive && <Check className="w-3.5 h-3.5 stroke-[3] text-blue-300 shrink-0" />}
-                    {teamLogo ? (
-                      <img src={teamLogo} alt={t.name} className="w-4 h-4 object-contain rounded shrink-0 bg-white/20 p-0.5" />
-                    ) : null}
-                    <span>{t.name}</span>
-                    {t.jumperUrl && (
-                      <img src={t.jumperUrl} alt="Jumper" className="w-4 h-4 object-contain rounded border border-slate-300 shrink-0" />
-                    )}
-                  </button>
-                );
+      {/* Friendly Match Day Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 text-white p-6 sm:p-8 shadow-lg border border-slate-800">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="text-xs font-extrabold text-sky-300 uppercase tracking-wider">
+              {new Date().toLocaleDateString(undefined, {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
               })}
+              {cloudRoom ? ` · ${cloudRoom}` : ''}
             </div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              {greeting}, {firstName}!
+            </h1>
+            <p className="text-sm text-slate-200 font-medium leading-relaxed">
+              {matchupTitle} ({matchSubline}). Manage live field rotations, bench minutes, and quarter scoring from one place.
+            </p>
           </div>
-        );
-      })()}
 
-      {/* Stats Bento Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Available */}
-        <div
-          onClick={() => onNavigate('team')}
-          className="bg-white p-5 rounded-2xl border border-[var(--line)] hover:border-[var(--green)]/60 cursor-pointer transition shadow-sm relative overflow-hidden group"
-        >
-          <div className="flex justify-between items-start">
-            <h3 className="text-xs font-extrabold text-slate-600 uppercase tracking-wider group-hover:text-[var(--green)] transition">Available</h3>
-            <div className="p-2 bg-green-50 text-green-600 rounded-xl group-hover:bg-green-100 transition">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-4xl font-black font-mono tabular-nums text-[var(--green)] mt-2">
-            {availablePlayers.length}
-          </div>
-          <p className="text-xs text-[var(--muted)] font-semibold mt-1">Ready for selection</p>
-        </div>
-
-        {/* Unavailable */}
-        <div
-          onClick={() => onNavigate('team')}
-          className="bg-white p-5 rounded-2xl border border-[var(--line)] hover:border-[var(--red)]/60 cursor-pointer transition shadow-sm relative overflow-hidden group"
-        >
-          <div className="flex justify-between items-start">
-            <h3 className="text-xs font-extrabold text-slate-600 uppercase tracking-wider group-hover:text-[var(--red)] transition">Unavailable</h3>
-            <div className="p-2 bg-red-50 text-red-500 rounded-xl group-hover:bg-red-100 transition">
-              <UserX className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-4xl font-black font-mono tabular-nums text-[var(--red)] mt-2">
-            {injuredPlayers.length + awayPlayers.length}
-          </div>
-          <p className="text-xs text-[var(--muted)] font-semibold mt-1">
-            {injuredPlayers.length} injured · {awayPlayers.length} away
-          </p>
-        </div>
-
-        {/* Total Squad */}
-        <div
-          onClick={() => onNavigate('team')}
-          className="bg-white p-5 rounded-2xl border border-[var(--line)] hover:border-[var(--blue)]/60 cursor-pointer transition shadow-sm relative overflow-hidden group"
-        >
-          <div className="flex justify-between items-start">
-            <h3 className="text-xs font-extrabold text-slate-600 uppercase tracking-wider group-hover:text-[var(--blue)] transition">Squad Size</h3>
-            <div className="p-2 bg-blue-50 text-[var(--blue)] rounded-xl group-hover:bg-blue-100 transition">
-              <Users className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-4xl font-black font-mono tabular-nums text-[var(--navy)] mt-2">
-            {players.length}
-          </div>
-          <p className="text-xs text-[var(--muted)] font-semibold mt-1">Registered players</p>
-        </div>
-      </div>
-
-      {/* Main Grid: Game Details, Modules & History */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Current Match */}
-        <div
-          onClick={() => onNavigate('lineup')}
-          className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-blue-300 cursor-pointer transition shadow-sm space-y-4 group flex flex-col justify-between"
-        >
-          <div className="space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-100 transition">
-                <Trophy className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-black text-[var(--navy)] group-hover:text-blue-900 transition">Current Match Details</h3>
-            </div>
-            <div className="bg-[#FAFBFF] p-4 rounded-xl border border-blue-100/60">
-              {gameInfo.round || gameInfo.team ? (
-                <div className="space-y-1">
-                  <span className="text-[11px] font-black tracking-widest text-[var(--blue)] uppercase">
-                    {gameInfo.round || 'Active Round'}
-                  </span>
-                  <p className="text-lg font-black text-[var(--ink)]">
-                    {gameInfo.team ? `${gameInfo.team}${gameInfo.opponent ? ` vs ${gameInfo.opponent}` : ''}` : (gameInfo.opponent ? `vs ${gameInfo.opponent}` : 'Match Setup')}
-                  </p>
-                  <p className="text-xs text-[var(--muted)] font-semibold">
-                    Date: {gameInfo.date}{gameInfo.time ? ` @ ${gameInfo.time}` : ''}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-sm text-[var(--muted)] font-bold">No active game. Start one below!</p>
-              )}
-            </div>
-          </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onNavigate('lineup');
-            }}
-            className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition cursor-pointer mt-2 shadow-xs"
-          >
-            Open Current Match
-          </button>
-        </div>
-
-        {/* Training Module */}
-        {isTrainingEnabled && (
-          <div
-            onClick={() => onNavigate('training')}
-            className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-orange-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
-          >
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-orange-50 text-orange-600 rounded-xl group-hover:bg-orange-100 transition">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <h3 className="text-base font-black text-[var(--navy)] group-hover:text-orange-950 transition">Training & Tactical Drills</h3>
-              </div>
-              <p className="text-sm text-orange-950 font-extrabold">
-                Drill Library & Session Builder
-              </p>
-              <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-                Build tactical training plans, manage drill catalog, create practice sessions, and share field exercises.
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate('training');
-              }}
-              className="w-full py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs rounded-xl transition cursor-pointer mt-2 shadow-xs"
+              type="button"
+              onClick={() => onNavigate('lineup')}
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-2 shadow-sm transition cursor-pointer whitespace-nowrap"
             >
-              Open Training Module
+              <Play className="w-4 h-4 fill-current" />
+              <span>{hasScoreActivity ? 'Resume Live Match' : 'Open Live Match Day'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onStartNewGame}
+              className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-black flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 text-sky-300" />
+              <span>New Match Setup</span>
             </button>
           </div>
-        )}
+        </div>
+      </section>
 
-        {/* Player Growth & Progression */}
-        {isGrowthEnabled && (
-          <div
-            onClick={() => onNavigate('growth')}
-            className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-emerald-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
-          >
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl group-hover:bg-emerald-100 transition">
-                  <TrendingUp className="w-5 h-5" />
-                </div>
-                <h3 className="text-base font-black text-[var(--navy)] group-hover:text-emerald-950 transition">Player Growth & Skill Testing</h3>
+      {/* Clean Squad Switcher Strip (if multiple active squads) */}
+      {activeSquads.length > 1 && onSelectTeam && (
+        <section className="bg-white rounded-2xl border border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-extrabold text-slate-700 uppercase tracking-wider shrink-0">
+            Active Squad
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+            {activeSquads.map((t) => {
+              const isActive = t.id === activeTeamId;
+              const teamLogo = t.logoUrl || t.iconUrl;
+              return (
+                <button
+                  key={`summary-team-tab-${t.id}`}
+                  type="button"
+                  onClick={() => onSelectTeam(t.id)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer shrink-0 flex items-center gap-2 border ${
+                    isActive
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {isActive && <Check className="w-3.5 h-3.5 stroke-[3] text-sky-400 shrink-0" />}
+                  {teamLogo && (
+                    <img
+                      src={teamLogo}
+                      alt={t.name}
+                      className="w-4 h-4 object-contain rounded shrink-0 bg-white/20 p-0.5"
+                    />
+                  )}
+                  <span>{t.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Two-Column Match Day Hub */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT (7 Cols): Match Readiness & Lineup Overview */}
+        <section className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5" />
+                <span>Upcoming Matchday</span>
               </div>
-              <p className="text-sm text-emerald-900 font-extrabold">
-                AFL Girls Year-on-Year Progression
-              </p>
-              <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-                Record 2km time trials, aerobic fitness ratings, dominant kick distance, and non-preferred foot mastery.
+              <h2 className="text-xl font-black text-slate-900 mt-0.5">{matchupTitle}</h2>
+              <p className="text-xs text-slate-500 font-semibold mt-0.5 flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <span>{matchSubline}</span>
               </p>
             </div>
+
+            {score && (
+              <div className="text-right">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Quarter {score.quarter}
+                </div>
+                <div className="text-2xl font-black font-mono tabular-nums text-slate-900">
+                  {homePoints} <span className="text-slate-300 font-normal">–</span> {awayPoints}
+                </div>
+                <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                  {score.home.goals}.{score.home.behinds} vs {score.away.goals}.{score.away.behinds}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Unboxed 3-Metric Hairline Strip */}
+          <div className="grid grid-cols-3 divide-x divide-slate-200 border-y border-slate-200 py-4">
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate('growth');
-              }}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer mt-2 shadow-xs"
+              type="button"
+              onClick={() => onNavigate('team')}
+              className="px-2 sm:px-4 text-left hover:bg-slate-50/70 rounded-l-xl py-1 transition cursor-pointer"
             >
-              View Player Growth & Assessments
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Available
+              </div>
+              <div className="text-2xl sm:text-3xl font-black font-mono tabular-nums text-emerald-600 mt-0.5">
+                {availablePlayers.length}
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium">
+                {players.length} on roster
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('lineup')}
+              className="px-3 sm:px-4 text-left hover:bg-slate-50/70 py-1 transition cursor-pointer"
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Field Filled
+              </div>
+              <div className="text-2xl sm:text-3xl font-black font-mono tabular-nums text-blue-700 mt-0.5">
+                {filledPositions}
+                <span className="text-base text-slate-400 font-bold">/{targetFieldCount}</span>
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium">
+                {templateInfo?.shortLabel || 'Field'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('team')}
+              className="px-3 sm:px-4 text-left hover:bg-slate-50/70 rounded-r-xl py-1 transition cursor-pointer"
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Unavailable
+              </div>
+              <div className="text-2xl sm:text-3xl font-black font-mono tabular-nums text-slate-800 mt-0.5">
+                {unavailableCount}
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium">
+                {injuredPlayers.length} inj · {awayPlayers.length} away
+              </div>
             </button>
           </div>
-        )}
 
-        {/* JARVIS AI Assistant */}
-        {isJarvisEnabled && (
-          <div
-            onClick={() => onNavigate('jarvis')}
-            className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-purple-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
-          >
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-purple-50 text-purple-600 rounded-xl group-hover:bg-purple-100 transition">
-                  <Bot className="w-5 h-5" />
-                </div>
-                <h3 className="text-base font-black text-[var(--navy)] group-hover:text-purple-950 transition">JARVIS AI Assistant</h3>
-              </div>
-              <p className="text-sm text-purple-950 font-extrabold">
-                Tactical AI Recommendations
-              </p>
-              <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-                AI-driven rotation strategies, player workload balance analysis, match recommendations, and session generation.
-              </p>
-            </div>
+          {/* Primary Match Actions Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate('jarvis');
-              }}
-              className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl transition cursor-pointer mt-2 shadow-xs"
+              type="button"
+              onClick={() => onNavigate('lineup')}
+              className="min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              Launch JARVIS AI
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Live Oval &amp; Clock</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('rotations')}
+              className="min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Rotations ({pendingRotationsCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('scoring')}
+              className="min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Trophy className="w-3.5 h-3.5 text-blue-600" />
+              <span>Scoreboard</span>
             </button>
           </div>
-        )}
+        </section>
 
-        {/* Junior Rules */}
-        <div
-          onClick={() => onNavigate('rules')}
-          className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-amber-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
-        >
-          <div className="space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-amber-50 text-amber-600 rounded-xl group-hover:bg-amber-100 transition">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-black text-[var(--navy)] group-hover:text-amber-950 transition">Junior Rules</h3>
+        {/* RIGHT (5 Cols): Clean Hairline Club & Coaching Tools */}
+        <section className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-6 space-y-2">
+          <div className="pb-2">
+            <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+              Coaching Workspace
             </div>
-            <p className="text-sm text-amber-900 font-extrabold">
-              Official AFL Junior Rules & Guidelines
-            </p>
-            <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-              Age-group modifications, wristbands, zone rules, tackling restrictions, and official match day handbook.
-            </p>
+            <h2 className="text-lg font-black text-slate-900 mt-0.5">Squad &amp; Match Tools</h2>
           </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onNavigate('rules');
-            }}
-            className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl transition cursor-pointer mt-2 shadow-xs"
-          >
-            Open Junior Rules
-          </button>
-        </div>
 
-        {/* Saved Game History */}
-        <div
-          onClick={() => onNavigate('history')}
-          className="bg-white p-6 rounded-2xl border border-[var(--line)] hover:border-slate-300 cursor-pointer transition shadow-sm space-y-4 flex flex-col justify-between group"
-        >
-          <div className="space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-slate-100 text-slate-700 rounded-xl group-hover:bg-slate-200 transition">
-                <History className="w-5 h-5" />
+          <div className="divide-y divide-slate-100">
+            <button
+              type="button"
+              onClick={() => onNavigate('team')}
+              className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 truncate">
+                    Squad &amp; Availability
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">
+                    Jumper numbers, positions &amp; status
+                  </div>
+                </div>
               </div>
-              <h3 className="text-base font-black text-[var(--navy)] group-hover:text-slate-900 transition">Game History</h3>
-            </div>
-            <p className="text-sm text-slate-800 font-extrabold">
-              Saved Matches ({historyCount})
-            </p>
-            <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-              Historical performance, quarters scoreboards, applied rotations, and detailed player usage statistics.
-            </p>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('history')}
+              className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                  <History className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 truncate">
+                    Saved Match History
+                  </div>
+                  <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                    {historyCount} completed game{historyCount === 1 ? '' : 's'}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            {isGrowthEnabled && (
+              <button
+                type="button"
+                onClick={() => onNavigate('growth')}
+                className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">
+                      Player Growth &amp; Testing
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      2km trials, kicking &amp; progression
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+            )}
+
+            {isTrainingEnabled && (
+              <button
+                type="button"
+                onClick={() => onNavigate('training')}
+                className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-orange-50 text-orange-700 flex items-center justify-center shrink-0">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">
+                      Training Drills &amp; Plans
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      Session plans &amp; drill whiteboard
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onNavigate('rules')}
+              className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 truncate">
+                    Junior AFL Rules
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">
+                    Zone limits &amp; match guidelines
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            {isJarvisEnabled && (
+              <button
+                type="button"
+                onClick={() => onNavigate('jarvis')}
+                className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+                    <Bot className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">
+                      Jarvis Tactical AI
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      Rotation strategy &amp; load balance
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+            )}
           </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onNavigate('history');
-            }}
-            className="w-full py-2.5 bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition cursor-pointer mt-2 shadow-xs"
-          >
-            Open Match History
-          </button>
-        </div>
+        </section>
       </div>
     </div>
   );

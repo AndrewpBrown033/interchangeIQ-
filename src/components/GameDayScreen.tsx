@@ -1,10 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Player, Score, Rotation, Plan, GameInfo, ApiKeySettings, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, normalizePosition, getZoneForPosition, matchPositions, stripSideFromPosition, detectRotationGaps, RotationGap, POSITION_FULL_NAMES, PLAYING_TEMPLATES, getPositionsForTemplate, getPositionGroupsForTemplate, AGE_GROUPS, getDefaultTemplateForAgeGroup } from '../constants';
-import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2, ClipboardList, Hourglass, Trash2, ListPlus } from 'lucide-react';
+import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2, ClipboardList, Hourglass, Trash2, ListPlus, Watch, Home, Trophy } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import LineupPhotoImport from './LineupPhotoImport';
+import MobileGameDaySession from './MobileGameDaySession';
 import { triggerHaptic } from '../utils/nativeBridge';
+import { isIPhoneDevice } from '../utils/deviceDetection';
+import {
+  addLockScreenTimerCommandListener,
+  formatLockScreenSubtitle,
+  isLockScreenTimerSupported,
+  startLockScreenTimer,
+  stopLockScreenTimer,
+  updateLockScreenTimer,
+} from '../utils/lockScreenTimer';
 
 const POSITION_DESCRIPTIONS: Record<string, string> = {
   'RBP': 'Right Back Pocket',
@@ -147,6 +157,11 @@ export default function GameDayScreen({
   const [clockRemaining, setClockRemaining] = useState(15 * 60);
   const [clockRunning, setClockRunning] = useState(false);
   const clockIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const isIPhone = React.useMemo(() => isIPhoneDevice(), []);
+  const lockScreenSupported = React.useMemo(() => isLockScreenTimerSupported(), []);
+  const [iphoneFullView, setIphoneFullView] = useState(false);
+  const [watchMirrorEnabled, setWatchMirrorEnabled] = useState<boolean>(() => isLockScreenTimerSupported());
+  const watchSessionStartedRef = useRef<boolean>(false);
 
   // Refs mirroring the latest players/lineup so the per-second clock tick
   // (below) can always read current values without needing to list them
@@ -610,6 +625,55 @@ export default function GameDayScreen({
       }
     };
   }, [clockRunning]);
+
+  // Mirror Quarter Clock to iOS Lock Screen & Apple Watch when active
+  useEffect(() => {
+    if (!lockScreenSupported || !watchMirrorEnabled) {
+      if (watchSessionStartedRef.current) {
+        watchSessionStartedRef.current = false;
+        void stopLockScreenTimer();
+      }
+      return;
+    }
+
+    const title = `Q${score.quarter} Match Clock`;
+    const context = gameInfo.opponent ? `vs ${gameInfo.opponent}` : (activeTeamProfile?.name || 'Game Day');
+    const payload = {
+      title,
+      subtitle: formatLockScreenSubtitle(clockRunning, context),
+      totalSeconds: 15 * 60,
+      remainingSeconds: clockRemaining,
+      running: clockRunning,
+    };
+
+    if (clockRunning) {
+      watchSessionStartedRef.current = true;
+      void startLockScreenTimer(payload);
+    } else if (watchSessionStartedRef.current) {
+      void updateLockScreenTimer(payload);
+    }
+  }, [lockScreenSupported, watchMirrorEnabled, clockRunning, score.quarter, gameInfo.opponent, activeTeamProfile?.name]);
+
+  // Listen for iPhone Lock Screen / Apple Watch remote commands
+  useEffect(() => {
+    if (!lockScreenSupported) return;
+    const unsubscribe = addLockScreenTimerCommandListener((action) => {
+      if (action === 'end') {
+        setClockRunning(false);
+        watchSessionStartedRef.current = false;
+        void stopLockScreenTimer();
+        return;
+      }
+      if (action === 'play') {
+        setClockRunning(true);
+      } else if (action === 'pause') {
+        setClockRunning(false);
+      } else {
+        setClockRunning((prev) => !prev);
+      }
+    });
+    return () => unsubscribe();
+  }, [lockScreenSupported]);
 
 
   // Handle auto alert when rotation is due
@@ -1462,188 +1526,417 @@ export default function GameDayScreen({
     );
   }
 
-  return (
-    <div className="space-y-6 relative">
-      {/* Top action header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl border border-blue-900/30 shadow-xs text-white" style={{ backgroundColor: '#030345' }}>
-        <div>
-          <h2 className="text-lg sm:text-xl font-black tracking-tight" style={{ color: '#f2f3f6' }}>Game Day</h2>
-          <p className="text-[11px] sm:text-xs text-blue-200 font-semibold mt-0.5">
-            Match management, live scoreboard scoring, oval lineup and alerts
-          </p>
-        </div>
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full md:w-auto pt-1 md:pt-0">
-          <button
-            onClick={() => setShowPlanMode(true)}
-            className="px-3 py-2 text-xs font-black bg-amber-500 hover:bg-amber-600 text-black rounded-xl transition shadow-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <Layers className="w-4 h-4 shrink-0" />
-            <span className="truncate">Visual Plan</span>
-          </button>
-          <button
-            onClick={() => setShowScanLineup(true)}
-            className="px-3 py-2 text-xs font-black bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition shadow-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <Camera className="w-4 h-4 shrink-0" />
-            <span className="truncate">Scan Sheet</span>
-          </button>
-          <button
-            onClick={onSaveLineup}
-            className="px-3 py-2 text-xs font-bold bg-white/10 text-white border border-white/20 rounded-xl hover:bg-white/20 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
-          >
-            <span className="truncate">Save Lineup</span>
-          </button>
-          <button
-            onClick={onOpenLoadLineup}
-            className="px-3 py-2 text-xs font-bold bg-white/10 text-white border border-white/20 rounded-xl hover:bg-white/20 transition cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
-          >
-            <span className="truncate">Load Saved</span>
-          </button>
-        </div>
-      </div>
+  const handleSwapPlayersPair = (playerAId: string, playerBId: string) => {
+    if (playerAId === playerBId) return;
+    const nextLineup = { ...lineup };
+    const slotA = Object.keys(nextLineup).find((k) => nextLineup[k] === playerAId);
+    const slotB = Object.keys(nextLineup).find((k) => nextLineup[k] === playerBId);
 
-      {/* Guided Swap Banner */}
-      {guidedRotationId && (
-        <div className="bg-[#FFF8E6] border-2 border-[var(--amber)] rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-[var(--amber)] text-white rounded-full flex items-center justify-center font-black shrink-0">
-              🔁
-            </div>
-            <div>
-              <b className="text-xs sm:text-sm font-black text-amber-900 block">Guided swap in progress</b>
-              <p className="text-[11px] sm:text-xs text-amber-800 font-semibold mt-0.5">
-                Apply: {rotations.find((r) => r.id === guidedRotationId)?.out} ➔ {rotations.find((r) => r.id === guidedRotationId)?.inn}
-              </p>
+    if (slotA && slotB) {
+      nextLineup[slotA] = playerBId;
+      nextLineup[slotB] = playerAId;
+    } else if (slotA) {
+      nextLineup[slotA] = playerBId;
+    } else if (slotB) {
+      nextLineup[slotB] = playerAId;
+    } else {
+      return;
+    }
+    onUpdateLineup(nextLineup);
+    playSatisfactionChime('rotation-due');
+    playSatisfactionVibration('test');
+  };
+
+  const handleBenchPlayerById = (playerId: string) => {
+    const slot = Object.keys(lineup).find((k) => lineup[k] === playerId);
+    if (!slot) return;
+    const nextLineup = { ...lineup };
+    delete nextLineup[slot];
+    onUpdateLineup(nextLineup);
+    playSatisfactionChime('rotation-due');
+    playSatisfactionVibration('test');
+  };
+
+  const handleSetPlayerStatusById = (
+    playerId: string,
+    status: 'available' | 'injured' | 'away' | 'other_team'
+  ) => {
+    onUpdatePlayers(players.map((p) => (p.id === playerId ? { ...p, status } : p)));
+    if (status !== 'available') {
+      const slot = Object.keys(lineup).find((k) => lineup[k] === playerId);
+      if (slot) {
+        const nextLineup = { ...lineup };
+        delete nextLineup[slot];
+        onUpdateLineup(nextLineup);
+      }
+    }
+  };
+
+  if (isIPhone && !iphoneFullView) {
+    return (
+      <>
+        <MobileGameDaySession
+          players={players}
+          lineup={lineup}
+          score={score}
+          gameInfo={gameInfo}
+          activeTeamProfile={activeTeamProfile}
+          clockRemaining={clockRemaining}
+          clockRunning={clockRunning}
+          onToggleClock={() => setClockRunning((prev) => !prev)}
+          onResetClock={() => {
+            setClockRunning(false);
+            setClockRemaining(15 * 60);
+          }}
+          onSetQuarter={handleSetQuarter}
+          onScore={handleScore}
+          dueRotations={dueRotations}
+          untimedPlannedRotations={untimedPlannedRotations}
+          nextRotation={nextRotation}
+          suggestionsList={insights.suggestionsList}
+          is5MinMarkReached={insights.is5MinMarkReached}
+          onApplyRotation={handleApplyRotation}
+          onApplySuggestionItem={handleApplySuggestionItem}
+          onIgnoreSuggestionItem={handleIgnoreSuggestionItem}
+          onSwapPlayers={handleSwapPlayersPair}
+          onMovePlayerToSlot={handleMovePlayer}
+          onBenchPlayer={handleBenchPlayerById}
+          onSetPlayerStatus={handleSetPlayerStatusById}
+          onOpenQuickPlanSub={() => {
+            setQuickUntimedQuarter(score.quarter || 1);
+            setShowQuickUntimedModal(true);
+          }}
+          onOpenScanSheet={() => setShowScanLineup(true)}
+          onOpenVisualPlan={() => setShowPlanMode(true)}
+          onSaveGameToHistory={onSaveGameToHistory}
+          onCompleteGame={onCompleteGame}
+          onNavigateHome={() => onNavigate('summary')}
+          onSwitchToFullView={() => setIphoneFullView(true)}
+          lockScreenSupported={lockScreenSupported}
+          watchMirrorEnabled={watchMirrorEnabled}
+          onToggleWatchMirror={() => setWatchMirrorEnabled((prev) => !prev)}
+        />
+
+        {showQuickUntimedModal && (
+          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+              <div className="p-4 sm:p-5 bg-slate-900 text-white flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-black text-white">Plan Untimed Substitute</h3>
+                  <p className="text-xs text-slate-300 font-medium">
+                    Queue rotation to execute with 1 tap on your call
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickUntimedModal(false)}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-4 overflow-y-auto flex-1">
+                <div>
+                  <label className="text-[10px] font-black uppercase text-slate-600 tracking-wider block mb-1.5">
+                    Match Quarter
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[1, 2, 3, 4].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => setQuickUntimedQuarter(q)}
+                        className={`py-2 rounded-xl text-xs font-black cursor-pointer border ${
+                          quickUntimedQuarter === q
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        Q{q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-rose-700 tracking-wider block mb-1">
+                    Player OFF
+                  </label>
+                  <select
+                    value={quickUntimedOutId}
+                    onChange={(e) => setQuickUntimedOutId(e.target.value)}
+                    className="w-full p-2.5 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-900"
+                  >
+                    <option value="">Select player coming off...</option>
+                    {players
+                      .filter((p) => p.status === 'available')
+                      .map((p) => {
+                        const slot = Object.keys(lineup).find((k) => lineup[k] === p.id);
+                        return (
+                          <option key={p.id} value={p.id}>
+                            #{p.number} {p.name} {slot ? `[${slot}]` : '(Bench)'}
+                          </option>
+                        );
+                      })}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-black uppercase text-emerald-700 tracking-wider block mb-1">
+                    Player ON
+                  </label>
+                  <select
+                    value={quickUntimedInId}
+                    onChange={(e) => setQuickUntimedInId(e.target.value)}
+                    className="w-full p-2.5 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-900"
+                  >
+                    <option value="">Select player coming on...</option>
+                    {players
+                      .filter((p) => p.status === 'available' && p.id !== quickUntimedOutId)
+                      .map((p) => {
+                        const slot = Object.keys(lineup).find((k) => lineup[k] === p.id);
+                        return (
+                          <option key={p.id} value={p.id}>
+                            #{p.number} {p.name} {slot ? `[${slot}]` : '(Bench)'}
+                          </option>
+                        );
+                      })}
+                  </select>
+                </div>
+              </div>
+              <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickUntimedModal(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!quickUntimedOutId || !quickUntimedInId}
+                  onClick={handleSaveQuickUntimedSub}
+                  className="px-5 py-2 text-xs font-black bg-blue-600 disabled:opacity-50 text-white rounded-xl cursor-pointer"
+                >
+                  Save Sub
+                </button>
+              </div>
             </div>
           </div>
-          <div className="flex gap-2 w-full md:w-auto">
-            <button
-              onClick={handleConfirmGuidedSwap}
-              className="flex-1 md:flex-initial px-4 py-2 text-xs font-bold bg-[var(--green)] text-white rounded-xl hover:opacity-90 transition cursor-pointer text-center"
-            >
-              Confirm swap
-            </button>
-            <button
-              onClick={() => setGuidedRotationId(null)}
-              className="flex-1 md:flex-initial px-4 py-2 text-xs font-bold bg-white text-gray-700 border border-gray-200 rounded-xl hover:bg-gray-50 transition cursor-pointer text-center"
-            >
-              Cancel
-            </button>
-          </div>
+        )}
+
+        {showScanLineup && (
+          <LineupPhotoImport
+            players={players}
+            onUpdatePlayers={onUpdatePlayers}
+            onUpdateLineup={onUpdateLineup}
+            apiKeys={apiKeys}
+            onUpdateApiKeys={onUpdateApiKeys}
+            isDebugEnabled={isDebugEnabled}
+            onClose={() => setShowScanLineup(false)}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div
+      className={`space-y-5 relative ${
+        isIPhone && iphoneFullView
+          ? 'px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]'
+          : ''
+      }`}
+    >
+      {isIPhone && iphoneFullView && (
+        <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('summary')}
+            className="min-h-[36px] px-2.5 rounded-xl text-slate-700 hover:bg-slate-100 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span>Home</span>
+          </button>
+          <span className="text-xs font-bold text-slate-500 truncate">Full Oval Board</span>
+          <button
+            type="button"
+            onClick={() => setIphoneFullView(false)}
+            className="min-h-[36px] px-3 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer shrink-0"
+          >
+            Simple View
+          </button>
         </div>
       )}
 
-      {/* Gamebar Score + Clock collapsible container */}
-      <div className="bg-white rounded-2xl border border-[var(--line)] shadow-xs overflow-hidden">
-        <div
-          onClick={() => setScoreboardCollapsed(!scoreboardCollapsed)}
-          className="p-3 sm:p-4 flex items-center justify-between cursor-pointer transition text-white"
-          style={{ backgroundColor: '#023d7a' }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-8 h-8 rounded-lg bg-white/10 text-cyan-300 flex items-center justify-center font-bold text-sm shrink-0">
-              🏉
+      {/* Unified Match Command Header + Scoreboard & Clock */}
+      <section className="rounded-3xl bg-slate-900 text-white p-4 sm:p-5 space-y-4 shadow-sm border border-slate-800">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-slate-800">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+              {gameInfo.round || 'Match Day'} · {gameInfo.date || 'Today'}
+              {gameInfo.time ? ` · ${gameInfo.time}` : ''}
             </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="font-black text-xs sm:text-sm text-white truncate">
-                Scoreboard & Clock
-              </h3>
-              {scoreboardCollapsed && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] sm:text-xs font-bold text-blue-200">
-                  <span className="px-1.5 py-0.2 bg-[var(--cyan)] text-black text-[9px] font-black rounded uppercase">
-                    Q{score.quarter}
-                  </span>
-                  <span className="font-mono text-white">{fmt(clockRemaining)}</span>
-                  <span className="w-1 h-1 rounded-full bg-blue-300 hidden sm:inline" />
-                  <span className="text-white truncate">
-                    {gameInfo.team || 'OUR TEAM'}: <b className="text-cyan-300">{totalPoints(score.home)}</b>
-                  </span>
-                  <span className="text-blue-300 font-normal">vs</span>
-                  <span className="text-white truncate">
-                    {gameInfo.opponent ? gameInfo.opponent.toUpperCase() : 'OPP'}: <b className="text-red-300">{totalPoints(score.away)}</b>
-                  </span>
-                  {clockRunning && (
-                    <span className="flex items-center gap-1 text-emerald-400 animate-pulse ml-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      Live
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+            <h2 className="text-lg sm:text-xl font-black tracking-tight text-white truncate mt-0.5">
+              {gameInfo.team || activeTeamProfile?.name || 'Our Team'}
+              {gameInfo.opponent ? ` vs ${gameInfo.opponent}` : ''}
+            </h2>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate('rotations');
-              }}
-              className="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-              title="Open Rotations Plan Page"
+              type="button"
+              onClick={() => setShowPlanMode(true)}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <RefreshCw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span>Rotations</span>
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>Visual Plan</span>
             </button>
-            <span className="text-[10px] font-black text-blue-100 bg-white/10 px-2 py-1 rounded-lg uppercase tracking-wider hidden sm:inline">
-              {scoreboardCollapsed ? 'Expand' : 'Collapse'}
-            </span>
-            {scoreboardCollapsed ? (
-              <ChevronDown className="w-4 h-4 text-blue-200" />
-            ) : (
-              <ChevronUp className="w-4 h-4 text-blue-200" />
-            )}
+            <button
+              type="button"
+              onClick={() => setShowScanLineup(true)}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Camera className="w-3.5 h-3.5 shrink-0" />
+              <span>Scan Sheet</span>
+            </button>
+            <button
+              type="button"
+              onClick={onSaveLineup}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-xl transition cursor-pointer whitespace-nowrap"
+            >
+              Save Lineup
+            </button>
+            <button
+              type="button"
+              onClick={onOpenLoadLineup}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-xl transition cursor-pointer whitespace-nowrap"
+            >
+              Load Saved
+            </button>
+            <button
+              type="button"
+              onClick={() => setScoreboardCollapsed((v) => !v)}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              {scoreboardCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              <span>{scoreboardCollapsed ? 'Expand Bar' : 'Compact'}</span>
+            </button>
           </div>
         </div>
 
-        {!scoreboardCollapsed && (
-          <div className="p-4 border-t border-gray-100 bg-gray-50/20">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {/* Clock Card */}
-              <div className="bg-gradient-to-br from-[var(--navy)] to-[var(--blue)] text-white p-4 rounded-2xl shadow-md flex flex-col justify-between min-h-[140px]">
-                <div>
-                  <div className="flex items-center justify-between gap-1 flex-wrap">
-                    <span className="text-[10px] font-black tracking-widest text-[var(--cyan)] uppercase">Quarter Clock</span>
-                    <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${
-                      insights.is5MinMarkReached
-                        ? 'bg-purple-500/30 text-purple-200 border-purple-400/40'
-                        : 'bg-white/10 text-gray-300 border-white/10'
-                    }`}>
-                      {insights.is5MinMarkReached ? '🔔 AI 5m Reached' : '⏳ AI 5m Pending'}
-                    </span>
-                  </div>
-                  <div className="text-4xl font-black mt-1 font-mono tracking-tight">{fmt(clockRemaining)}</div>
-                  <div className="text-[10px] text-blue-200 mt-1 font-medium">
-                    Elapsed: <b>{fmt(insights.elapsedSeconds)}</b> / 15:00 {insights.is5MinMarkReached ? '• (AI Rotations Active)' : '• (Suggestions @ 05:00)'}
-                  </div>
-                </div>
-                <div className="flex gap-2 mt-4">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setClockRunning(!clockRunning);
-                    }}
-                    className={`flex-1 py-3 lg:py-1.5 rounded-lg text-sm lg:text-xs font-bold flex items-center justify-center gap-1.5 transition touch-manipulation active:scale-95 ${
-                      clockRunning ? 'bg-amber-500 text-black' : 'bg-[var(--green)] text-white'
-                    }`}
-                  >
-                    {clockRunning ? <Pause className="w-4 h-4 lg:w-3.5 lg:h-3.5" /> : <Play className="w-4 h-4 lg:w-3.5 lg:h-3.5" />}
-                    <span>{clockRunning ? 'Pause' : 'Start'}</span>
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setClockRunning(false);
-                      setClockRemaining(15 * 60);
-                    }}
-                    className="px-4 lg:px-3 py-3 lg:py-1.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white rounded-lg text-xs font-bold touch-manipulation active:scale-95 transition"
-                  >
-                    <RotateCcw className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-                  </button>
+        {/* Guided Swap Banner */}
+        {guidedRotationId && (
+          <div className="bg-amber-400/15 border border-amber-400/40 rounded-2xl p-3 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <RefreshCw className="w-4 h-4 text-amber-300 shrink-0" />
+              <div className="text-xs font-bold text-white">
+                Guided swap: {rotations.find((r) => r.id === guidedRotationId)?.out} ➔ {rotations.find((r) => r.id === guidedRotationId)?.inn}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleConfirmGuidedSwap}
+                className="px-3.5 py-1.5 text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl cursor-pointer"
+              >
+                Confirm Swap
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuidedRotationId(null)}
+                className="px-3.5 py-1.5 text-xs font-bold bg-slate-800 text-slate-200 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {scoreboardCollapsed ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono tabular-nums">
+            <div className="flex items-center gap-3">
+              <span className="px-2 py-0.5 bg-blue-600 text-white rounded-md font-black">Q{score.quarter}</span>
+              <span className="text-lg font-black text-white">{fmt(clockRemaining)}</span>
+              <button
+                type="button"
+                onClick={() => setClockRunning(!clockRunning)}
+                className={`px-3 py-1 rounded-lg font-sans font-extrabold cursor-pointer ${
+                  clockRunning ? 'bg-amber-400 text-slate-950' : 'bg-emerald-500 text-slate-950'
+                }`}
+              >
+                {clockRunning ? 'Pause' : 'Start'}
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-sm font-black">
+              <span className="text-sky-300">{totalPoints(score.home)}</span>
+              <span className="text-slate-500 font-normal">–</span>
+              <span className="text-rose-300">{totalPoints(score.away)}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Quarter Clock Instrument (4 cols) */}
+            <div className="lg:col-span-4 bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">
+                  Quarter Clock
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {lockScreenSupported && (
+                    <button
+                      type="button"
+                      onClick={() => setWatchMirrorEnabled((v) => !v)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                        watchMirrorEnabled ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-300'
+                      }`}
+                    >
+                      <Watch className="w-3 h-3" />
+                      <span>{watchMirrorEnabled ? 'Watch' : 'Off'}</span>
+                    </button>
+                  )}
+                  <span className="text-[11px] font-mono tabular-nums font-bold text-slate-300">
+                    {insights.is5MinMarkReached ? '5m Active' : `5m in ${fmt(insights.secondsUntil5Min)}`}
+                  </span>
                 </div>
               </div>
 
-              {/* Scoreboard Card / Game Details Card */}
-              <div className="lg:col-span-2 bg-gradient-to-br from-gray-900 to-[var(--navy)] text-white p-4 rounded-2xl shadow-md flex flex-col justify-between min-h-[140px]">
+              <div>
+                <div className="text-4xl font-black font-mono tabular-nums tracking-tight text-white">
+                  {fmt(clockRemaining)}
+                </div>
+                <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
+                  {fmt(insights.elapsedSeconds)} / 15:00 elapsed
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setClockRunning(!clockRunning)}
+                  className={`flex-1 min-h-[40px] rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    clockRunning
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                  }`}
+                >
+                  {clockRunning ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                  <span>{clockRunning ? 'Pause' : 'Start Quarter'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClockRunning(false);
+                    setClockRemaining(15 * 60);
+                  }}
+                  className="w-10 min-h-[40px] bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-xl flex items-center justify-center cursor-pointer transition"
+                  title="Reset 15:00 Clock"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Live Scoreboard & Match Controls (8 cols) */}
+            <div className="lg:col-span-8 bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between">
                 <div className="flex justify-between items-center pb-2 border-b border-white/10 flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 bg-[var(--cyan)] text-black font-black text-[10px] rounded-md uppercase">
@@ -1915,46 +2208,31 @@ export default function GameDayScreen({
                 )}
               </div>
             </div>
-
-            {/* Sound & Vibration Preferences */}
-          </div>
         )}
-      </div>
+      </section>
 
       {/* Insights and alerts Section */}
-      <div className={`card collapsible-card bg-white rounded-2xl border border-[var(--line)] shadow-sm ${alertCollapsed ? 'max-h-[56px] overflow-hidden' : ''}`}>
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div
           onClick={() => setAlertCollapsed(!alertCollapsed)}
-          className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer border-b border-gray-100 select-none hover:bg-slate-50/50 transition"
+          className="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 transition select-none"
         >
-          <div className="flex items-center gap-2 flex-wrap">
-            <Bot className={`w-5 h-5 ${dueRotations.length > 0 ? 'text-[var(--red)] animate-pulse' : 'text-purple-600'}`} />
-            <h3 className="font-black text-sm text-[var(--navy)]">
-              AI Assistant & Coach Action Panel Q{score.quarter}
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+            <RefreshCw className={`w-4 h-4 shrink-0 ${dueRotations.length > 0 ? 'text-rose-600' : 'text-blue-600'}`} />
+            <h3 className="font-extrabold text-sm text-slate-900">
+              Rotations &amp; Coach Queue · Q{score.quarter}
             </h3>
-            {alertCollapsed && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-extrabold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
-                  Minimized
-                </span>
-                {dueRotations.length > 0 && (
-                  <span className="text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-md animate-pulse">
-                    ⚠️ {dueRotations.length} Due
-                  </span>
-                )}
-                {insights.suggestionsList && insights.suggestionsList.length > 0 && (
-                  <span className="text-[10px] font-black bg-purple-100 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-md flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-purple-600" />
-                    <span>{insights.suggestionsList.length} AI Suggestion{insights.suggestionsList.length > 1 ? 's' : ''}</span>
-                  </span>
-                )}
-                {insights.gaps && insights.gaps.length > 0 && (
-                  <span className="text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md">
-                    ⚠️ {insights.gaps.length} Gap{insights.gaps.length > 1 ? 's' : ''}
-                  </span>
-                )}
-              </div>
-            )}
+            <span className="text-xs font-mono tabular-nums text-slate-500">
+              {dueRotations.length > 0
+                ? `${dueRotations.length} due`
+                : `${untimedPlannedRotations.length} queued`}
+              {insights.suggestionsList.length > 0
+                ? ` · ${insights.suggestionsList.length} fresh-legs`
+                : ''}
+              {insights.gaps && insights.gaps.length > 0
+                ? ` · ${insights.gaps.length} gap${insights.gaps.length === 1 ? '' : 's'}`
+                : ''}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -2227,37 +2505,37 @@ export default function GameDayScreen({
 
             {/* Due Rotations (Timed) */}
             {dueRotations.length > 0 ? (
-              <div className="bg-red-50 border-l-4 border-[var(--red)] p-3.5 rounded-xl space-y-3">
-                <b className="text-xs font-black text-red-900 block flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-red-600" />
-                  <span>Rotation Due Now - Apply Changes!</span>
+              <div className="bg-rose-50 border border-rose-200 p-3.5 rounded-2xl space-y-3">
+                <b className="text-xs font-black text-rose-900 flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-rose-600" />
+                  <span>Rotation Due Now — Apply Changes</span>
                 </b>
                 <div className="space-y-2">
                   {dueRotations.map((r) => (
                     <div
                       key={r.id}
-                      className="bg-white border border-red-100 rounded-xl p-3 flex flex-col md:flex-row items-center justify-between gap-3"
+                      className="bg-white border border-rose-200 rounded-xl p-3 flex flex-col md:flex-row items-center justify-between gap-3"
                     >
                       <div>
-                        <span className="text-[10px] font-extrabold text-red-500 uppercase tracking-widest block mb-0.5">
+                        <span className="text-[10px] font-extrabold text-rose-600 uppercase tracking-wider block mb-0.5">
                           {r.type === 'onfield' ? 'On-Field Position Swap' : 'Bench Interchange'}
                         </span>
-                        <b className="text-sm font-extrabold text-gray-900">
+                        <b className="text-sm font-extrabold text-slate-900">
                           {r.out} ➔ {r.inn}
                         </b>
                       </div>
                       <div className="flex gap-2">
                         <button
                           onClick={() => setGuidedRotationId(r.id)}
-                          className="px-3 py-1.5 text-xs font-bold bg-[var(--amber)] text-black rounded-lg hover:opacity-95"
+                          className="px-3 py-1.5 text-xs font-bold bg-amber-100 text-amber-950 rounded-lg hover:bg-amber-200 cursor-pointer"
                         >
                           Guide Swap
                         </button>
                         <button
                           onClick={() => handleApplyRotation(r.id)}
-                          className="px-3 py-1.5 text-xs font-bold bg-[var(--green)] text-white rounded-lg hover:opacity-95"
+                          className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 cursor-pointer"
                         >
-                          Apply now
+                          Apply Now
                         </button>
                       </div>
                     </div>
@@ -2265,14 +2543,14 @@ export default function GameDayScreen({
                 </div>
               </div>
             ) : (
-              <div className="bg-[#E6F6EE] border-l-4 border-[var(--green)] p-3 rounded-xl">
-                <p className="text-xs font-bold text-[#0E7A48]">All scheduled Q{score.quarter} rotations have been applied successfully.</p>
+              <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                <p className="text-xs font-bold text-emerald-900">All scheduled Q{score.quarter} rotations have been applied.</p>
               </div>
             )}
 
             {/* Rotation Gap Flag & Jarvis Assistance Card */}
             {insights.gaps && insights.gaps.length > 0 && (
-              <div className="p-3 bg-amber-50/90 border-2 border-amber-300 rounded-2xl shadow-xs mb-3 transition">
+              <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-2xl mb-3 transition">
                 <div
                   onClick={() => setRotationGapMinimized(!rotationGapMinimized)}
                   className="flex items-center justify-between flex-wrap gap-2 cursor-pointer select-none"
@@ -2280,25 +2558,22 @@ export default function GameDayScreen({
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                     <span className="font-black text-xs text-amber-950 uppercase tracking-wide">
-                      Rotation Gap Flagged ({insights.gaps.length} Issue{insights.gaps.length > 1 ? 's' : ''})
-                    </span>
-                    <span className="text-[10px] font-extrabold bg-amber-200/80 text-amber-950 px-2 py-0.5 rounded-md">
-                      {rotationGapMinimized ? 'Minimized' : 'Expanded'}
+                      Rotation Gaps Flagged · {insights.gaps.length} Issue{insights.gaps.length > 1 ? 's' : ''}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={handleAutoFillGaps}
-                      className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
+                      className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3 text-slate-950 shrink-0" />
                       <span>Auto-Fill Gaps</span>
                     </button>
                     <button
                       onClick={handleAskJarvisFixGaps}
-                      className="px-2.5 py-1 bg-purple-700 hover:bg-purple-800 text-white font-black text-[11px] rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
+                      className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-black text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer"
                     >
-                      <Bot className="w-3 h-3 text-amber-300 shrink-0" />
+                      <Bot className="w-3 h-3 text-sky-300 shrink-0" />
                       <span>Ask Jarvis AI</span>
                     </button>
                     <button
@@ -2323,7 +2598,7 @@ export default function GameDayScreen({
                 {!rotationGapMinimized && (
                   <div className="space-y-1.5 pt-2.5 mt-2 border-t border-amber-200">
                     {insights.gaps.map((gap) => (
-                      <div key={gap.id} className="p-2 bg-white/90 border border-amber-200 rounded-xl text-xs flex items-start gap-2 shadow-2xs">
+                      <div key={gap.id} className="p-2 bg-white/90 border border-amber-200 rounded-xl text-xs flex items-start gap-2">
                         <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                         <div>
                           <b className="text-amber-950 font-extrabold block">{gap.title}</b>
@@ -2337,18 +2612,15 @@ export default function GameDayScreen({
             )}
 
             {/* Smart Suggestion Card with 5-Minute Rule Callouts */}
-            <div className="border-t border-gray-100 pt-3 space-y-2">
+            <div className="border-t border-slate-100 pt-3 space-y-2">
               <div
                 onClick={() => setAiSuggestionsMinimized(!aiSuggestionsMinimized)}
-                className="flex items-center justify-between mb-1 flex-wrap gap-2 cursor-pointer p-1.5 hover:bg-purple-50/60 rounded-xl transition select-none"
+                className="flex items-center justify-between mb-1 flex-wrap gap-2 cursor-pointer p-1.5 hover:bg-slate-50 rounded-xl transition select-none"
               >
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600 animate-pulse shrink-0" />
-                  <span className="text-[11px] font-black text-gray-800 uppercase tracking-wider">
-                    AI Bench Rotation Suggestions ({insights.suggestionsList.length} Changes)
-                  </span>
-                  <span className="text-[10px] font-extrabold bg-purple-100 text-purple-900 px-2 py-0.5 rounded-md">
-                    {aiSuggestionsMinimized ? 'Minimized' : 'Expanded'}
+                  <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider">
+                    Fresh-Legs Suggestions · {insights.suggestionsList.length} Change{insights.suggestionsList.length === 1 ? '' : 's'}
                   </span>
                 </div>
 
@@ -2469,7 +2741,7 @@ export default function GameDayScreen({
                         <RefreshCw className="w-4 h-4" />
                         <span>
                           {insights.is5MinMarkReached
-                            ? `⚡ Execute All ${insights.suggestionsList.length} AI Rotations Now`
+                            ? `Execute All ${insights.suggestionsList.length} Rotations Now`
                             : `Execute All ${insights.suggestionsList.length} Rotations Early (Scheduled @ 05:00)`}
                         </span>
                       </button>
@@ -2484,13 +2756,13 @@ export default function GameDayScreen({
               <div>
                 <span className="text-[10px] font-black text-[var(--muted)] uppercase tracking-wider block mb-1 flex items-center gap-1.5">
                   <Clock className="w-3 h-3 text-indigo-600" />
-                  <span>Scheduled & Planned Rotations Q{score.quarter}</span>
+                  <span>Scheduled &amp; Planned Rotations Q{score.quarter}</span>
                 </span>
                 <div className="space-y-1.5">
                   {untimedPlannedRotations.length > 0 && (
                     <div className="text-xs font-bold text-indigo-900 bg-indigo-50/80 border border-indigo-200 p-2 rounded-lg flex items-center justify-between gap-2">
                       <div className="truncate">
-                        <span className="text-[10px] font-black uppercase text-indigo-600 mr-1.5">⏳ Untimed:</span>
+                        <span className="text-[10px] font-black uppercase text-indigo-600 mr-1.5">Untimed:</span>
                         <span>{untimedPlannedRotations[0].out} ➔ {untimedPlannedRotations[0].inn}</span>
                         {untimedPlannedRotations.length > 1 && (
                           <span className="text-[10px] text-indigo-500 font-semibold ml-1">
@@ -2510,7 +2782,7 @@ export default function GameDayScreen({
 
                   {nextRotation ? (
                     <div className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 p-2 rounded-lg">
-                      <span className="text-[10px] font-black uppercase text-slate-500 mr-1.5">⏱️ @ {nextRotation.minute}:00m:</span>
+                      <span className="text-[10px] font-black uppercase text-slate-500 mr-1.5">@ {nextRotation.minute}:00m:</span>
                       <span>{nextRotation.out} ➔ {nextRotation.inn}</span>
                     </div>
                   ) : untimedPlannedRotations.length === 0 ? (
@@ -2547,43 +2819,38 @@ export default function GameDayScreen({
       </div>
 
       {/* Position Layout Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-2xl border border-gray-200 shadow-xs">
-        <div className="flex items-center gap-2 pl-1">
-          <Smartphone className="w-4 h-4 text-indigo-600 shrink-0" />
-          <div>
-            <span className="text-xs font-black text-[var(--navy)] block leading-tight">Position Layout</span>
-            <span className="text-[11px] text-slate-600 font-semibold block mt-0.5">
-              Visual Footy Field & Bench Roster · Drag & Drop to rotate
-            </span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl border border-slate-200">
+        <div className="min-w-0">
+          <span className="text-sm font-black text-slate-900 block leading-tight">Field &amp; Interchange Bench</span>
+          <span className="text-xs text-slate-500 font-medium block mt-0.5">
+            Drag players or tap any position to swap
+          </span>
         </div>
 
         <div className="flex items-center gap-2 ml-auto flex-wrap">
           {/* View switch */}
-          <div className="flex bg-gray-100 p-0.5 rounded-xl">
+          <div className="flex bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setFieldViewMode('field')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                 fieldViewMode === 'field'
-                  ? 'bg-white text-blue-600 shadow-xs'
-                  : 'text-gray-500 hover:text-gray-800'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>🏟️</span>
-              <span>Visual Field</span>
+              Visual Oval
             </button>
             <button
               type="button"
               onClick={() => setFieldViewMode('list')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                 fieldViewMode === 'list'
-                  ? 'bg-white text-blue-600 shadow-xs'
-                  : 'text-gray-500 hover:text-gray-800'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>📋</span>
-              <span>Tactical List</span>
+              Tactical List
             </button>
           </div>
 
@@ -2619,10 +2886,10 @@ export default function GameDayScreen({
             <div className="space-y-3">
               {Object.entries(POSITION_GROUPS).map(([groupName, slots]) => {
                 const groupLabel =
-                  groupName === 'FWD' ? '🔥 Forwards' :
-                  groupName === 'MID' ? '⚡ Midfielders' :
-                  groupName === 'DEF' ? '🛡️ Defenders' :
-                  '🏔️ Followers / Ruck';
+                  groupName === 'FWD' ? 'Forwards' :
+                  groupName === 'MID' ? 'Midfielders' :
+                  groupName === 'DEF' ? 'Defenders' :
+                  'Followers / Ruck';
                 
                 const groupBg =
                   groupName === 'FWD' ? 'bg-red-50 text-red-800 border-red-100' :
@@ -2785,7 +3052,7 @@ export default function GameDayScreen({
                 {/* Left Direction of Play / Attacking Arrow Indicator */}
                 <div className="absolute left-2.5 top-6 bottom-6 z-20 pointer-events-none flex flex-col items-center justify-center gap-1 select-none">
                   <div className="flex flex-col items-center bg-black/65 backdrop-blur-xs border border-emerald-400/40 rounded-full px-1.5 py-2.5 text-emerald-300 shadow-lg">
-                    <ArrowUp className="w-4 h-4 stroke-[3] text-emerald-400 animate-pulse" />
+                    <ArrowUp className="w-4 h-4 stroke-[3] text-emerald-400" />
                     <div className="w-0.5 h-10 bg-gradient-to-t from-emerald-500/20 via-emerald-400/80 to-emerald-300 rounded-full my-1"></div>
                     <span className="text-[7px] font-black uppercase tracking-widest text-emerald-300 [writing-mode:vertical-lr] rotate-180">
                       ATTACK

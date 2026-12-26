@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Player, Rotation, Plan, LineupTemplate, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, POSITION_FULL_NAMES, matchPositions, detectRotationGaps, RotationGap } from '../constants';
-import { Plus, Trash, Copy, Edit3, Check, RefreshCw, AlertCircle, AlertTriangle, Sparkles, FolderOpen, Save, Layers, ArrowLeft, ShieldCheck, Users, Bot, List, ChevronDown, ChevronUp, Clock, Hourglass } from 'lucide-react';
+import { Plus, Trash, Copy, Edit3, Check, RefreshCw, AlertCircle, AlertTriangle, Sparkles, FolderOpen, Save, Layers, ArrowLeft, Shield, ShieldCheck, Users, Bot, List, ChevronDown, ChevronUp, Clock, Hourglass } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import ThreeWayRotationModal, { ThreeWayGroupEditData } from './ThreeWayRotationModal';
 
@@ -549,23 +549,18 @@ export default function RotationsScreen({
         const activeLogo = activeTeamObj?.logoUrl || activeTeamObj?.iconUrl;
         const activeJumper = activeTeamObj?.jumperUrl;
         return (
-          <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-4 rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm border border-indigo-500/20">
+          <div className="bg-slate-900 p-4 rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-800">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-lg shrink-0 shadow-xs overflow-hidden p-0.5">
+              <div className="w-10 h-10 rounded-xl bg-slate-800 text-sky-400 border border-slate-700 flex items-center justify-center font-black text-lg shrink-0 overflow-hidden p-1">
                 {activeLogo ? (
                   <img src={activeLogo} alt={activeTeamName} className="w-full h-full object-contain" />
                 ) : (
-                  <span>⚡</span>
+                  <Shield className="w-5 h-5" />
                 )}
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase text-indigo-300 tracking-wider">
-                    Active Squad Context
-                  </span>
-                  <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold uppercase border border-emerald-500/30">
-                    Rotations Aligned
-                  </span>
+                <div className="text-[11px] font-bold uppercase text-sky-400 tracking-wider">
+                  Active Squad · Rotation Planner
                 </div>
                 <h3 className="font-black text-base text-white flex items-center gap-2">
                   <span>{activeTeamName}</span>
@@ -578,12 +573,12 @@ export default function RotationsScreen({
             </div>
 
             {teams && teams.length > 1 && onSelectTeam && (
-              <div className="flex items-center gap-2 bg-white/10 p-1.5 px-3 rounded-xl border border-white/15">
-                <span className="text-xs font-extrabold text-slate-200 shrink-0">Selected Team:</span>
+              <div className="flex items-center gap-2 bg-slate-800 p-1.5 px-3 rounded-xl border border-slate-700">
+                <span className="text-xs font-bold text-slate-300 shrink-0">Squad:</span>
                 <select
                   value={activeTeamId || ''}
                   onChange={(e) => onSelectTeam(e.target.value)}
-                  className="px-3 py-1 rounded-lg bg-slate-900 text-white font-extrabold text-xs border border-slate-700 focus:outline-none cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs border border-slate-700 focus:outline-none cursor-pointer"
                 >
                   {teams.map((t) => (
                     <option key={t.id} value={t.id} className="text-slate-900 font-bold">

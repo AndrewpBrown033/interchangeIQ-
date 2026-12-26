@@ -122,6 +122,7 @@ import SettingsScreen from './components/SettingsScreen';
 import ConfirmModal from './components/ConfirmModal';
 import { FirebaseDebugModal } from './components/FirebaseDebug';
 import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
+import { isIPhoneDevice } from './utils/deviceDetection';
 
 interface AppProps {
   onSwitchApp?: (app: 'chooser' | 'app' | 'training') => void;
@@ -355,6 +356,7 @@ export default function App({ onSwitchApp }: AppProps) {
   const [mobileMenuSearch, setMobileMenuSearch] = useState<string>('');
   const [autoOpenScan, setAutoOpenScan] = useState<boolean>(false);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const isIPhone = useMemo(() => isIPhoneDevice(), []);
 
   // Teams & Users State
   const [teams, setTeams] = useState<TeamProfile[]>(() => {
@@ -2145,45 +2147,46 @@ export default function App({ onSwitchApp }: AppProps) {
         </div>
       </aside>
 
-      {/* Mobile / Tablet Sticky Header (< lg) */}
-      <header className="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[var(--line)] ios-header px-3 py-2.5 flex items-center justify-between gap-2 shadow-2xs">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Mobile / Tablet Sticky Header (< lg) — Hidden when MobileGameDaySession provides its own live match header */}
+      {!(isIPhone && activeTab === 'lineup') && (
+        <header className="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 ios-header px-3 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="tap-target p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 flex items-center justify-center relative cursor-pointer transition"
+            >
+              <Menu className="w-5 h-5" />
+              {unreadChatCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
+              )}
+            </button>
+
+            <div className="min-w-0">
+              <div className="text-xs font-black text-slate-900 truncate flex items-center gap-1.5">
+                <span>{currentNavItem?.shortLabel || appDisplayName}</span>
+                <span className="text-[10px] font-bold text-slate-400">·</span>
+                <span className="text-[11px] font-bold text-blue-600 truncate">
+                  {activeTeamProfile?.name || 'Squad'}
+                </span>
+              </div>
+              <div className="text-[10px] font-semibold text-slate-500 truncate">
+                {gameInfo.round || 'Match Day'} vs {gameInfo.opponent || gameInfo.team || 'Opposition'}
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open navigation menu"
-            className="tap-target p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-[var(--navy)] flex items-center justify-center relative cursor-pointer transition"
+            className="min-h-[40px] px-3 rounded-xl bg-slate-900 text-white text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
           >
-            <Menu className="w-5 h-5" />
-            {unreadChatCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
-            )}
+            <span>Menu</span>
+            <ChevronDown className="w-3.5 h-3.5" />
           </button>
-
-          <div className="min-w-0">
-            <div className="text-xs font-black text-[var(--navy)] truncate flex items-center gap-1.5">
-              <span>{currentNavItem?.shortLabel || appDisplayName}</span>
-              <span className="text-[10px] font-bold text-gray-400">•</span>
-              <span className="text-[11px] font-bold text-[var(--blue)] truncate">
-                {activeTeamProfile?.name || 'Squad'}
-              </span>
-            </div>
-            <div className="text-[10px] font-semibold text-[var(--muted)] truncate">
-              {gameInfo.round || 'Match Day'} vs {gameInfo.team || 'Opposition'}
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Quick-Jump Pill */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className="px-3 py-2 rounded-xl bg-[var(--navy)] text-white text-[11px] font-black flex items-center gap-1.5 shrink-0 shadow-xs cursor-pointer"
-        >
-          <span>Menu</span>
-          <ChevronDown className="w-3.5 h-3.5" />
-        </button>
-      </header>
+        </header>
+      )}
 
       {/* Mobile Slide-Out Drawer (100dvh, Pinned Header & Footer, Smoothly Scrollable Menu) */}
       {mobileMenuOpen && (
@@ -2367,12 +2370,21 @@ export default function App({ onSwitchApp }: AppProps) {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 pb-24 lg:pb-8 ios-main">
-        <div className="max-w-7xl mx-auto">
+      <main
+        className={`flex-1 min-w-0 ${
+          isIPhone && activeTab === 'lineup'
+            ? 'p-0 pb-0'
+            : 'p-3 sm:p-5 lg:p-6 pb-24 lg:pb-8 ios-main'
+        }`}
+      >
+        <div className={isIPhone && activeTab === 'lineup' ? 'w-full' : 'max-w-7xl mx-auto'}>
           {activeTab === 'summary' && (
             <SummaryScreen
               players={players}
               gameInfo={gameInfo}
+              score={score}
+              lineup={lineup}
+              rotations={rotations}
               historyCount={history.length}
               cloudRoom={activeTeamProfile?.name || 'Demo Team'}
               userName={userName}
@@ -2382,10 +2394,12 @@ export default function App({ onSwitchApp }: AppProps) {
               onStartNewGame={() => setShowNewGameModal(true)}
               teams={visibleTeams}
               activeTeamId={activeTeamId}
+              activeTeamProfile={activeTeamProfile}
               onSelectTeam={handleRequestTeamSwitch}
               isTrainingEnabled={canUse('training')}
               isGrowthEnabled={canUse('growth')}
               isJarvisEnabled={canUse('jarvis')}
+              isIPhone={isIPhone}
             />
           )}
 
@@ -2627,60 +2641,62 @@ export default function App({ onSwitchApp }: AppProps) {
         </div>
       </main>
 
-      {/* Mobile Bottom 5-Button Sticky Navigation Bar (< lg) */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[var(--line)] px-1 pb-[env(safe-area-inset-bottom,0px)] shadow-lg"
-      >
-        <div className="grid grid-cols-5 items-center max-w-xl mx-auto">
-          {[
-            { id: 'summary', label: 'Home', icon: LayoutDashboard },
-            { id: 'lineup', label: 'Game Day', icon: Play },
-            { id: 'rotations', label: 'Rotations', icon: RefreshCw },
-            { id: 'team', label: 'Squad', icon: Users },
-          ].map((btn) => {
-            const Icon = btn.icon;
-            const isActive = activeTab === btn.id;
-            return (
-              <button
-                key={btn.id}
-                type="button"
-                onClick={() => handleSelectTab(btn.id)}
-                className={`flex flex-col items-center justify-center py-2 px-1 gap-0.5 text-[11px] font-extrabold transition cursor-pointer ${
-                  isActive ? 'text-[var(--blue)]' : 'text-slate-600 hover:text-[var(--navy)]'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span className="truncate max-w-full">{btn.label}</span>
-              </button>
-            );
-          })}
+      {/* Mobile Bottom 5-Button Sticky Navigation Bar (< lg) — Hidden during iPhone live MobileGameDaySession */}
+      {!(isIPhone && activeTab === 'lineup') && (
+        <nav
+          aria-label="Mobile quick navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 pb-[env(safe-area-inset-bottom,0px)]"
+        >
+          <div className="grid grid-cols-5 items-center max-w-xl mx-auto">
+            {[
+              { id: 'summary', label: 'Home', icon: LayoutDashboard },
+              { id: 'lineup', label: 'Game Day', icon: Play },
+              { id: 'rotations', label: 'Rotations', icon: RefreshCw },
+              { id: 'team', label: 'Squad', icon: Users },
+            ].map((btn) => {
+              const Icon = btn.icon;
+              const isActive = activeTab === btn.id;
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => handleSelectTab(btn.id)}
+                  className={`flex flex-col items-center justify-center min-h-[48px] py-2 px-1 gap-0.5 text-[11px] font-extrabold transition cursor-pointer ${
+                    isActive ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="truncate max-w-full">{btn.label}</span>
+                </button>
+              );
+            })}
 
-          {/* 5th Button: More / Active Secondary Screen */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center py-2 px-1 gap-0.5 text-[11px] font-extrabold transition relative cursor-pointer ${
-              activeSecondaryTab ? 'text-[var(--blue)]' : 'text-slate-600 hover:text-[var(--navy)]'
-            }`}
-          >
-            {activeSecondaryTab ? (
-              <>
-                <activeSecondaryTab.icon className="w-4 h-4" />
-                <span className="truncate max-w-full">{activeSecondaryTab.shortLabel}</span>
-              </>
-            ) : (
-              <>
-                <MoreHorizontal className="w-4 h-4" />
-                <span>More</span>
-              </>
-            )}
-            {unreadChatCount > 0 && (
-              <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-red-500" />
-            )}
-          </button>
-        </div>
-      </nav>
+            {/* 5th Button: More / Active Secondary Screen */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className={`flex flex-col items-center justify-center min-h-[48px] py-2 px-1 gap-0.5 text-[11px] font-extrabold transition relative cursor-pointer ${
+                activeSecondaryTab ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {activeSecondaryTab ? (
+                <>
+                  <activeSecondaryTab.icon className="w-4 h-4" />
+                  <span className="truncate max-w-full">{activeSecondaryTab.shortLabel}</span>
+                </>
+              ) : (
+                <>
+                  <MoreHorizontal className="w-4 h-4" />
+                  <span>More</span>
+                </>
+              )}
+              {unreadChatCount > 0 && (
+                <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-red-500" />
+              )}
+            </button>
+          </div>
+        </nav>
+      )}
 
       {/* Team Switch Confirmation Modal */}
       <ConfirmModal
