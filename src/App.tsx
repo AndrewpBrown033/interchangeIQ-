@@ -651,25 +651,59 @@ export default function App({ onSwitchApp }: AppProps) {
       },
       (err) => {
         console.warn('Users snapshot warning:', err.message);
+        setUsersSyncedFromCloud(true);
       }
     );
     return () => unsub();
   }, [isAuthenticated, currentUser]);
 
   // Current User Profile & Role Resolution
+  // Collect all active matches by UID or email and prefer elevated non-Provisional profiles
+  // so an auto-created Provisional UID doc cannot shadow an active Coach/Admin profile.
   const currentUserProfile = useMemo<UserProfile | null>(() => {
     const normEmail = (userEmail || currentUser?.email || '').trim().toLowerCase();
+    const matches: UserProfile[] = [];
+    const seenIds = new Set<string>();
+
     if (currentUser?.uid) {
-      const byUid = users.find((u) => u.uid === currentUser.uid);
-      if (byUid) return byUid;
+      for (const u of users) {
+        if (u.uid === currentUser.uid && !seenIds.has(u.uid)) {
+          matches.push(u);
+          seenIds.add(u.uid);
+        }
+      }
     }
     if (normEmail) {
-      const byActiveEmail = users.find(
-        (u) => u.email.toLowerCase() === normEmail && u.status !== 'Pending'
-      );
-      if (byActiveEmail) return byActiveEmail;
+      for (const u of users) {
+        if (
+          u.email.toLowerCase() === normEmail &&
+          u.status !== 'Pending' &&
+          !seenIds.has(u.uid)
+        ) {
+          matches.push(u);
+          seenIds.add(u.uid);
+        }
+      }
     }
-    return null;
+    if (matches.length === 0) return null;
+
+    const roleRank = (role?: string): number => {
+      const r = (role || '').trim().toLowerCase();
+      if (r === 'admin') return 5;
+      if (r === 'head coach' || r === 'coach') return 4;
+      if (r === 'assistant coach' || r === 'manager') return 3;
+      if (r && r !== 'provisional' && r !== 'player' && r !== 'parent') return 2;
+      if (r === 'player' || r === 'parent') return 1;
+      return 0; // Provisional
+    };
+
+    return [...matches].sort((a, b) => {
+      const diff = roleRank(b.role) - roleRank(a.role);
+      if (diff !== 0) return diff;
+      if (a.uid === currentUser?.uid) return -1;
+      if (b.uid === currentUser?.uid) return 1;
+      return 0;
+    })[0];
   }, [users, currentUser, userEmail]);
 
   // Bootstrap provisional user profile doc on first cloud sign-in if none exists yet
@@ -705,9 +739,9 @@ export default function App({ onSwitchApp }: AppProps) {
 
   const effectiveRole = useMemo(() => {
     if (currentUserProfile?.role) return currentUserProfile.role;
-    if (users.length === 0 && isAuthenticated) return 'Coach';
+    if (isAuthenticated && (!usersSyncedFromCloud || users.length === 0)) return 'Coach';
     return 'Provisional';
-  }, [currentUserProfile, users.length, isAuthenticated]);
+  }, [currentUserProfile, users.length, isAuthenticated, usersSyncedFromCloud]);
 
   const effectiveTeamIds = useMemo<string[]>(() => {
     if (effectiveRole === 'Admin') {
@@ -853,8 +887,9 @@ export default function App({ onSwitchApp }: AppProps) {
     return [DEMO_TEAM];
   }, [teams, effectiveRole, effectiveTeamIds]);
 
-  // Keep activeTeamId valid within visibleTeams
+  // Keep activeTeamId valid within visibleTeams once cloud users have synced
   useEffect(() => {
+    if (!usersSyncedFromCloud) return;
     if (visibleTeams.length === 0) return;
     if (!activeTeamId || !visibleTeams.some((t) => t.id === activeTeamId)) {
       const preferred =
@@ -864,7 +899,7 @@ export default function App({ onSwitchApp }: AppProps) {
       setActiveTeamId(preferred);
       localStorage.setItem('iiq_active_team_id', preferred);
     }
-  }, [visibleTeams, activeTeamId]);
+  }, [visibleTeams, activeTeamId, usersSyncedFromCloud]);
 
   const activeTeamProfile = useMemo<TeamProfile | undefined>(() => {
     return (
@@ -1920,8 +1955,10 @@ export default function App({ onSwitchApp }: AppProps) {
     );
   }
 
-  // Restricted Portal View (e.g., Players/Parents restricted from Game Management)
-  if (!canAccess('app')) {
+  // Restricted Portal View (e.g., Provisional/Players/Parents restricted from Game Management)
+  // Wait for cloud profile sync and allow pending invite acceptance before restricting.
+  if (usersSyncedFromCloud && !pendingInvite && !canAccess('app')) {
+    const signedInEmail = (userEmail || currentUser?.email || '').trim();
     return (
       <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-3xl border border-[var(--line)] shadow-xl p-6 sm:p-8 text-center space-y-5">
@@ -1933,6 +1970,11 @@ export default function App({ onSwitchApp }: AppProps) {
             <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
               Your account ({effectiveRole}) does not currently have access to the match-day coaching console.
             </p>
+            {signedInEmail && (
+              <p className="text-xs text-slate-600 font-bold bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 break-all">
+                Signed in as: {signedInEmail}
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-2.5">
             {canAccess('training') && effectiveSwitchApp && (
@@ -1955,7 +1997,7 @@ export default function App({ onSwitchApp }: AppProps) {
               onClick={handleLogout}
               className="w-full py-2 text-xs font-bold text-red-600 hover:underline cursor-pointer"
             >
-              Sign Out
+              Sign Out / Switch Account
             </button>
           </div>
         </div>

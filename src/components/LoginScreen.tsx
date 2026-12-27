@@ -152,13 +152,15 @@ export default function LoginScreen({
         return;
       }
       setShowVerificationHelp(false);
+      const resolvedDisplayName = credential.user.displayName || unlock.email.split('@')[0];
       try {
         localStorage.setItem('iiq_user_email', unlock.email);
+        localStorage.setItem('iiq_username', resolvedDisplayName);
       } catch {
         // ignore
       }
       setIsBiometricLoading(false);
-      onLoginSuccess(credential.user.displayName || unlock.email.split('@')[0], unlock.email);
+      onLoginSuccess(resolvedDisplayName, unlock.email);
     } catch (err: any) {
       console.error('Biometric Firebase login error:', err);
       setIsBiometricLoading(false);
@@ -264,6 +266,19 @@ export default function LoginScreen({
       );
       if (credential.user.emailVerified) {
         setShowVerificationHelp(false);
+        if (biometrics?.supported && enableBiometricsOnLogin) {
+          const label = getBiometryLabel(biometrics.biometryType);
+          const enrolled = await enableAppleBiometrics(
+            trimmedEmail,
+            trimmedPassword,
+            `Enable ${label} sign-in for ${appDisplayName}`
+          );
+          if (enrolled.ok) {
+            setBiometrics((prev) =>
+              prev ? { ...prev, hasStoredCredentials: true, storedEmail: trimmedEmail } : prev
+            );
+          }
+        }
         setSuccessMessage('Your email is already verified. Signing you in...');
         onLoginSuccess(credential.user.displayName || trimmedEmail.split('@')[0], trimmedEmail);
       } else {
@@ -297,6 +312,19 @@ export default function LoginScreen({
         await withAuthTimeout(auth.currentUser.getIdToken(true));
         setShowVerificationHelp(false);
         const resolvedEmail = (auth.currentUser.email || enteredEmail).toLowerCase();
+        if (biometrics?.supported && enableBiometricsOnLogin && enteredPassword) {
+          const label = getBiometryLabel(biometrics.biometryType);
+          const enrolled = await enableAppleBiometrics(
+            resolvedEmail,
+            enteredPassword,
+            `Enable ${label} sign-in for ${appDisplayName}`
+          );
+          if (enrolled.ok) {
+            setBiometrics((prev) =>
+              prev ? { ...prev, hasStoredCredentials: true, storedEmail: resolvedEmail } : prev
+            );
+          }
+        }
         onLoginSuccess(auth.currentUser.displayName || resolvedEmail.split('@')[0], resolvedEmail);
       } else {
         setErrorMessage('Email not yet verified. Open the verification link in your inbox, then tap again.');

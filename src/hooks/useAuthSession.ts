@@ -148,12 +148,19 @@ export function useAuthSession(): AuthSessionState {
     }
     removeStoredKey('iiq_authenticated');
     removeStoredKey('iiq_user_allowed_portals');
+    removeStoredKey('iiq_users');
+    removeStoredKey('iiq_teams');
+    removeStoredKey('iiq_active_team_id');
+    removeStoredKey('iiq_user_email');
+    removeStoredKey('iiq_username');
     try {
       sessionStorage.setItem('iiq_just_logged_out', '1');
     } catch {
       // ignore
     }
     setCurrentUser(null);
+    setUserEmail('');
+    setUserName('Coach');
     setIsAuthenticated(false);
     setAuthReady(true);
   }, []);

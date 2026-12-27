@@ -51,7 +51,7 @@ import {
 import { isIPhoneDevice } from './utils/deviceDetection';
 import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
 import { db } from './lib/firebase';
-import { doc, collection, onSnapshot, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, collection, onSnapshot, setDoc, deleteDoc, getDocs, query, where } from 'firebase/firestore';
 import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
 
@@ -200,21 +200,74 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     };
   }, [isAuthenticated, isTimedOut]);
 
-  // Subscribe to current authenticated user's profile
+  // Subscribe to current authenticated user's profile (prefer elevated active profile if duplicate email doc exists)
   useEffect(() => {
     if (!isAuthenticated || !currentUser || currentUser.isAnonymous) {
       setCurrentUserProfile(null);
       return;
     }
+    let active = true;
+    const rankRole = (role?: string): number => {
+      const r = (role || '').trim().toLowerCase();
+      if (r === 'admin') return 5;
+      if (r === 'head coach' || r === 'coach') return 4;
+      if (r === 'assistant coach' || r === 'manager') return 3;
+      if (r && r !== 'provisional' && r !== 'player' && r !== 'parent') return 2;
+      if (r === 'player' || r === 'parent') return 1;
+      return 0;
+    };
+
+    const resolveFromDocs = async (uidDocData: UserProfile | null) => {
+      if (!active) return;
+      const emailLower = (currentUser.email || '').trim().toLowerCase();
+      if (uidDocData && rankRole(uidDocData.role) > 0) {
+        setCurrentUserProfile(uidDocData);
+        return;
+      }
+      if (emailLower) {
+        try {
+          const emailSnap = await getDocs(
+            query(collection(db, 'users'), where('email', '==', emailLower))
+          );
+          if (!active) return;
+          const candidates: UserProfile[] = [];
+          if (uidDocData) candidates.push(uidDocData);
+          emailSnap.forEach((snap) => {
+            const d = snap.data() as Partial<UserProfile>;
+            if (d.status !== 'Pending') {
+              candidates.push({
+                uid: d.uid || snap.id,
+                email: d.email || emailLower,
+                name: d.name || currentUser.displayName || 'Coach',
+                role: d.role || 'Provisional',
+                teamIds: Array.isArray(d.teamIds) ? d.teamIds : [],
+                status: d.status,
+                allowedFeatures: Array.isArray(d.allowedFeatures) ? d.allowedFeatures : undefined,
+                allowedPortals: Array.isArray(d.allowedPortals) ? d.allowedPortals : undefined,
+              });
+            }
+          });
+          if (candidates.length > 0) {
+            candidates.sort((a, b) => rankRole(b.role) - rankRole(a.role));
+            setCurrentUserProfile(candidates[0]);
+            return;
+          }
+        } catch {
+          // ignore email query fallback error
+        }
+      }
+      setCurrentUserProfile(uidDocData);
+    };
+
     const unsub = onSnapshot(
       doc(db, 'users', currentUser.uid),
       (docSnap) => {
         if (!docSnap.exists()) {
-          setCurrentUserProfile(null);
+          void resolveFromDocs(null);
           return;
         }
         const data = docSnap.data() as Partial<UserProfile>;
-        setCurrentUserProfile({
+        void resolveFromDocs({
           uid: data.uid || docSnap.id,
           email: data.email || currentUser.email || '',
           name: data.name || currentUser.displayName || 'Coach',
@@ -226,10 +279,13 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
         });
       },
       () => {
-        setCurrentUserProfile(null);
+        void resolveFromDocs(null);
       }
     );
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [isAuthenticated, currentUser]);
 
   // Subscribe to Teams (only when authenticated)
@@ -732,6 +788,11 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             <p className="text-xs text-slate-600 font-semibold leading-relaxed">
               Your account ({currentUserProfile.role}) does not currently have access to the Training Planner workspace.
             </p>
+            {(currentUserProfile.email || currentUser?.email) && (
+              <p className="text-xs text-slate-700 font-bold bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 break-all">
+                Signed in as: {currentUserProfile.email || currentUser?.email}
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-2.5">
             {canAccess('app') && effectiveSwitchApp && (
@@ -754,7 +815,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
               onClick={handleLogout}
               className="w-full py-2 text-xs font-bold text-rose-600 hover:underline cursor-pointer"
             >
-              Sign Out
+              Sign Out / Switch Account
             </button>
           </div>
         </div>
