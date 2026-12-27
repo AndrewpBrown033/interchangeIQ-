@@ -52,6 +52,13 @@ import { db } from './lib/firebase';
 import { acceptInvite } from './lib/acceptInvite';
 import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
+import {
+  findPendingInviteForUser,
+  isAdminRole,
+  parseFirestoreUserDoc,
+  resolveCurrentUserProfile,
+  type ParsedUserRecord,
+} from './utils/userRole';
 import { parseDrillList, sanitizeDrillList } from './utils/drillSerialization';
 import {
   DRILL_LIBRARY_VERSION,
@@ -389,6 +396,7 @@ export default function App({ onSwitchApp }: AppProps) {
     return [];
   });
   const [usersSyncedFromCloud, setUsersSyncedFromCloud] = useState<boolean>(false);
+  const [usersSnapshotHealthy, setUsersSnapshotHealthy] = useState<boolean>(false);
 
   // Active Team Operational Data
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -620,108 +628,87 @@ export default function App({ onSwitchApp }: AppProps) {
 
   // Subscribe to Users collection in Firestore (only when authenticated)
   useEffect(() => {
-    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) return;
+    if (!isAuthenticated || !currentUser || currentUser.isAnonymous) {
+      setUsersSnapshotHealthy(false);
+      return;
+    }
+    let active = true;
     const unsub = onSnapshot(
       collection(db, 'users'),
       (snap) => {
-        const list: UserProfile[] = [];
+        if (!active) return;
+        const list: ParsedUserRecord[] = [];
         snap.forEach((docSnap) => {
-          const data = docSnap.data() as Partial<UserProfile>;
-          list.push({
-            uid: data.uid || docSnap.id,
-            email: data.email || '',
-            name: data.name || data.email || 'Member',
-            role: data.role || 'Provisional',
-            teamIds: Array.isArray(data.teamIds) ? data.teamIds : [],
-            status: data.status,
-            invitedBy: data.invitedBy,
-            invitedAt: data.invitedAt,
-            inviteCode: data.inviteCode,
-            allowedFeatures: Array.isArray(data.allowedFeatures) ? data.allowedFeatures : undefined,
-            allowedPortals: Array.isArray(data.allowedPortals) ? data.allowedPortals : undefined,
-          });
+          list.push(
+            parseFirestoreUserDoc(
+              docSnap.id,
+              docSnap.data() as Record<string, unknown>,
+              'Member'
+            )
+          );
         });
         setUsers(list);
         setUsersSyncedFromCloud(true);
+        setUsersSnapshotHealthy(true);
         try {
           localStorage.setItem('iiq_users', JSON.stringify(list));
         } catch {
           // ignore
         }
       },
-      (err) => {
+      async (err) => {
         console.warn('Users snapshot warning:', err.message);
-        setUsersSyncedFromCloud(true);
+        try {
+          const ownSnap = await getDoc(doc(db, 'users', currentUser.uid));
+          if (!active) return;
+          if (ownSnap.exists()) {
+            const ownRecord = parseFirestoreUserDoc(
+              ownSnap.id,
+              ownSnap.data() as Record<string, unknown>,
+              currentUser.displayName || 'Member'
+            );
+            setUsers((prev) => {
+              const filtered = prev.filter((u) => u.uid !== ownRecord.uid);
+              return [...filtered, ownRecord];
+            });
+            setUsersSnapshotHealthy(true);
+          }
+        } catch {
+          // Keep usersSnapshotHealthy false so we never bootstrap Provisional on a failed read
+        } finally {
+          if (active) setUsersSyncedFromCloud(true);
+        }
       }
     );
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [isAuthenticated, currentUser]);
 
-  // Current User Profile & Role Resolution
-  // Collect all active matches by UID or email and prefer elevated non-Provisional profiles
-  // so an auto-created Provisional UID doc cannot shadow an active Coach/Admin profile.
+  // Current User Profile & Role Resolution (shared case-insensitive matcher across both portals)
   const currentUserProfile = useMemo<UserProfile | null>(() => {
-    const normEmail = (userEmail || currentUser?.email || '').trim().toLowerCase();
-    const matches: UserProfile[] = [];
-    const seenIds = new Set<string>();
-
-    if (currentUser?.uid) {
-      for (const u of users) {
-        if (u.uid === currentUser.uid && !seenIds.has(u.uid)) {
-          matches.push(u);
-          seenIds.add(u.uid);
-        }
-      }
-    }
-    if (normEmail) {
-      for (const u of users) {
-        if (
-          u.email.toLowerCase() === normEmail &&
-          u.status !== 'Pending' &&
-          !seenIds.has(u.uid)
-        ) {
-          matches.push(u);
-          seenIds.add(u.uid);
-        }
-      }
-    }
-    if (matches.length === 0) return null;
-
-    const roleRank = (role?: string): number => {
-      const r = (role || '').trim().toLowerCase();
-      if (r === 'admin') return 5;
-      if (r === 'head coach' || r === 'coach') return 4;
-      if (r === 'assistant coach' || r === 'manager') return 3;
-      if (r && r !== 'provisional' && r !== 'player' && r !== 'parent') return 2;
-      if (r === 'player' || r === 'parent') return 1;
-      return 0; // Provisional
-    };
-
-    return [...matches].sort((a, b) => {
-      const diff = roleRank(b.role) - roleRank(a.role);
-      if (diff !== 0) return diff;
-      if (a.uid === currentUser?.uid) return -1;
-      if (b.uid === currentUser?.uid) return 1;
-      return 0;
-    })[0];
+    return resolveCurrentUserProfile(users as Array<UserProfile & { docId?: string }>, currentUser, userEmail);
   }, [users, currentUser, userEmail]);
 
-  // Bootstrap provisional user profile doc on first cloud sign-in if none exists yet
+  // Pending Invitation matching URL ?invite=CODE or any verified auth/provider email
+  const pendingInvite = useMemo<UserProfile | null>(() => {
+    return findPendingInviteForUser(
+      users as Array<UserProfile & { docId?: string }>,
+      currentUser,
+      userEmail,
+      inviteCodeFromUrl,
+      dismissedInviteIds
+    );
+  }, [users, inviteCodeFromUrl, userEmail, currentUser, dismissedInviteIds]);
+
+  // Bootstrap provisional user profile doc on first cloud sign-in only after a healthy users read
   useEffect(() => {
-    if (!currentUser || currentUser.isAnonymous || !usersSyncedFromCloud) return;
-    if (currentUserProfile) return;
+    if (!currentUser || currentUser.isAnonymous || !usersSnapshotHealthy) return;
+    if (currentUserProfile || pendingInvite) return;
 
     const emailLower = (currentUser.email || userEmail || '').trim().toLowerCase();
     if (!emailLower) return;
-
-    // Wait if user has a matching pending invite or invite code in URL
-    const hasPendingInvite = users.some(
-      (u) =>
-        u.status === 'Pending' &&
-        ((inviteCodeFromUrl && u.inviteCode === inviteCodeFromUrl) ||
-          u.email.toLowerCase() === emailLower)
-    );
-    if (hasPendingInvite) return;
 
     const bootstrapDoc: UserProfile = {
       uid: currentUser.uid,
@@ -735,16 +722,16 @@ export default function App({ onSwitchApp }: AppProps) {
     setDoc(doc(db, 'users', currentUser.uid), bootstrapDoc, { merge: true }).catch(() => {
       // Rules may restrict if already created or mismatch; safe to ignore
     });
-  }, [currentUser, usersSyncedFromCloud, currentUserProfile, users, userEmail, userName, inviteCodeFromUrl]);
+  }, [currentUser, usersSnapshotHealthy, currentUserProfile, pendingInvite, userEmail, userName]);
 
   const effectiveRole = useMemo(() => {
     if (currentUserProfile?.role) return currentUserProfile.role;
-    if (isAuthenticated && (!usersSyncedFromCloud || users.length === 0)) return 'Coach';
+    if (isAuthenticated && (!usersSnapshotHealthy || users.length === 0)) return 'Coach';
     return 'Provisional';
-  }, [currentUserProfile, users.length, isAuthenticated, usersSyncedFromCloud]);
+  }, [currentUserProfile, users.length, isAuthenticated, usersSnapshotHealthy]);
 
   const effectiveTeamIds = useMemo<string[]>(() => {
-    if (effectiveRole === 'Admin') {
+    if (isAdminRole(effectiveRole)) {
       const ids = new Set<string>(teams.map((t) => t.id));
       (currentUserProfile?.teamIds || []).forEach((id) => ids.add(id));
       ids.add(DEMO_TEAM_ID);
@@ -755,30 +742,6 @@ export default function App({ onSwitchApp }: AppProps) {
     }
     return [DEMO_TEAM_ID];
   }, [effectiveRole, currentUserProfile, teams]);
-
-  // Pending Invitation matching URL ?invite=CODE or user email
-  const pendingInvite = useMemo<UserProfile | null>(() => {
-    const normEmail = (userEmail || currentUser?.email || '').trim().toLowerCase();
-    if (inviteCodeFromUrl) {
-      const matchByCode = users.find(
-        (u) =>
-          u.status === 'Pending' &&
-          (u.inviteCode === inviteCodeFromUrl || u.uid === inviteCodeFromUrl) &&
-          !dismissedInviteIds[u.uid]
-      );
-      if (matchByCode) return matchByCode;
-    }
-    if (normEmail) {
-      const matchByEmail = users.find(
-        (u) =>
-          u.status === 'Pending' &&
-          u.email.toLowerCase() === normEmail &&
-          !dismissedInviteIds[u.uid]
-      );
-      if (matchByEmail) return matchByEmail;
-    }
-    return null;
-  }, [users, inviteCodeFromUrl, userEmail, currentUser, dismissedInviteIds]);
 
   useEffect(() => {
     if (pendingInvite && !inviteAcceptName) {
@@ -1957,7 +1920,7 @@ export default function App({ onSwitchApp }: AppProps) {
 
   // Restricted Portal View (e.g., Provisional/Players/Parents restricted from Game Management)
   // Wait for cloud profile sync and allow pending invite acceptance before restricting.
-  if (usersSyncedFromCloud && !pendingInvite && !canAccess('app')) {
+  if (usersSnapshotHealthy && !pendingInvite && !canAccess('app')) {
     const signedInEmail = (userEmail || currentUser?.email || '').trim();
     return (
       <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">

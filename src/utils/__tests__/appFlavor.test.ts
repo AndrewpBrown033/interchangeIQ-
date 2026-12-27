@@ -71,6 +71,29 @@ describe('appFlavor utilities', () => {
         search: '?app=game',
       })
     ).toBe('app');
+
+    expect(
+      resolveRootTarget({
+        nativeFlavor: null,
+        nativeBundleId: null,
+        viteFlavor: null,
+        pathname: '/admin',
+        search: '',
+      })
+    ).toBe('admin');
+
+    expect(
+      resolveRootTarget({
+        nativeFlavor: null,
+        nativeBundleId: null,
+        viteFlavor: null,
+        pathname: '/',
+        search: '?app=admin',
+      })
+    ).toBe('admin');
+
+    expect(coerceTargetForFlavor('admin', 'gameday')).toBe('app');
+    expect(coerceTargetForFlavor('admin', 'training')).toBe('training');
   });
 
   it('provides accurate display names, portal names, subtitles, and standalone flags', () => {

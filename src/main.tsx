@@ -4,6 +4,7 @@ import { ShieldCheck } from 'lucide-react';
 import App from './App.tsx';
 import AppChooser from './AppChooser.tsx';
 import TrainingPlannerApp from './TrainingPlannerApp.tsx';
+import AdminPortalApp from './AdminPortalApp.tsx';
 import LoginScreen from './components/LoginScreen.tsx';
 import './index.css';
 import { initializeNativeDevice } from './utils/nativeBridge';
@@ -97,9 +98,9 @@ function RootApp() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleSelectApp = (target: RootAppTarget) => {
+  const handleSelectApp = (target: RootAppTarget, options?: { replace?: boolean }) => {
     const coerced = coerceTargetForFlavor(target, getAppFlavor());
-    if ((coerced === 'app' || coerced === 'training') && !isAuthenticated) {
+    if ((coerced === 'app' || coerced === 'training' || coerced === 'admin') && !isAuthenticated) {
       setActiveApp(coerced);
       return;
     }
@@ -108,14 +109,18 @@ function RootApp() {
     const newPath = coerced === 'chooser' ? '/' : `/${coerced}`;
     try {
       if (window.location.pathname !== newPath) {
-        window.history.pushState(null, '', newPath);
+        if (options?.replace) {
+          window.history.replaceState(null, '', newPath);
+        } else {
+          window.history.pushState(null, '', newPath);
+        }
       }
     } catch {
       // ignore
     }
   };
 
-  if (activeApp === 'app' || activeApp === 'training') {
+  if (activeApp === 'app' || activeApp === 'training' || activeApp === 'admin') {
     if (!authReady) {
       return (
         <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
@@ -139,7 +144,7 @@ function RootApp() {
         <LoginScreen
           defaultUserName={userName}
           isDebugEnabled={isDebugEnabled}
-          portal={activeApp === 'app' ? 'gameday' : 'training'}
+          portal={activeApp === 'app' ? 'gameday' : activeApp === 'training' ? 'training' : undefined}
           onBackToChooser={standalone ? undefined : () => handleSelectApp('chooser')}
           onLoginSuccess={(name, email) => {
             completeLogin(name, email);
@@ -150,6 +155,10 @@ function RootApp() {
 
     if (activeApp === 'app') {
       return <App onSwitchApp={standalone ? undefined : handleSelectApp} />;
+    }
+
+    if (activeApp === 'admin') {
+      return <AdminPortalApp onSwitchApp={standalone ? undefined : handleSelectApp} />;
     }
 
     return (

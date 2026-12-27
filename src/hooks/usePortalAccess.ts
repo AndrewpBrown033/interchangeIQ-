@@ -6,6 +6,7 @@ import {
   type PortalId,
   type GovernedFeatureKey,
 } from '../utils/accessControl';
+import { isAdminRole } from '../utils/userRole';
 import type { UserProfile, TeamProfile } from '../types';
 
 /**
@@ -19,7 +20,7 @@ export function usePortalAccess(user?: UserProfile | null, team?: TeamProfile | 
       allowedPortals,
       canAccess: (portal: PortalId) => hasPortalAccess(portal, user, team),
       canUse: (feature: GovernedFeatureKey) => hasFeatureAccess(feature, user, team),
-      isAdmin: user?.role === 'Admin',
+      isAdmin: isAdminRole(user?.role),
     }),
     [allowedPortals, user, team]
   );

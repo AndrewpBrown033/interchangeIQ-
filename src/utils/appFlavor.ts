@@ -1,7 +1,7 @@
 import { isIPhoneDevice, type DeviceDetectionEnv } from './deviceDetection';
 
 export type AppFlavor = 'suite' | 'gameday' | 'training';
-export type RootAppTarget = 'chooser' | 'app' | 'training';
+export type RootAppTarget = 'chooser' | 'app' | 'training' | 'admin';
 
 export interface AppFlavorEnv {
   nativeFlavor?: string | null;
@@ -140,6 +140,7 @@ export function resolveRootTarget(customEnv?: AppFlavorEnv): RootAppTarget {
     const params = new URLSearchParams(search);
     const queryApp = params.get('app');
     if (queryApp === 'chooser') return 'chooser';
+    if (queryApp === 'admin' || rawPath === '/admin') return 'admin';
     if (queryApp === 'game' || queryApp === 'app' || rawPath === '/app') return 'app';
     if (
       queryApp === 'training' ||

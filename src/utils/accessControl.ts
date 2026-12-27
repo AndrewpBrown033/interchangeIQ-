@@ -1,4 +1,5 @@
 import { UserProfile, TeamProfile } from '../types';
+import { isAdminRole, normalizeRole } from './userRole';
 
 export type PortalId = 'app' | 'training';
 
@@ -59,8 +60,8 @@ function sanitizePortalIds(raw?: string[]): PortalId[] {
  * Gets default portal access for a given role name
  */
 export function getDefaultPortalsForRole(role?: string): PortalId[] {
-  if (!role) return [];
-  const r = role.toLowerCase().trim();
+  if (!role || !role.trim()) return [];
+  const r = normalizeRole(role).toLowerCase().trim();
   if (r === 'admin') {
     return ['app', 'training'];
   }
@@ -96,7 +97,7 @@ export function getUserAllowedPortals(user?: UserProfile | null): PortalId[] {
   }
 
   // Admin always has universal access to all portals
-  if (user.role === 'Admin') {
+  if (isAdminRole(user.role)) {
     return ['app', 'training'];
   }
 
@@ -119,7 +120,7 @@ export function hasPortalAccess(portalId: PortalId, user?: UserProfile | null, t
   if (!portalId || (portalId !== 'app' && portalId !== 'training')) return false;
   
   // Admin has universal override
-  if (user?.role === 'Admin') return true;
+  if (isAdminRole(user?.role)) return true;
 
   const allowedPortals = getUserAllowedPortals(user);
   if (!allowedPortals.includes(portalId)) {
@@ -155,7 +156,7 @@ export function hasFeatureAccess(
   user?: UserProfile | null,
   team?: TeamProfile | null
 ): boolean {
-  if (user?.role === 'Admin') return true;
+  if (isAdminRole(user?.role)) return true;
 
   // 1. Check required portal access
   switch (feature) {

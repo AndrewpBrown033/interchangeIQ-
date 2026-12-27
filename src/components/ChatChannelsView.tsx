@@ -36,6 +36,7 @@ import {
 import { db } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
 import { ChatChannel, ChatMessage, UserProfile, isCoachRole, ChannelType } from '../types';
+import { isAdminRole } from '../utils/userRole';
 
 interface ChatChannelsViewProps {
   teamId: string;
@@ -93,7 +94,7 @@ export default function ChatChannelsView({
     return (registeredUsers || []).filter((u) => {
       if (!u.uid) return false;
       const tIds = Array.isArray(u.teamIds) ? u.teamIds : [];
-      return tIds.includes(teamId) || u.role === 'Admin';
+      return tIds.includes(teamId) || isAdminRole(u.role);
     });
   }, [registeredUsers, teamId]);
 

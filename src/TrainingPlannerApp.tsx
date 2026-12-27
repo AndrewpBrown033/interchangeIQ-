@@ -51,9 +51,16 @@ import {
 import { isIPhoneDevice } from './utils/deviceDetection';
 import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
 import { db } from './lib/firebase';
-import { doc, collection, onSnapshot, setDoc, deleteDoc, getDocs, query, where } from 'firebase/firestore';
+import { doc, collection, onSnapshot, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
+import {
+  findPendingInviteForUser,
+  isAdminRole,
+  parseFirestoreUserDoc,
+  resolveCurrentUserProfile,
+  type ParsedUserRecord,
+} from './utils/userRole';
 
 import TrainingScreen from './components/TrainingScreen';
 import TrainingWelcomeScreen, { type CreateTrainingEventInput } from './components/TrainingWelcomeScreen';
@@ -87,11 +94,14 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     authReady,
     isAuthenticated,
     userName,
+    userEmail,
     completeLogin,
     logout,
   } = useAuthSession();
   const [isTimedOut, setIsTimedOut] = useState<boolean>(false);
   const [currentUserProfile, setCurrentUserProfile] = useState<UserProfile | null>(null);
+  const [pendingInviteRole, setPendingInviteRole] = useState<string | null>(null);
+  const [usersSnapshotHealthy, setUsersSnapshotHealthy] = useState<boolean>(false);
 
   // Teams & Squads State
   const [teams, setTeams] = useState<TeamProfile[]>([]);
@@ -200,93 +210,60 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     };
   }, [isAuthenticated, isTimedOut]);
 
-  // Subscribe to current authenticated user's profile (prefer elevated active profile if duplicate email doc exists)
+  // Subscribe to Users collection in Firestore (shared case-insensitive matcher across both portals)
   useEffect(() => {
     if (!isAuthenticated || !currentUser || currentUser.isAnonymous) {
       setCurrentUserProfile(null);
+      setPendingInviteRole(null);
+      setUsersSnapshotHealthy(false);
       return;
     }
     let active = true;
-    const rankRole = (role?: string): number => {
-      const r = (role || '').trim().toLowerCase();
-      if (r === 'admin') return 5;
-      if (r === 'head coach' || r === 'coach') return 4;
-      if (r === 'assistant coach' || r === 'manager') return 3;
-      if (r && r !== 'provisional' && r !== 'player' && r !== 'parent') return 2;
-      if (r === 'player' || r === 'parent') return 1;
-      return 0;
-    };
-
-    const resolveFromDocs = async (uidDocData: UserProfile | null) => {
-      if (!active) return;
-      const emailLower = (currentUser.email || '').trim().toLowerCase();
-      if (uidDocData && rankRole(uidDocData.role) > 0) {
-        setCurrentUserProfile(uidDocData);
-        return;
-      }
-      if (emailLower) {
-        try {
-          const emailSnap = await getDocs(
-            query(collection(db, 'users'), where('email', '==', emailLower))
-          );
-          if (!active) return;
-          const candidates: UserProfile[] = [];
-          if (uidDocData) candidates.push(uidDocData);
-          emailSnap.forEach((snap) => {
-            const d = snap.data() as Partial<UserProfile>;
-            if (d.status !== 'Pending') {
-              candidates.push({
-                uid: d.uid || snap.id,
-                email: d.email || emailLower,
-                name: d.name || currentUser.displayName || 'Coach',
-                role: d.role || 'Provisional',
-                teamIds: Array.isArray(d.teamIds) ? d.teamIds : [],
-                status: d.status,
-                allowedFeatures: Array.isArray(d.allowedFeatures) ? d.allowedFeatures : undefined,
-                allowedPortals: Array.isArray(d.allowedPortals) ? d.allowedPortals : undefined,
-              });
-            }
-          });
-          if (candidates.length > 0) {
-            candidates.sort((a, b) => rankRole(b.role) - rankRole(a.role));
-            setCurrentUserProfile(candidates[0]);
-            return;
-          }
-        } catch {
-          // ignore email query fallback error
-        }
-      }
-      setCurrentUserProfile(uidDocData);
-    };
 
     const unsub = onSnapshot(
-      doc(db, 'users', currentUser.uid),
-      (docSnap) => {
-        if (!docSnap.exists()) {
-          void resolveFromDocs(null);
-          return;
-        }
-        const data = docSnap.data() as Partial<UserProfile>;
-        void resolveFromDocs({
-          uid: data.uid || docSnap.id,
-          email: data.email || currentUser.email || '',
-          name: data.name || currentUser.displayName || 'Coach',
-          role: data.role || 'Provisional',
-          teamIds: Array.isArray(data.teamIds) ? data.teamIds : [],
-          status: data.status,
-          allowedFeatures: Array.isArray(data.allowedFeatures) ? data.allowedFeatures : undefined,
-          allowedPortals: Array.isArray(data.allowedPortals) ? data.allowedPortals : undefined,
+      collection(db, 'users'),
+      (snap) => {
+        if (!active) return;
+        const records: ParsedUserRecord[] = [];
+        snap.forEach((docSnap) => {
+          records.push(
+            parseFirestoreUserDoc(
+              docSnap.id,
+              docSnap.data() as Record<string, unknown>,
+              currentUser.displayName || 'Coach'
+            )
+          );
         });
+        const resolved = resolveCurrentUserProfile(records, currentUser, userEmail);
+        const invite = findPendingInviteForUser(records, currentUser, userEmail);
+        setCurrentUserProfile(resolved);
+        setPendingInviteRole(invite?.role || null);
+        setUsersSnapshotHealthy(true);
       },
-      () => {
-        void resolveFromDocs(null);
+      async (err) => {
+        console.warn('Training Planner users snapshot warning:', err.message);
+        try {
+          const ownSnap = await getDoc(doc(db, 'users', currentUser.uid));
+          if (!active) return;
+          if (ownSnap.exists()) {
+            const ownRecord = parseFirestoreUserDoc(
+              ownSnap.id,
+              ownSnap.data() as Record<string, unknown>,
+              currentUser.displayName || 'Coach'
+            );
+            setCurrentUserProfile(resolveCurrentUserProfile([ownRecord], currentUser, userEmail));
+            setUsersSnapshotHealthy(true);
+          }
+        } catch {
+          // Keep current state rather than downgrading to Provisional on a failed read
+        }
       }
     );
     return () => {
       active = false;
       unsub();
     };
-  }, [isAuthenticated, currentUser]);
+  }, [isAuthenticated, currentUser, userEmail]);
 
   // Subscribe to Teams (only when authenticated)
   useEffect(() => {
@@ -310,7 +287,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       setTeams([DEMO_TEAM]);
     };
 
-    if (currentUserProfile?.role === 'Admin') {
+    if (isAdminRole(currentUserProfile?.role)) {
       const unsubscribe = onSnapshot(
         collection(db, 'teams'),
         (snapshot) => {
@@ -776,7 +753,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     );
   }
 
-  if (currentUserProfile && !canAccess('training')) {
+  if (usersSnapshotHealthy && currentUserProfile && !canAccess('training')) {
     return (
       <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8 text-center space-y-5">
@@ -788,6 +765,11 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             <p className="text-xs text-slate-600 font-semibold leading-relaxed">
               Your account ({currentUserProfile.role}) does not currently have access to the Training Planner workspace.
             </p>
+            {pendingInviteRole && (
+              <p className="text-xs text-blue-800 font-bold bg-blue-50 border border-blue-200 rounded-xl py-2 px-3">
+                You have a pending {pendingInviteRole} invitation. Open Game Management to accept it.
+              </p>
+            )}
             {(currentUserProfile.email || currentUser?.email) && (
               <p className="text-xs text-slate-700 font-bold bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 break-all">
                 Signed in as: {currentUserProfile.email || currentUser?.email}
@@ -795,12 +777,12 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             )}
           </div>
           <div className="flex flex-col gap-2.5">
-            {canAccess('app') && effectiveSwitchApp && (
+            {(canAccess('app') || pendingInviteRole) && effectiveSwitchApp && (
               <button
                 onClick={() => effectiveSwitchApp('app')}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-sm cursor-pointer transition"
               >
-                Open Game Management
+                {pendingInviteRole ? 'Open Game Management to Accept Invite' : 'Open Game Management'}
               </button>
             )}
             {effectiveSwitchApp && (

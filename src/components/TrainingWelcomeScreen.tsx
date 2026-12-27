@@ -63,7 +63,7 @@ interface TrainingWelcomeScreenProps {
   onSelectPlan: (planId: string, mode: 'session' | 'studio' | 'timer') => void;
   onQuickOpen: (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline') => void;
   onOpenMobileTab?: (tab: 'drill' | 'log', autoStartTimer?: boolean) => void;
-  onSwitchApp?: (app: 'chooser' | 'app' | 'training') => void;
+  onSwitchApp?: (app: 'chooser' | 'app' | 'training' | 'admin') => void;
   onLogout: () => void;
   isIPhone?: boolean;
   activeTimerSummary?: {

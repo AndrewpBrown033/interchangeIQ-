@@ -3,6 +3,7 @@ import { TeamProfile, UserProfile, TacticalPrompt, Player, LineupTemplate, GameH
 import { DEFAULT_PLAYERS, DEMO_TEAM_ID } from '../constants';
 import { sendPasswordReset } from '../lib/firebase';
 import { getUserAllowedPortals } from '../utils/accessControl';
+import { isAdminRole } from '../utils/userRole';
 import ConfirmModal from './ConfirmModal';
 import TeamEditModal from './TeamEditModal';
 import {
@@ -405,7 +406,7 @@ export default function AdminScreen({
   const [mailerSendApiKeyInput, setMailerSendApiKeyInput] = useState(notificationSettings?.mailerSendApiKey || '');
   const [showMailerSendKey, setShowMailerSendKey] = useState(false);
   const [showSmtpPass, setShowSmtpPass] = useState(false);
-  const [testRecipientInput, setTestRecipientInput] = useState(users.find(u => u.role === 'admin')?.email || users[0]?.email || 'coach@interchangeiq.app');
+  const [testRecipientInput, setTestRecipientInput] = useState(users.find(u => isAdminRole(u.role))?.email || users[0]?.email || 'coach@interchangeiq.app');
   const [isSavingNotifications, setIsSavingNotifications] = useState(false);
   const [notifSavedNotice, setNotifSavedNotice] = useState('');
 

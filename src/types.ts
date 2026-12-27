@@ -483,13 +483,16 @@ export interface ChatMessage {
 
 export function isCoachRole(role?: string): boolean {
   if (!role) return false;
-  const r = role.toLowerCase().trim();
+  const r = role.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   return (
     r.includes('coach') ||
     r === 'admin' ||
+    r === 'administrator' ||
+    r === 'super admin' ||
+    r === 'club admin' ||
+    r === 'owner' ||
     r === 'manager' ||
-    r === 'head coach' ||
-    r === 'assistant coach'
+    r === 'team manager'
   );
 }
 
