@@ -16,7 +16,10 @@ import {
   Square,
   Timer,
   Watch,
+  Bell,
+  RotateCcw,
 } from 'lucide-react';
+import { Haptics, NotificationType } from '@capacitor/haptics';
 import type {
   Drill,
   LiveActivityCategory,
@@ -29,6 +32,7 @@ import type {
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import {
   addLockScreenTimerCommandListener,
+  buildWatchDrillRotationQueue,
   computeRemainingSecondsFromTarget,
   computeTargetEndTimeMs,
   formatCountdownClock,
@@ -36,6 +40,7 @@ import {
   isLockScreenTimerSupported,
   startLockScreenTimer,
   stopLockScreenTimer,
+  syncWatchDrillRotation,
   updateLockScreenTimer,
 } from '../utils/lockScreenTimer';
 
@@ -125,7 +130,12 @@ export default function MobileFieldSession({
 
   const currentDrill = sessionDrills[activeDrillIdx] || drills[0];
 
-  // Lock-screen & Apple Watch synced Drill Countdown Timer
+  // Lock-screen & Apple Watch synced Drill Countdown Timer + Alert Timer Drill mode
+  const [timerMode, setTimerMode] = useState<'drill' | 'alert'>('drill');
+  const [customAlertSec, setCustomAlertSec] = useState<number>(300);
+  const [customAlertLabel, setCustomAlertLabel] = useState<string>('Alert Timer Drill');
+  const [autoAdvanceRotation, setAutoAdvanceRotation] = useState<boolean>(false);
+  const [timerAlertComplete, setTimerAlertComplete] = useState<boolean>(false);
   const [timerTotalSec, setTimerTotalSec] = useState<number>(() =>
     Math.max(60, (currentDrill?.mins || 10) * 60)
   );
@@ -136,13 +146,51 @@ export default function MobileFieldSession({
   const [timerSessionActive, setTimerSessionActive] = useState<boolean>(false);
   const targetEndMsRef = useRef<number | null>(null);
 
-  // Sync timer preset whenever drill changes while timer isn't actively running
+  const playCompletionAlert = () => {
+    try {
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      [0, 0.22, 0.44].forEach((offset, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(i === 2 ? 980 : 784, ctx.currentTime + offset);
+        gain.gain.setValueAtTime(0.24, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.19);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.2);
+      });
+    } catch {
+      // ignore AudioContext restriction
+    }
+    if (lockScreenSupported) {
+      Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+    }
+  };
+
+  // Keep Apple Watch drill rotation catalog synced automatically
   useEffect(() => {
-    if (!currentDrill || timerRunning || timerSessionActive) return;
+    const queue = buildWatchDrillRotationQueue(sessionDrills, {
+      alertTimerSeconds: customAlertSec,
+      alertTimerTitle: customAlertLabel,
+    });
+    void syncWatchDrillRotation(queue, activePlan?.name || teamName || 'Session Rotation');
+  }, [sessionDrills, activePlan?.name, teamName, customAlertSec, customAlertLabel]);
+
+  // Sync timer preset whenever drill or alert mode changes while timer isn't actively running
+  useEffect(() => {
+    if (timerRunning || timerSessionActive) return;
+    if (timerMode === 'alert') {
+      setTimerTotalSec(customAlertSec);
+      setTimerRemainingSec(customAlertSec);
+      return;
+    }
+    if (!currentDrill) return;
     const preset = Math.max(60, (currentDrill.mins || 10) * 60);
     setTimerTotalSec(preset);
     setTimerRemainingSec(preset);
-  }, [currentDrill?.id, currentDrill?.mins, timerRunning, timerSessionActive]);
+  }, [timerMode, customAlertSec, currentDrill?.id, currentDrill?.mins, timerRunning, timerSessionActive]);
 
   // Auto-start countdown & lock-screen sync when launched from Watch/Timer CTA on Welcome
   const lastAutoStartKeyRef = useRef<number>(0);
@@ -151,6 +199,8 @@ export default function MobileFieldSession({
     lastAutoStartKeyRef.current = autoStartTimerKey;
     const total = Math.max(60, (currentDrill?.mins || 10) * 60);
     targetEndMsRef.current = computeTargetEndTimeMs(total);
+    setTimerMode('drill');
+    setTimerAlertComplete(false);
     setTimerTotalSec(total);
     setTimerRemainingSec(total);
     setTimerRunning(true);
@@ -162,8 +212,11 @@ export default function MobileFieldSession({
       totalSeconds: total,
       remainingSeconds: total,
       running: true,
+      drillId: currentDrill?.id,
+      rotationIndex: activeDrillIdx,
+      rotationCount: sessionDrills.length,
     });
-  }, [autoStartTimerKey, currentDrill?.mins, currentDrill?.title, activeEvent?.title, activePlan?.name, teamName]);
+  }, [autoStartTimerKey, currentDrill?.id, currentDrill?.mins, currentDrill?.title, activeEvent?.title, activePlan?.name, teamName, activeDrillIdx, sessionDrills.length]);
 
   // Wall-clock tick while running
   useEffect(() => {
@@ -176,24 +229,81 @@ export default function MobileFieldSession({
         targetEndMsRef.current = null;
         setTimerRunning(false);
         setTimerSessionActive(false);
+        setTimerAlertComplete(true);
+        playCompletionAlert();
+
+        if (timerMode === 'drill' && autoAdvanceRotation && sessionDrills.length > 1) {
+          const nextIdx = (activeDrillIdx + 1) % sessionDrills.length;
+          const nextDrill = sessionDrills[nextIdx];
+          if (nextDrill) {
+            window.setTimeout(() => {
+              selectDrillForSession(nextDrill, true);
+            }, 900);
+            return;
+          }
+        }
         void stopLockScreenTimer();
       }
     }, 500);
     return () => window.clearInterval(interval);
-  }, [timerRunning]);
+  }, [timerRunning, timerMode, autoAdvanceRotation, activeDrillIdx, sessionDrills]);
 
   // Listen for iPhone Lock Screen & Apple Watch remote commands
   useEffect(() => {
-    if (!timerSessionActive) return;
-    const unsubscribe = addLockScreenTimerCommandListener((action) => {
-      const drillName = currentDrill?.title || activeEvent?.title || 'Field Drill';
+    if (!timerSessionActive && sessionDrills.length === 0) return;
+    const unsubscribe = addLockScreenTimerCommandListener((action, detail) => {
+      if (action === 'selectDrill') {
+        const targetId = detail?.drillId || '';
+        const matched = sessionDrills.find((d) => d.id === targetId) || drills.find((d) => d.id === targetId);
+        if (matched) {
+          setTimerMode('drill');
+          setTimerAlertComplete(false);
+          selectDrillForSession(matched, true);
+          return;
+        }
+        // Standalone Alert Timer launched from Apple Watch
+        const watchDur = Math.max(15, Math.round(detail?.durationSeconds || customAlertSec));
+        const watchTitle = detail?.title || 'Alert Timer Drill';
+        setTimerMode('alert');
+        setCustomAlertLabel(watchTitle);
+        setCustomAlertSec(watchDur);
+        setTimerAlertComplete(false);
+        targetEndMsRef.current = computeTargetEndTimeMs(watchDur);
+        setTimerTotalSec(watchDur);
+        setTimerRemainingSec(watchDur);
+        setTimerRunning(true);
+        setTimerSessionActive(true);
+        return;
+      }
+
+      if (action === 'nextDrill' && sessionDrills.length > 0) {
+        const nextIdx = (activeDrillIdx + 1) % sessionDrills.length;
+        selectDrillForSession(sessionDrills[nextIdx], true);
+        return;
+      }
+
+      if (action === 'prevDrill' && sessionDrills.length > 0) {
+        const prevIdx = (activeDrillIdx - 1 + sessionDrills.length) % sessionDrills.length;
+        selectDrillForSession(sessionDrills[prevIdx], true);
+        return;
+      }
+
+      if (!timerSessionActive) return;
+
+      const drillName =
+        timerMode === 'alert'
+          ? customAlertLabel
+          : currentDrill?.title || activeEvent?.title || 'Field Drill';
       const subText = activePlan?.name || teamName || 'InterchangeIQ Training';
 
       if (action === 'end') {
         targetEndMsRef.current = null;
         setTimerRunning(false);
         setTimerSessionActive(false);
-        setTimerRemainingSec(Math.max(60, (currentDrill?.mins || 10) * 60));
+        setTimerAlertComplete(false);
+        setTimerRemainingSec(
+          timerMode === 'alert' ? customAlertSec : Math.max(60, (currentDrill?.mins || 10) * 60)
+        );
         void stopLockScreenTimer();
         return;
       }
@@ -204,6 +314,7 @@ export default function MobileFieldSession({
       if (shouldRun) {
         const startRem = timerRemainingSec > 0 ? timerRemainingSec : timerTotalSec;
         targetEndMsRef.current = computeTargetEndTimeMs(startRem);
+        setTimerAlertComplete(false);
         setTimerRemainingSec(startRem);
         setTimerRunning(true);
         void startLockScreenTimer({
@@ -212,6 +323,9 @@ export default function MobileFieldSession({
           totalSeconds: timerTotalSec,
           remainingSeconds: startRem,
           running: true,
+          drillId: timerMode === 'alert' ? 'watch-alert-timer' : currentDrill?.id,
+          rotationIndex: activeDrillIdx,
+          rotationCount: sessionDrills.length,
         });
       } else {
         const rem =
@@ -227,6 +341,9 @@ export default function MobileFieldSession({
           totalSeconds: timerTotalSec,
           remainingSeconds: rem,
           running: false,
+          drillId: timerMode === 'alert' ? 'watch-alert-timer' : currentDrill?.id,
+          rotationIndex: activeDrillIdx,
+          rotationCount: sessionDrills.length,
         });
       }
     });
@@ -239,15 +356,27 @@ export default function MobileFieldSession({
     timerRunning,
     timerRemainingSec,
     timerTotalSec,
+    timerMode,
+    customAlertSec,
+    customAlertLabel,
     currentDrill,
+    activeDrillIdx,
+    sessionDrills,
+    drills,
     activeEvent?.title,
     activePlan?.name,
     teamName,
   ]);
 
   const handleToggleTimer = () => {
-    const drillName = currentDrill?.title || activeEvent?.title || 'Field Drill';
-    const subText = activePlan?.name || teamName || 'InterchangeIQ Training';
+    const drillName =
+      timerMode === 'alert'
+        ? customAlertLabel
+        : currentDrill?.title || activeEvent?.title || 'Field Drill';
+    const subText =
+      timerMode === 'alert'
+        ? 'Alert Timer Drill'
+        : activePlan?.name || teamName || 'InterchangeIQ Training';
 
     if (timerRunning) {
       const rem =
@@ -264,10 +393,14 @@ export default function MobileFieldSession({
         totalSeconds: timerTotalSec,
         remainingSeconds: rem,
         running: false,
+        drillId: timerMode === 'alert' ? 'watch-alert-timer' : currentDrill?.id,
+        rotationIndex: activeDrillIdx,
+        rotationCount: sessionDrills.length,
       });
     } else {
       const startRem = timerRemainingSec > 0 ? timerRemainingSec : timerTotalSec;
       targetEndMsRef.current = computeTargetEndTimeMs(startRem);
+      setTimerAlertComplete(false);
       setTimerRemainingSec(startRem);
       setTimerRunning(true);
       setTimerSessionActive(true);
@@ -277,27 +410,35 @@ export default function MobileFieldSession({
         totalSeconds: timerTotalSec,
         remainingSeconds: startRem,
         running: true,
+        drillId: timerMode === 'alert' ? 'watch-alert-timer' : currentDrill?.id,
+        rotationIndex: activeDrillIdx,
+        rotationCount: sessionDrills.length,
       });
     }
   };
 
   const handleEndTimer = () => {
-    const resetSec = Math.max(60, (currentDrill?.mins || 10) * 60);
+    const resetSec =
+      timerMode === 'alert' ? customAlertSec : Math.max(60, (currentDrill?.mins || 10) * 60);
     targetEndMsRef.current = null;
     setTimerRunning(false);
     setTimerSessionActive(false);
+    setTimerAlertComplete(false);
     setTimerTotalSec(resetSec);
     setTimerRemainingSec(resetSec);
     void stopLockScreenTimer();
   };
 
   const selectDrillForSession = (drill: Drill, autoStartTimer = false) => {
+    setTimerMode('drill');
+    setTimerAlertComplete(false);
     onUpdateTrainingState({
       ...trainingState,
       activeId: drill.id,
       step: 0,
     });
     const nextSec = Math.max(60, (drill.mins || 10) * 60);
+    const nextIdx = sessionDrills.findIndex((d) => d.id === drill.id);
     setTimerTotalSec(nextSec);
     setTimerRemainingSec(nextSec);
     if (autoStartTimer || timerRunning) {
@@ -310,6 +451,9 @@ export default function MobileFieldSession({
         totalSeconds: nextSec,
         remainingSeconds: nextSec,
         running: true,
+        drillId: drill.id,
+        rotationIndex: nextIdx >= 0 ? nextIdx : 0,
+        rotationCount: sessionDrills.length,
       });
     } else {
       targetEndMsRef.current = null;
@@ -547,47 +691,182 @@ export default function MobileFieldSession({
       {/* Main Content */}
       <div className="flex-1 flex flex-col justify-between px-4 py-4 pb-24 max-w-lg w-full mx-auto">
         {activeTab === 'drill' && currentDrill && (
-          <div className="flex-1 flex flex-col justify-between space-y-5">
-            {/* Compact Oval Drill Diagram + 1-Line Cue */}
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 space-y-3">
-              <div className="w-full overflow-hidden rounded-xl border border-emerald-900/60 bg-emerald-950/50">
-                <TrainingDiagramCanvas
-                  drill={currentDrill}
-                  stepIndex={0}
-                  isPaused={!timerRunning}
-                  animSpeed={1}
-                  isThumbnail={true}
-                  fieldView={currentDrill.diagram?.fieldView || 'centre_square'}
-                  lengthM={currentDrill.diagram?.dimensions?.lengthM || 40}
-                  widthM={currentDrill.diagram?.dimensions?.widthM || 30}
-                  showDimensionLines={false}
-                />
-              </div>
-
-              <p className="text-sm text-slate-100 font-medium leading-relaxed">
-                {currentDrill.coachingNote || currentDrill.overview}
-              </p>
-
-              <div className="text-xs text-slate-400 font-medium">
-                {currentDrill.players} · {currentDrill.mins} min target
-              </div>
+          <div className="flex-1 flex flex-col justify-between space-y-4">
+            {/* Mode Switcher: Drill Rotation vs Just an Alert Timer */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setTimerMode('drill');
+                  if (!timerRunning && !timerSessionActive) {
+                    const sec = Math.max(60, (currentDrill.mins || 10) * 60);
+                    setTimerTotalSec(sec);
+                    setTimerRemainingSec(sec);
+                  }
+                }}
+                className={`min-h-[38px] rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  timerMode === 'drill'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span>Drill Rotation</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTimerMode('alert');
+                  if (!timerRunning && !timerSessionActive) {
+                    setTimerTotalSec(customAlertSec);
+                    setTimerRemainingSec(customAlertSec);
+                  }
+                }}
+                className={`min-h-[38px] rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  timerMode === 'alert'
+                    ? 'bg-sky-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>Alert Timer</span>
+              </button>
             </div>
+
+            {timerMode === 'drill' ? (
+              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 space-y-3">
+                <div className="w-full overflow-hidden rounded-xl border border-emerald-900/60 bg-emerald-950/50">
+                  <TrainingDiagramCanvas
+                    drill={currentDrill}
+                    stepIndex={0}
+                    isPaused={!timerRunning}
+                    animSpeed={1}
+                    isThumbnail={true}
+                    fieldView={currentDrill.diagram?.fieldView || 'centre_square'}
+                    lengthM={currentDrill.diagram?.dimensions?.lengthM || 40}
+                    widthM={currentDrill.diagram?.dimensions?.widthM || 30}
+                    showDimensionLines={false}
+                  />
+                </div>
+
+                <p className="text-sm text-slate-100 font-medium leading-relaxed">
+                  {currentDrill.coachingNote || currentDrill.overview}
+                </p>
+
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-400 font-medium">
+                  <span>
+                    {currentDrill.players} · {currentDrill.mins} min target
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAutoAdvanceRotation((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                      autoAdvanceRotation
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    Auto-Next: {autoAdvanceRotation ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>Simple Alert Timer Drill</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Alerts Phone &amp; Watch
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[
+                    { label: '1m', sec: 60 },
+                    { label: '2m', sec: 120 },
+                    { label: '3m', sec: 180 },
+                    { label: '5m', sec: 300 },
+                    { label: '10m', sec: 600 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      disabled={timerRunning}
+                      onClick={() => {
+                        setCustomAlertSec(preset.sec);
+                        setTimerTotalSec(preset.sec);
+                        setTimerRemainingSec(preset.sec);
+                      }}
+                      className={`min-h-[38px] rounded-xl text-xs font-black transition cursor-pointer disabled:opacity-50 ${
+                        customAlertSec === preset.sec
+                          ? 'bg-sky-400 text-slate-950'
+                          : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={timerRunning}
+                    onClick={() => {
+                      const next = Math.max(15, customAlertSec - 30);
+                      setCustomAlertSec(next);
+                      setTimerTotalSec(next);
+                      setTimerRemainingSec(next);
+                    }}
+                    className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-50"
+                  >
+                    -30s
+                  </button>
+                  <span className="text-xs font-bold text-slate-300">{customAlertLabel}</span>
+                  <button
+                    type="button"
+                    disabled={timerRunning}
+                    onClick={() => {
+                      const next = Math.min(3600, customAlertSec + 30);
+                      setCustomAlertSec(next);
+                      setTimerTotalSec(next);
+                      setTimerRemainingSec(next);
+                    }}
+                    className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-50"
+                  >
+                    +30s
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Giant Countdown Display */}
             <div className="text-center py-2 space-y-1.5">
-              <div className="text-6xl font-mono tabular-nums font-black tracking-tight text-amber-400">
+              <div
+                className={`text-6xl font-mono tabular-nums font-black tracking-tight ${
+                  timerAlertComplete
+                    ? 'text-emerald-400'
+                    : timerMode === 'alert'
+                    ? 'text-sky-300'
+                    : 'text-amber-400'
+                }`}
+              >
                 {formatCountdownClock(timerRemainingSec)}
               </div>
               <div className="text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5">
                 <Watch className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>
-                  {timerSessionActive
+                  {timerAlertComplete
+                    ? 'Time is up! Alert sent to Phone & Apple Watch'
+                    : timerSessionActive
                     ? timerRunning
                       ? lockScreenSupported
                         ? 'Synced to Lock Screen & Apple Watch'
-                        : 'Drill Timer Running'
+                        : 'Timer Running'
                       : 'Paused on Phone, Lock Screen & Watch'
-                    : 'Tap Start to mirror to Lock Screen & Watch'}
+                    : 'Tap Start to mirror to Lock Screen & Apple Watch'}
                 </span>
               </div>
             </div>
@@ -609,19 +888,47 @@ export default function MobileFieldSession({
                     ? 'Pause Timer'
                     : timerSessionActive
                     ? 'Resume Timer'
+                    : timerMode === 'alert'
+                    ? 'Start Alert Timer'
                     : 'Start Drill Timer'}
                 </span>
               </button>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleNextDrill}
-                  className="min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <span>Next Drill</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                {timerMode === 'drill' ? (
+                  <button
+                    type="button"
+                    onClick={handleNextDrill}
+                    className="min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Next Drill</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      targetEndMsRef.current = computeTargetEndTimeMs(customAlertSec);
+                      setTimerAlertComplete(false);
+                      setTimerTotalSec(customAlertSec);
+                      setTimerRemainingSec(customAlertSec);
+                      setTimerRunning(true);
+                      setTimerSessionActive(true);
+                      void startLockScreenTimer({
+                        title: customAlertLabel,
+                        subtitle: formatLockScreenSubtitle(true, 'Alert Timer Drill'),
+                        totalSeconds: customAlertSec,
+                        remainingSeconds: customAlertSec,
+                        running: true,
+                        drillId: 'watch-alert-timer',
+                      });
+                    }}
+                    className="min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Restart</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

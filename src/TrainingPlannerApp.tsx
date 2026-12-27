@@ -39,6 +39,7 @@ import {
 } from './utils/trainingEvents';
 import {
   addLockScreenTimerCommandListener,
+  buildWatchDrillRotationQueue,
   computeRemainingSecondsFromTarget,
   computeTargetEndTimeMs,
   formatCountdownClock,
@@ -46,6 +47,7 @@ import {
   isLockScreenTimerSupported,
   startLockScreenTimer,
   stopLockScreenTimer,
+  syncWatchDrillRotation,
   updateLockScreenTimer,
 } from './utils/lockScreenTimer';
 import { isIPhoneDevice } from './utils/deviceDetection';
@@ -77,7 +79,7 @@ import {
   Play, Pause, RotateCcw, Volume2, VolumeX, Printer, Download, Share2,
   Plus, Check, ChevronRight, LogOut, Lock, ShieldCheck, Dumbbell, Compass,
   Layers, ArrowLeft, Target, Award, ListFilter, HelpCircle, FileText, CheckCircle2,
-  Home, Square
+  Home, Square, Footprints
 } from 'lucide-react';
 
 interface TrainingPlannerAppProps {
@@ -715,10 +717,76 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     return () => window.clearInterval(interval);
   }, [practiceTimerRunning]);
 
-  // Listen to iPhone Lock Screen remote controls (Pause / Play / Toggle / End)
+  // Keep Apple Watch drill rotation catalog synced automatically across Training Planner
+  const activePlanForWatch = useMemo(
+    () =>
+      trainingState.plans.find((p) => p.id === trainingState.activePlanId) ||
+      trainingState.plans[0] ||
+      null,
+    [trainingState.plans, trainingState.activePlanId]
+  );
+
+  const watchRotationDrills = useMemo(() => {
+    if (activePlanForWatch && activePlanForWatch.drills.length > 0) {
+      const mapped = activePlanForWatch.drills
+        .map((id) => drills.find((d) => d.id === id))
+        .filter((d): d is Drill => Boolean(d));
+      if (mapped.length > 0) return mapped;
+    }
+    return drills;
+  }, [activePlanForWatch, drills]);
+
   useEffect(() => {
-    if (!practiceTimerSessionActive) return;
-    return addLockScreenTimerCommandListener((command) => {
+    const queue = buildWatchDrillRotationQueue(watchRotationDrills, {
+      alertTimerSeconds: 300,
+      alertTimerTitle: 'Alert Timer Drill',
+    });
+    void syncWatchDrillRotation(queue, activePlanForWatch?.name || activeTeamProfile?.name || 'Session Rotation');
+  }, [watchRotationDrills, activePlanForWatch?.name, activeTeamProfile?.name]);
+
+  // Listen to iPhone Lock Screen & Apple Watch remote controls (Pause / Play / Toggle / End / Rotation)
+  useEffect(() => {
+    if (!practiceTimerSessionActive && watchRotationDrills.length === 0) return;
+    return addLockScreenTimerCommandListener((command, detail) => {
+      if (command === 'selectDrill') {
+        const targetId = detail?.drillId || '';
+        const matched = watchRotationDrills.find((d) => d.id === targetId) || drills.find((d) => d.id === targetId);
+        if (matched) {
+          setTrainingState((prev) => ({ ...prev, activeId: matched.id, step: 0 }));
+          launchPracticeTimer({
+            title: matched.title,
+            subtitle: matched.cat || activeTeamProfile?.name,
+            seconds: Math.max(60, (matched.mins || 10) * 60),
+            autoStart: true,
+          });
+        } else if (detail?.durationSeconds) {
+          launchPracticeTimer({
+            title: detail.title || 'Alert Timer Drill',
+            subtitle: 'Alert Timer Drill',
+            seconds: Math.max(15, Math.round(detail.durationSeconds)),
+            autoStart: true,
+          });
+        }
+        return;
+      }
+
+      if (command === 'nextDrill' && watchRotationDrills.length > 0) {
+        const curIdx = watchRotationDrills.findIndex((d) => d.id === trainingState.activeId);
+        const nextDrill = watchRotationDrills[(Math.max(0, curIdx) + 1) % watchRotationDrills.length];
+        if (nextDrill) {
+          setTrainingState((prev) => ({ ...prev, activeId: nextDrill.id, step: 0 }));
+          launchPracticeTimer({
+            title: nextDrill.title,
+            subtitle: nextDrill.cat || activeTeamProfile?.name,
+            seconds: Math.max(60, (nextDrill.mins || 10) * 60),
+            autoStart: true,
+          });
+        }
+        return;
+      }
+
+      if (!practiceTimerSessionActive) return;
+
       if (command === 'pause') {
         pauseOrResumePracticeTimer(false);
       } else if (command === 'play') {
@@ -729,7 +797,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
         endPracticeTimer(true);
       }
     });
-  }, [practiceTimerSessionActive, practiceTimerRunning, practiceSecondsLeft, practiceTotalSeconds, practiceTimerTitle, practiceTimerSubtitle]);
+  }, [
+    practiceTimerSessionActive,
+    practiceTimerRunning,
+    practiceSecondsLeft,
+    practiceTotalSeconds,
+    practiceTimerTitle,
+    practiceTimerSubtitle,
+    watchRotationDrills,
+    drills,
+    trainingState.activeId,
+    activeTeamProfile?.name,
+  ]);
 
   const handleLogout = async () => {
     endPracticeTimer(true);
@@ -918,7 +997,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     }
   };
 
-  const handleWelcomeQuickOpen = (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline') => {
+  const handleWelcomeQuickOpen = (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline' | 'running') => {
     setShowWelcomeScreen(false);
     if (target === 'live') {
       if (isIPhone) {
@@ -929,12 +1008,13 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       }
       return;
     }
-    const viewMap: Record<'studio' | 'library' | 'plans' | 'strength' | 'timeline', TrainingState['view']> = {
+    const viewMap: Record<'studio' | 'library' | 'plans' | 'strength' | 'timeline' | 'running', TrainingState['view']> = {
       studio: 'viewer',
       library: 'library',
       plans: 'plans',
       strength: 'strength',
       timeline: 'timeline',
+      running: 'running',
     };
     handleUpdateTrainingState({ ...trainingState, view: viewMap[target] });
     if (isIPhone) {
@@ -1122,6 +1202,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             </button>
 
             <button
+              onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'running' })}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                trainingState.view === 'running'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
+              }`}
+            >
+              <Footprints className="w-3.5 h-3.5" />
+              <span>Running</span>
+            </button>
+
+            <button
               onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 trainingState.view === 'strength'
@@ -1273,6 +1365,16 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             }`}
           >
             Plans
+          </button>
+          <button
+            onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'running' })}
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold text-center transition whitespace-nowrap cursor-pointer ${
+              trainingState.view === 'running'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            Running
           </button>
           <button
             onClick={() => handleUpdateTrainingState({ ...trainingState, view: 'strength' })}
@@ -1497,6 +1599,71 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
                 <Square className="w-3.5 h-3.5 fill-current" />
                 <span>End</span>
               </button>
+            </div>
+
+            {/* Quick Drill Rotation & Alert Timer Preset Strip */}
+            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2.5 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
+                  Quick Alert Timer &amp; Rotation
+                </span>
+                {watchRotationDrills.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const curIdx = watchRotationDrills.findIndex((d) => d.id === trainingState.activeId);
+                      const nextDrill = watchRotationDrills[(Math.max(0, curIdx) + 1) % watchRotationDrills.length];
+                      if (!nextDrill) return;
+                      setTrainingState((prev) => ({ ...prev, activeId: nextDrill.id, step: 0 }));
+                      launchPracticeTimer({
+                        title: nextDrill.title,
+                        subtitle: nextDrill.cat || activeTeamProfile?.name,
+                        seconds: Math.max(60, (nextDrill.mins || 10) * 60),
+                        autoStart: true,
+                      });
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Next Drill</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-5 gap-1.5">
+                {[
+                  { label: '1m Alert', sec: 60 },
+                  { label: '2m Alert', sec: 120 },
+                  { label: '3m Alert', sec: 180 },
+                  { label: '5m Alert', sec: 300 },
+                  { label: '10m Alert', sec: 600 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      practiceTargetEndMsRef.current = computeTargetEndTimeMs(preset.sec);
+                      setPracticeTimerTitle('Alert Timer Drill');
+                      setPracticeTimerSubtitle('Alert at end of block');
+                      setPracticeTotalSeconds(preset.sec);
+                      setPracticeSecondsLeft(preset.sec);
+                      setPracticeTimerSessionActive(true);
+                      setPracticeTimerRunning(true);
+                      void startLockScreenTimer({
+                        title: 'Alert Timer Drill',
+                        subtitle: formatLockScreenSubtitle(true, 'Alert Timer Drill'),
+                        totalSeconds: preset.sec,
+                        remainingSeconds: preset.sec,
+                        running: true,
+                        drillId: 'watch-alert-timer',
+                      });
+                    }}
+                    className="py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold transition cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Coaching Quick Notes */}

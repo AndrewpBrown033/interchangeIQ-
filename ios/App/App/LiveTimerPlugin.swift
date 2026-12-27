@@ -15,7 +15,8 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "startTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateTimer", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stopTimer", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stopTimer", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncWatchCatalog", returnType: CAPPluginReturnPromise)
     ]
 
     private let completionNotificationId = "iiq_live_drill_timer_done"
@@ -29,6 +30,11 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var lastRemainingSeconds: Double = 600
     private var lastTargetEndMs: Double = 0
     private var lastRunning: Bool = false
+    private var lastDrillId: String = ""
+    private var lastRotationIndex: Int = 0
+    private var lastRotationCount: Int = 0
+    private var watchPlanName: String = "Session Rotation"
+    private var watchDrillCatalog: [[String: Any]] = []
     private var cachedArtwork: MPMediaItemArtwork?
 
     override public func load() {
@@ -72,6 +78,11 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             "totalSeconds": max(1.0, lastTotalSeconds),
             "remainingSeconds": max(0.0, lastRemainingSeconds),
             "targetEndMs": lastRunning ? lastTargetEndMs : 0.0,
+            "drillId": lastDrillId,
+            "rotationIndex": lastRotationIndex,
+            "rotationCount": lastRotationCount,
+            "planName": watchPlanName,
+            "drills": watchDrillCatalog,
             "updatedAt": Date().timeIntervalSince1970 * 1000.0
         ]
     }
@@ -215,7 +226,7 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func handleIncomingRemoteCommand(_ command: String) {
+    private func handleIncomingRemoteCommand(_ command: String, extra: [String: Any] = [:]) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             switch command {
@@ -243,6 +254,18 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             case "end":
                 self.notifyListeners("timerCommand", data: ["command": "end"])
                 self.teardownTimerSession()
+            case "nextDrill", "prevDrill":
+                self.notifyListeners("timerCommand", data: ["command": command])
+            case "selectDrill":
+                var data: [String: Any] = ["command": "selectDrill"]
+                if let drillId = extra["drillId"] as? String { data["drillId"] = drillId }
+                if let title = extra["title"] as? String { data["title"] = title }
+                if let durationSeconds = extra["durationSeconds"] as? Double {
+                    data["durationSeconds"] = durationSeconds
+                } else if let durationInt = extra["durationSeconds"] as? Int {
+                    data["durationSeconds"] = Double(durationInt)
+                }
+                self.notifyListeners("timerCommand", data: data)
             default:
                 break
             }
@@ -370,6 +393,9 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
         let totalSeconds = max(1.0, call.getDouble("totalSeconds") ?? 600.0)
         let remainingSeconds = max(0.0, call.getDouble("remainingSeconds") ?? totalSeconds)
         let running = call.getBool("running") ?? true
+        let drillId = (call.getString("drillId") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rotationIndex = call.getInt("rotationIndex") ?? 0
+        let rotationCount = call.getInt("rotationCount") ?? 0
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -378,6 +404,9 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             self.lastTotalSeconds = totalSeconds
             self.lastRemainingSeconds = remainingSeconds
             self.lastRunning = running
+            self.lastDrillId = drillId
+            self.lastRotationIndex = rotationIndex
+            self.lastRotationCount = rotationCount
             self.lastTargetEndMs = running
                 ? (Date().timeIntervalSince1970 * 1000.0 + remainingSeconds * 1000.0)
                 : 0.0
@@ -401,6 +430,9 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
         let totalSeconds = max(1.0, call.getDouble("totalSeconds") ?? lastTotalSeconds)
         let remainingSeconds = max(0.0, call.getDouble("remainingSeconds") ?? lastRemainingSeconds)
         let running = call.getBool("running") ?? lastRunning
+        let drillId = call.getString("drillId") ?? lastDrillId
+        let rotationIndex = call.getInt("rotationIndex") ?? lastRotationIndex
+        let rotationCount = call.getInt("rotationCount") ?? lastRotationCount
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -409,6 +441,9 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             self.lastTotalSeconds = totalSeconds
             self.lastRemainingSeconds = remainingSeconds
             self.lastRunning = running
+            self.lastDrillId = drillId
+            self.lastRotationIndex = rotationIndex
+            self.lastRotationCount = rotationCount
             self.lastTargetEndMs = running
                 ? (Date().timeIntervalSince1970 * 1000.0 + remainingSeconds * 1000.0)
                 : 0.0
@@ -422,6 +457,36 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             self.scheduleCompletionNotificationIfNeeded()
             self.syncStateToAppleWatch()
             call.resolve(["updated": true])
+        }
+    }
+
+    @objc func syncWatchCatalog(_ call: CAPPluginCall) {
+        let planName = (call.getString("planName") ?? "Session Rotation").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawDrills = call.getArray("drills", JSObject.self) ?? []
+        var sanitizedCatalog: [[String: Any]] = []
+        for item in rawDrills.prefix(30) {
+            let id = (item["id"] as? String) ?? UUID().uuidString
+            let title = ((item["title"] as? String) ?? "Drill").trimmingCharacters(in: .whitespacesAndNewlines)
+            let category = (item["category"] as? String) ?? "Drill"
+            let kind = (item["kind"] as? String) ?? "drill"
+            let subtitle = (item["subtitle"] as? String) ?? ""
+            let durNumber = (item["durationSeconds"] as? NSNumber)?.doubleValue ?? 600.0
+            sanitizedCatalog.append([
+                "id": id,
+                "title": title.isEmpty ? "Drill" : title,
+                "category": category,
+                "durationSeconds": max(10.0, durNumber),
+                "kind": kind,
+                "subtitle": subtitle
+            ])
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.watchPlanName = planName.isEmpty ? "Session Rotation" : planName
+            self.watchDrillCatalog = sanitizedCatalog
+            self.syncStateToAppleWatch()
+            call.resolve(["synced": true])
         }
     }
 
@@ -440,7 +505,7 @@ extension LiveTimerPlugin: WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        if activationState == .activated && isTimerSessionActive {
+        if activationState == .activated && (isTimerSessionActive || !watchDrillCatalog.isEmpty) {
             DispatchQueue.main.async {
                 self.syncStateToAppleWatch()
             }
@@ -455,7 +520,7 @@ extension LiveTimerPlugin: WCSessionDelegate {
 
     public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if let command = message["command"] as? String {
-            handleIncomingRemoteCommand(command)
+            handleIncomingRemoteCommand(command, extra: message)
         }
     }
 
@@ -471,7 +536,7 @@ extension LiveTimerPlugin: WCSessionDelegate {
             return
         }
         if let command = message["command"] as? String {
-            handleIncomingRemoteCommand(command)
+            handleIncomingRemoteCommand(command, extra: message)
         }
         DispatchQueue.main.async {
             replyHandler(self.currentWatchPayload())
@@ -480,7 +545,7 @@ extension LiveTimerPlugin: WCSessionDelegate {
 
     public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let command = userInfo["command"] as? String {
-            handleIncomingRemoteCommand(command)
+            handleIncomingRemoteCommand(command, extra: userInfo)
         }
     }
 }

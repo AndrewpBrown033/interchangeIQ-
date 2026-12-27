@@ -150,6 +150,7 @@ export default function TeamEditModal({ isOpen = true, onClose, team, onSave }: 
       jumperUrl,
       ageGroup,
       defaultPlayingTemplateId,
+      ...(team?.allowedPortals ? { allowedPortals: team.allowedPortals } : {}),
     };
 
     onSave(updatedTeam);

@@ -290,8 +290,50 @@ export interface Drill {
   diagram?: DiagramSpec; // optional - falls back to a generic diagram if omitted
 }
 
+export type RunningActivityType = 'Outdoor Run' | 'HIIT' | 'Mixed Cardio';
+export type RunningBoundaryGoal = 'open' | 'skip' | 'time';
+export type RunningIntervalGoal = 'time' | 'open';
+
+export interface RunningWorkoutTemplate {
+  id: string;
+  title: string;
+  activityType: RunningActivityType;
+  warmup: RunningBoundaryGoal;
+  warmupSeconds?: number;
+  workGoalType: RunningIntervalGoal;
+  workSeconds: number;
+  workLabel?: string;
+  recoveryGoalType: RunningIntervalGoal;
+  recoverySeconds: number;
+  recoveryLabel?: string;
+  rounds: number;
+  cooldown: RunningBoundaryGoal;
+  cooldownSeconds?: number;
+  notes?: string;
+  updatedAt: number;
+  isDefault?: boolean;
+}
+
+export interface RunningIntervalStep {
+  id: string;
+  kind: 'warmup' | 'work' | 'recovery' | 'cooldown';
+  label: string;
+  goalType: 'open' | 'time';
+  durationSeconds: number; // 0 when Open
+  roundIndex?: number;
+  totalRounds?: number;
+}
+
+export interface ShuttleRepLog {
+  round: number;
+  elapsedSeconds: number;
+  targetSeconds: number;
+  beatCap: boolean;
+  deltaSeconds: number; // positive = under cap, negative = over cap
+}
+
 export interface TrainingState {
-  view: 'library' | 'viewer' | 'plans' | 'strength' | 'timeline';
+  view: 'library' | 'viewer' | 'plans' | 'strength' | 'timeline' | 'running';
   filter: string;
   activeId: string;
   step: number;

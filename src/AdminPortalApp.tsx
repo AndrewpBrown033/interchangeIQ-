@@ -19,6 +19,10 @@ import {
   AlertCircle,
   Database,
   RefreshCw,
+  KeyRound,
+  Landmark,
+  Edit3,
+  Mail,
 } from 'lucide-react';
 import {
   collection,
@@ -30,7 +34,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { db } from './lib/firebase';
+import { db, sendPasswordReset } from './lib/firebase';
 import { useAuthSession } from './hooks/useAuthSession';
 import {
   buildOwnerAdminSyncPayload,
@@ -47,10 +51,11 @@ import {
   type RawUserSnapshotEntry,
 } from './utils/userMigration';
 import { getDefaultPortalsForRole, getUserAllowedPortals, type PortalId } from './utils/accessControl';
-import { DEMO_TEAM, DEMO_TEAM_ID } from './constants';
+import { DEMO_TEAM, DEMO_TEAM_ID, PLAYING_TEMPLATES } from './constants';
 import type { TeamProfile, UserProfile } from './types';
 import ConfirmModal from './components/ConfirmModal';
 import LoginScreen from './components/LoginScreen';
+import TeamEditModal from './components/TeamEditModal';
 
 interface AdminPortalAppProps {
   onSwitchApp?: (app: 'chooser' | 'app' | 'training' | 'admin') => void;
@@ -102,10 +107,21 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
   const [usersSnapshotHealthy, setUsersSnapshotHealthy] = useState<boolean>(false);
   const [teams, setTeams] = useState<TeamProfile[]>([]);
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
+  const [adminView, setAdminView] = useState<'users' | 'teams'>('users');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [teamSearchQuery, setTeamSearchQuery] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
   const [savingDocId, setSavingDocId] = useState<string | null>(null);
+  const [resettingPasswordDocId, setResettingPasswordDocId] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<ParsedUserRecord | null>(null);
+  const [passwordResetNotice, setPasswordResetNotice] = useState<{
+    docId: string;
+    status: 'ok' | 'error';
+    text: string;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ParsedUserRecord | null>(null);
+  const [editingTeamProfile, setEditingTeamProfile] = useState<TeamProfile | null | 'NEW'>(null);
+  const [deleteTeamTarget, setDeleteTeamTarget] = useState<TeamProfile | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isMigratingDb, setIsMigratingDb] = useState<boolean>(false);
   const ownerSyncAttemptedUidRef = useRef<string | null>(null);
@@ -220,6 +236,13 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
             isDemo: docSnap.id === DEMO_TEAM_ID ? true : d.isDemo,
             isInactive: d.isInactive,
             ageGroup: d.ageGroup,
+            defaultPlayingTemplateId: d.defaultPlayingTemplateId,
+            logoUrl: d.logoUrl,
+            iconUrl: d.iconUrl,
+            jumperUrl: d.jumperUrl,
+            showTraining: d.showTraining,
+            showPlayerGrowth: d.showPlayerGrowth,
+            showJarvis: d.showJarvis,
             allowedPortals: d.allowedPortals,
           });
         });
@@ -405,6 +428,113 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
     }
   };
 
+  const handleResetPasswordConfirm = async () => {
+    if (!resetTarget) return;
+    const target = resetTarget;
+    setResetTarget(null);
+    const email = (target.email || '').trim();
+    if (!email) {
+      showNotice('error', 'No email address found for this user.');
+      return;
+    }
+
+    setResettingPasswordDocId(target.docId);
+    setPasswordResetNotice(null);
+    try {
+      const result = await sendPasswordReset(email, { name: target.name });
+      if (result.ok) {
+        const msg =
+          result.transport && result.transport !== 'firebase'
+            ? `Password reset email dispatched via ${result.transport} to ${email}.`
+            : `Password reset email sent via Firebase Auth to ${email}. Ask them to check their inbox and spam folder.`;
+        setPasswordResetNotice({ docId: target.docId, status: 'ok', text: msg });
+        showNotice('ok', `Password reset sent to ${email}.`);
+      } else {
+        const errMsg = result.error || 'Password reset email delivery failed.';
+        setPasswordResetNotice({ docId: target.docId, status: 'error', text: errMsg });
+        showNotice('error', errMsg);
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || 'Could not send password reset email.';
+      setPasswordResetNotice({ docId: target.docId, status: 'error', text: errMsg });
+      showNotice('error', errMsg);
+    } finally {
+      setResettingPasswordDocId(null);
+    }
+  };
+
+  const handleSaveTeamProfile = async (savedTeam: TeamProfile) => {
+    const isNew = !teams.some((t) => t.id === savedTeam.id);
+    try {
+      await setDoc(
+        doc(db, 'teams', savedTeam.id),
+        {
+          name: savedTeam.name,
+          createdAt: savedTeam.createdAt || Date.now(),
+          showTraining: savedTeam.showTraining !== false,
+          showPlayerGrowth: savedTeam.showPlayerGrowth !== false,
+          showJarvis: savedTeam.showJarvis !== false,
+          isInactive: !!savedTeam.isInactive,
+          isDemo: savedTeam.id === DEMO_TEAM_ID ? true : !!savedTeam.isDemo,
+          logoUrl: savedTeam.logoUrl || '',
+          jumperUrl: savedTeam.jumperUrl || '',
+          iconUrl: savedTeam.iconUrl || '',
+          ageGroup: savedTeam.ageGroup || '',
+          defaultPlayingTemplateId: savedTeam.defaultPlayingTemplateId || '',
+          ...(Array.isArray(savedTeam.allowedPortals)
+            ? { allowedPortals: savedTeam.allowedPortals }
+            : {}),
+        },
+        { merge: true }
+      );
+      showNotice(
+        'ok',
+        isNew
+          ? `Created team "${savedTeam.name}". Assign coaches from the Users tab when ready.`
+          : `Updated team "${savedTeam.name}".`
+      );
+    } catch (err: any) {
+      showNotice('error', err?.message || 'Could not save team in Firestore.');
+    } finally {
+      setEditingTeamProfile(null);
+    }
+  };
+
+  const handleToggleTeamStatus = async (team: TeamProfile) => {
+    if (team.id === DEMO_TEAM_ID || team.isDemo) return;
+    try {
+      await setDoc(
+        doc(db, 'teams', team.id),
+        { isInactive: !team.isInactive },
+        { merge: true }
+      );
+      showNotice(
+        'ok',
+        team.isInactive ? `Reactivated ${team.name}.` : `Marked ${team.name} as inactive.`
+      );
+    } catch (err: any) {
+      showNotice('error', err?.message || 'Could not update team status.');
+    }
+  };
+
+  const handleDeleteTeamConfirm = async () => {
+    if (!deleteTeamTarget) return;
+    const target = deleteTeamTarget;
+    setDeleteTeamTarget(null);
+    if (target.id === DEMO_TEAM_ID || target.isDemo) return;
+    try {
+      await deleteDoc(doc(db, 'teams', target.id));
+      showNotice('ok', `Removed team "${target.name}".`);
+    } catch (err: any) {
+      showNotice('error', err?.message || 'Could not remove team from Firestore.');
+    }
+  };
+
+  const filteredTeams = useMemo(() => {
+    const q = teamSearchQuery.trim().toLowerCase();
+    return teams.filter((t) => !q || t.name.toLowerCase().includes(q) || (t.ageGroup || '').toLowerCase().includes(q));
+  }, [teams, teamSearchQuery]);
+
   const handleCopyInviteLink = async (record: ParsedUserRecord) => {
     const code = record.inviteCode || record.docId;
     const link = `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
@@ -586,6 +716,14 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setEditingTeamProfile('NEW')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              <Landmark className="w-3.5 h-3.5 text-emerald-700" />
+              <span>New Team</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setAddError('');
                 setShowAddModal(true);
@@ -674,6 +812,53 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
           </section>
         )}
 
+        {/* Primary Section Switcher: Users & Requests vs Teams & Club Setup */}
+        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAdminView('users')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${
+                adminView === 'users'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Users & Access ({stats.total})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminView('teams')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${
+                adminView === 'teams'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Landmark className="w-3.5 h-3.5" />
+              <span>Teams & Setup ({stats.teams})</span>
+            </button>
+          </div>
+
+          {adminView === 'teams' ? (
+            <button
+              type="button"
+              onClick={() => setEditingTeamProfile('NEW')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Set Up New Team</span>
+            </button>
+          ) : (
+            <span className="text-[11px] font-semibold text-slate-500 px-2">
+              Manage accounts, password resets, team assignments, and portal access.
+            </span>
+          )}
+        </section>
+
+        {adminView === 'users' && (
+          <>
         {/* Controls: Filter Tabs + Search */}
         <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
@@ -810,6 +995,22 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
                           <span>{copiedId === record.docId ? 'Copied' : 'Invite Link'}</span>
                         </button>
                       )}
+                      {Boolean(record.email) && (
+                        <button
+                          type="button"
+                          disabled={isBusy || resettingPasswordDocId === record.docId}
+                          onClick={() => setResetTarget(record)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-800 text-xs font-bold cursor-pointer transition disabled:opacity-50"
+                          title={`Send password reset email to ${record.email}`}
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>
+                            {resettingPasswordDocId === record.docId
+                              ? 'Sending...'
+                              : 'Reset Password'}
+                          </span>
+                        </button>
+                      )}
                       {!isSelf && (
                         <button
                           type="button"
@@ -823,6 +1024,28 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
                       )}
                     </div>
                   </div>
+
+                  {passwordResetNotice && passwordResetNotice.docId === record.docId && (
+                    <div
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold ${
+                        passwordResetNotice.status === 'ok'
+                          ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Mail className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{passwordResetNotice.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPasswordResetNotice(null)}
+                        className="p-0.5 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* Role + Portal Access + Teams Grid */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3 border-t border-slate-100">
@@ -928,6 +1151,150 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
             })
           )}
         </section>
+          </>
+        )}
+
+        {adminView === 'teams' && (
+          <section className="space-y-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">Club Teams & Squad Setup</h2>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Create new teams, configure age groups and field templates, and manage club branding. Newly created teams sync to Game Management and Training Planner automatically.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={teamSearchQuery}
+                    onChange={(e) => setTeamSearchQuery(e.target.value)}
+                    placeholder="Search teams..."
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {filteredTeams.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
+                <Landmark className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm font-extrabold text-slate-800">No matching teams</p>
+                <button
+                  type="button"
+                  onClick={() => setEditingTeamProfile('NEW')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Set Up New Team</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredTeams.map((team) => {
+                  const isDemo = team.id === DEMO_TEAM_ID || Boolean(team.isDemo);
+                  const assignedCount = users.filter((u) => (u.teamIds || []).includes(team.id)).length;
+                  const templateName = team.defaultPlayingTemplateId
+                    ? PLAYING_TEMPLATES[team.defaultPlayingTemplateId]?.name || team.defaultPlayingTemplateId
+                    : 'Default Format';
+
+                  return (
+                    <div
+                      key={team.id}
+                      className={`bg-white border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 ${
+                        team.isInactive ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden p-1">
+                            {team.logoUrl || team.iconUrl ? (
+                              <img
+                                src={team.logoUrl || team.iconUrl}
+                                alt={team.name}
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <Landmark className="w-5 h-5 text-slate-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                                {team.name}
+                              </h3>
+                              {isDemo && (
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
+                                  Demo
+                                </span>
+                              )}
+                              {team.isInactive && (
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                  Inactive
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 font-medium mt-0.5">
+                              {team.ageGroup || 'All Ages'} · {templateName} · {assignedCount} member{assignedCount === 1 ? '' : 's'}
+                            </p>
+                          </div>
+                        </div>
+
+                        {team.jumperUrl && (
+                          <img
+                            src={team.jumperUrl}
+                            alt={`${team.name} jumper`}
+                            className="w-8 h-9 object-contain rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0"
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                        <span className="text-[10px] font-mono text-slate-400 truncate max-w-[150px]">
+                          {team.id}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingTeamProfile(team)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer transition"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Edit Setup</span>
+                          </button>
+                          {!isDemo && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleTeamStatus(team)}
+                                className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                                  team.isInactive
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                                    : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                                }`}
+                              >
+                                {team.isInactive ? 'Reactivate' : 'End Season'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTeamTarget(team)}
+                                title="Delete Team"
+                                className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-slate-500 cursor-pointer transition"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </main>
 
       {/* Add User Request Modal */}
@@ -1105,7 +1472,7 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete User Confirmation Modal */}
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Remove User"
@@ -1118,6 +1485,47 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
         onConfirm={() => void handleDeleteConfirm()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {/* Password Reset Confirmation Modal */}
+      <ConfirmModal
+        open={Boolean(resetTarget)}
+        title="Send Password Reset"
+        message={
+          resetTarget
+            ? isPendingStatus(resetTarget.status)
+              ? `Send a password reset email to ${resetTarget.email}? Note: this user is still Pending an invite—if they haven't created a login yet, share their Invite Link instead.`
+              : `Send a secure password reset email to ${resetTarget.email}?`
+            : ''
+        }
+        confirmLabel="Send Reset Email"
+        onConfirm={() => void handleResetPasswordConfirm()}
+        onCancel={() => setResetTarget(null)}
+      />
+
+      {/* Delete Team Confirmation Modal */}
+      <ConfirmModal
+        open={Boolean(deleteTeamTarget)}
+        title="Remove Team"
+        message={
+          deleteTeamTarget
+            ? `Are you sure you want to remove ${deleteTeamTarget.name} from club teams?`
+            : ''
+        }
+        confirmLabel="Remove Team"
+        onConfirm={() => void handleDeleteTeamConfirm()}
+        onCancel={() => setDeleteTeamTarget(null)}
+      />
+
+      {/* Create / Edit Team Modal */}
+      {editingTeamProfile !== null && (
+        <TeamEditModal
+          team={editingTeamProfile === 'NEW' ? null : editingTeamProfile}
+          onClose={() => setEditingTeamProfile(null)}
+          onSave={(team) => {
+            void handleSaveTeamProfile(team);
+          }}
+        />
+      )}
     </div>
   );
 }

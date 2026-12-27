@@ -15,6 +15,7 @@ import DrillDimensionControls from './DrillDimensionControls';
 import StrengthProgramView from './StrengthProgramView';
 import GirlsTrainingTimeline from './GirlsTrainingTimeline';
 import LiveTrainingModal from './LiveTrainingModal';
+import RunningSessionView from './RunningSessionView';
 import SquadLoadMatrixCard from './SquadLoadMatrixCard';
 import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
 import { isIPhoneDevice } from '../utils/deviceDetection';
@@ -69,7 +70,8 @@ import {
   RefreshCw,
   Timer,
   Square,
-  Minus
+  Minus,
+  Footprints,
 } from 'lucide-react';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
@@ -1424,7 +1426,11 @@ export default function TrainingScreen({
                 iPhone Plan Editor
               </div>
               <h2 className="text-lg font-black text-slate-900 tracking-tight truncate">
-                {trainingState.view === 'library' ? 'Add Drills to Plan' : 'Update Session Plan'}
+                {trainingState.view === 'library'
+                  ? 'Add Drills to Plan'
+                  : trainingState.view === 'running'
+                  ? 'Running Shuttles & Intervals'
+                  : 'Update Session Plan'}
               </h2>
             </div>
 
@@ -1439,6 +1445,17 @@ export default function TrainingScreen({
                 }`}
               >
                 Plans
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'running' })}
+                className={`px-3 min-h-[36px] rounded-lg text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                  trainingState.view === 'running'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white/70'
+                }`}
+              >
+                Running
               </button>
               <button
                 type="button"
@@ -1461,6 +1478,8 @@ export default function TrainingScreen({
               <span>
                 {trainingState.view === 'plans'
                   ? 'Session Plans'
+                  : trainingState.view === 'running'
+                  ? 'Running & Interval Shuttles'
                   : trainingState.view === 'strength'
                   ? 'Girls U/12–U/16 Athletic Program'
                   : trainingState.view === 'timeline'
@@ -1485,6 +1504,8 @@ export default function TrainingScreen({
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate mt-0.5">
               {trainingState.view === 'plans'
                 ? 'Training & Session Plans'
+                : trainingState.view === 'running'
+                ? 'Running Shuttles & Custom Watch Intervals'
                 : trainingState.view === 'strength'
                 ? 'Speed, Vertical Leap & AFL Plyometrics'
                 : trainingState.view === 'timeline'
@@ -1537,6 +1558,8 @@ export default function TrainingScreen({
               <span>
                 {trainingState.view === 'plans'
                   ? 'Session Plans'
+                  : trainingState.view === 'running'
+                  ? 'Running & Interval Shuttles'
                   : trainingState.view === 'strength'
                   ? 'Girls U/12–U/16 Athletic Program'
                   : trainingState.view === 'timeline'
@@ -1553,6 +1576,8 @@ export default function TrainingScreen({
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate mt-0.5">
               {trainingState.view === 'plans'
                 ? 'Training & Session Plans'
+                : trainingState.view === 'running'
+                ? 'Running Shuttles & Custom Watch Intervals'
                 : trainingState.view === 'strength'
                 ? 'Speed, Vertical Leap & AFL Plyometrics'
                 : trainingState.view === 'timeline'
@@ -1603,6 +1628,19 @@ export default function TrainingScreen({
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>Plans</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onUpdateTrainingState({ ...trainingState, view: 'running' })}
+                className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  trainingState.view === 'running'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
+                }`}
+              >
+                <Footprints className="w-3.5 h-3.5" />
+                <span>Running</span>
               </button>
 
               <button
@@ -3353,6 +3391,17 @@ export default function TrainingScreen({
 
       {/* VIEW 4: GIRLS U/12 - U/16 SPEED & VERTICAL STRENGTH PROGRAM */}
       {trainingState.view === 'strength' && <StrengthProgramView />}
+
+      {/* VIEW 6: RUNNING SHUTTLES & APPLE WATCH CUSTOM INTERVALS */}
+      {trainingState.view === 'running' && (
+        <RunningSessionView
+          teamId={teamId}
+          teamName={teamName}
+          coachName={coachName}
+          trainingLogs={resolvedTrainingLogs}
+          onSaveTrainingLogs={handleUpdateLogs}
+        />
+      )}
 
       {/* VIEW 5: GIRLS TRAINING PLAN TIMELINE & SQUAD LOAD MATRIX */}
       {trainingState.view === 'timeline' && (

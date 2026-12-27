@@ -19,6 +19,7 @@ import {
   Trash2,
   Watch,
   X,
+  Footprints,
 } from 'lucide-react';
 import type {
   Drill,
@@ -61,7 +62,7 @@ interface TrainingWelcomeScreenProps {
   onDeleteEvent: (eventId: string) => Promise<void> | void;
   onStartFromEvent: (event: TrainingCalendarEvent, mode: 'session' | 'timer') => void;
   onSelectPlan: (planId: string, mode: 'session' | 'studio' | 'timer') => void;
-  onQuickOpen: (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline') => void;
+  onQuickOpen: (target: 'live' | 'studio' | 'library' | 'plans' | 'strength' | 'timeline' | 'running') => void;
   onOpenMobileTab?: (tab: 'drill' | 'log', autoStartTimer?: boolean) => void;
   onSwitchApp?: (app: 'chooser' | 'app' | 'training' | 'admin') => void;
   onLogout: () => void;
@@ -448,6 +449,27 @@ export default function TrainingWelcomeScreen({
                   </div>
                   <div className="text-xs text-slate-500 truncate">
                     Mirrors to Lock Screen &amp; Apple Watch
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onQuickOpen('running')}
+              className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[56px]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0">
+                  <Footprints className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 truncate">
+                    Running &amp; Shuttle Timer
+                  </div>
+                  <div className="text-xs text-slate-500 truncate">
+                    Editable 60s Shuttle / 30s Rest &amp; Watch Guide
                   </div>
                 </div>
               </div>
@@ -1318,7 +1340,17 @@ export default function TrainingWelcomeScreen({
           <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
             More Training Tools
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <button
+              type="button"
+              onClick={() => onQuickOpen('running')}
+              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition cursor-pointer space-y-1 shadow-2xs"
+            >
+              <Footprints className="w-4 h-4 text-emerald-700" />
+              <div className="text-xs font-black text-slate-900">Running Shuttles</div>
+              <div className="text-[11px] text-slate-600 font-medium">60s Cap / 30s Rest</div>
+            </button>
+
             <button
               type="button"
               onClick={() => onQuickOpen('live')}

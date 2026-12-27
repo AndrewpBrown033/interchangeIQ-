@@ -222,7 +222,7 @@ export default function AdminScreen({
   const [jarvisSubTab, setJarvisSubTab] = useState<'keys' | 'prompts'>('keys');
   const [isSyncingTeams, setIsSyncingTeams] = useState(false);
   const [teamSyncMsg, setTeamSyncMsg] = useState<string | null>(null);
-  const [editingTeamProfile, setEditingTeamProfile] = useState<TeamProfile | null | 'NEW'>(null);
+  const [editingTeamProfile, setEditingTeamProfile] = useState<TeamProfile | null>(null);
 
   // Jarvis Settings > API Keys panel state
   const [activeKeyProvider, setActiveKeyProvider] = useState<'openrouter' | 'claude' | 'gemini'>('openrouter');
@@ -817,36 +817,6 @@ export default function AdminScreen({
   });
 
 
-  const handleCreateTeam = () => {
-    const name = prompt('New team name?');
-    if (!name || !name.trim()) return;
-    const newTeamId = `team-${Date.now()}`;
-    const newTeam: TeamProfile = {
-      id: newTeamId,
-      name: name.trim(),
-      createdAt: Date.now(),
-    };
-
-    // 1. Update teams list
-    onUpdateTeams([...teams, newTeam]);
-
-    // 2. Automatically assign new teamId to active coaches/users so they have permission & access
-    if (Array.isArray(users) && users.length > 0) {
-      const updatedUsers = users.map((u) => {
-        const currentTeamIds = Array.isArray(u.teamIds) ? u.teamIds : [];
-        const nextTeamIds = currentTeamIds.includes(newTeamId) ? currentTeamIds : [...currentTeamIds, newTeamId];
-        return {
-          ...u,
-          teamIds: withDemoTeamRule(nextTeamIds),
-        };
-      });
-      onUpdateUsers(updatedUsers);
-    }
-
-    // 3. Immediately select the new team so the coach switches to the 2nd team squad
-    onSelectTeam(newTeamId);
-  };
-
   const handleRenameTeam = (teamId: string) => {
     const team = teams.find((t) => t.id === teamId);
     if (!team) return;
@@ -1419,13 +1389,6 @@ export default function AdminScreen({
               >
                 <Download className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Export Players (.CSV)</span>
-              </button>
-              <button
-                onClick={handleCreateTeam}
-                className="px-3.5 py-2 text-xs font-bold bg-[var(--green)] text-white rounded-xl hover:opacity-95 transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>New Team</span>
               </button>
               <button
                 onClick={() => handleOpenInviteModal()}
@@ -2078,13 +2041,6 @@ export default function AdminScreen({
                   <span>Teams & Clubs ({teams.length})</span>
                 </h3>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setEditingTeamProfile('NEW')}
-                    className="px-3 py-1.5 text-xs font-black bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Team</span>
-                  </button>
                   {onForceSyncTeams && (
                     <button
                       disabled={isSyncingTeams}
@@ -2106,7 +2062,7 @@ export default function AdminScreen({
                 </div>
               </div>
               <p className="text-xs text-[var(--muted)] font-semibold leading-relaxed">
-                Manage your registered sports clubs. Active coaches can be assigned directly to individual team datasets.
+                Manage your registered sports clubs and team branding. New teams are set up in the Admin Portal and sync here automatically.
               </p>
 
               {/* Login Sync Rule status banner */}
@@ -4992,29 +4948,14 @@ export default function AdminScreen({
 
       {editingTeamProfile !== null && (
         <TeamEditModal
-          team={editingTeamProfile === 'NEW' ? null : editingTeamProfile}
+          team={editingTeamProfile}
           onClose={() => setEditingTeamProfile(null)}
           onSave={(updatedTeam) => {
             const exists = teams.some((t) => t.id === updatedTeam.id);
             const nextTeams = exists
               ? teams.map((t) => (t.id === updatedTeam.id ? updatedTeam : t))
-              : [...teams, updatedTeam];
+              : teams;
             onUpdateTeams(nextTeams);
-
-            if (!exists && Array.isArray(users) && users.length > 0) {
-              const updatedUsers = users.map((u) => {
-                const currentTeamIds = Array.isArray(u.teamIds) ? u.teamIds : [];
-                const nextTeamIds = currentTeamIds.includes(updatedTeam.id)
-                  ? currentTeamIds
-                  : [...currentTeamIds, updatedTeam.id];
-                return {
-                  ...u,
-                  teamIds: withDemoTeamRule(nextTeamIds),
-                };
-              });
-              onUpdateUsers(updatedUsers);
-            }
-
             setEditingTeamProfile(null);
           }}
         />
