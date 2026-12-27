@@ -51,16 +51,18 @@ import {
 import { isIPhoneDevice } from './utils/deviceDetection';
 import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
 import { db } from './lib/firebase';
-import { doc, collection, onSnapshot, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, collection, onSnapshot, getDoc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
 import {
+  buildOwnerAdminSyncPayload,
   findPendingInviteForUser,
   isAdminRole,
   parseFirestoreUserDoc,
   resolveCurrentUserProfile,
   type ParsedUserRecord,
 } from './utils/userRole';
+import { buildSelfMigrationPatch } from './utils/userMigration';
 
 import TrainingScreen from './components/TrainingScreen';
 import TrainingWelcomeScreen, { type CreateTrainingEventInput } from './components/TrainingWelcomeScreen';
@@ -102,6 +104,8 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
   const [currentUserProfile, setCurrentUserProfile] = useState<UserProfile | null>(null);
   const [pendingInviteRole, setPendingInviteRole] = useState<string | null>(null);
   const [usersSnapshotHealthy, setUsersSnapshotHealthy] = useState<boolean>(false);
+  const ownerSyncAttemptedUidRef = useRef<string | null>(null);
+  const selfMigrationAttemptedUidRef = useRef<string | null>(null);
 
   // Teams & Squads State
   const [teams, setTeams] = useState<TeamProfile[]>([]);
@@ -225,37 +229,64 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       (snap) => {
         if (!active) return;
         const records: ParsedUserRecord[] = [];
+        let ownRawData: Record<string, unknown> | null = null;
+        let ownParsed: ParsedUserRecord | null = null;
         snap.forEach((docSnap) => {
-          records.push(
-            parseFirestoreUserDoc(
-              docSnap.id,
-              docSnap.data() as Record<string, unknown>,
-              currentUser.displayName || 'Coach'
-            )
+          const raw = docSnap.data() as Record<string, unknown>;
+          const parsed = parseFirestoreUserDoc(
+            docSnap.id,
+            raw,
+            currentUser.displayName || 'Coach'
           );
+          records.push(parsed);
+          if (docSnap.id === currentUser.uid) {
+            ownRawData = raw;
+            ownParsed = parsed;
+          }
         });
         const resolved = resolveCurrentUserProfile(records, currentUser, userEmail);
         const invite = findPendingInviteForUser(records, currentUser, userEmail);
         setCurrentUserProfile(resolved);
         setPendingInviteRole(invite?.role || null);
         setUsersSnapshotHealthy(true);
+
+        const ownerPayload = buildOwnerAdminSyncPayload(records, currentUser, userName);
+        if (ownerPayload && ownerSyncAttemptedUidRef.current !== currentUser.uid) {
+          ownerSyncAttemptedUidRef.current = currentUser.uid;
+          setDoc(doc(db, 'users', currentUser.uid), ownerPayload, { merge: true }).catch(() => {});
+        } else if (ownRawData && ownParsed) {
+          const selfPatch = buildSelfMigrationPatch(
+            { docId: currentUser.uid, raw: ownRawData, parsed: ownParsed },
+            currentUser
+          );
+          if (selfPatch && selfMigrationAttemptedUidRef.current !== currentUser.uid) {
+            selfMigrationAttemptedUidRef.current = currentUser.uid;
+            updateDoc(doc(db, 'users', currentUser.uid), selfPatch).catch(() => {});
+          }
+        }
       },
       async (err) => {
         console.warn('Training Planner users snapshot warning:', err.message);
         try {
           const ownSnap = await getDoc(doc(db, 'users', currentUser.uid));
           if (!active) return;
-          if (ownSnap.exists()) {
-            const ownRecord = parseFirestoreUserDoc(
-              ownSnap.id,
-              ownSnap.data() as Record<string, unknown>,
-              currentUser.displayName || 'Coach'
-            );
-            setCurrentUserProfile(resolveCurrentUserProfile([ownRecord], currentUser, userEmail));
+          const fallbackRecords = ownSnap.exists()
+            ? [
+                parseFirestoreUserDoc(
+                  ownSnap.id,
+                  ownSnap.data() as Record<string, unknown>,
+                  currentUser.displayName || 'Coach'
+                ),
+              ]
+            : [];
+          const resolved = resolveCurrentUserProfile(fallbackRecords, currentUser, userEmail);
+          if (resolved) {
+            setCurrentUserProfile(resolved);
             setUsersSnapshotHealthy(true);
           }
         } catch {
-          // Keep current state rather than downgrading to Provisional on a failed read
+          const resolved = resolveCurrentUserProfile([], currentUser, userEmail);
+          if (resolved) setCurrentUserProfile(resolved);
         }
       }
     );
@@ -263,7 +294,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       active = false;
       unsub();
     };
-  }, [isAuthenticated, currentUser, userEmail]);
+  }, [isAuthenticated, currentUser, userEmail, userName]);
 
   // Subscribe to Teams (only when authenticated)
   useEffect(() => {

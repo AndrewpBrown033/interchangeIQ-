@@ -32,16 +32,24 @@ service cloud.firestore {
         : [];
     }
 
-    function isAdmin() {
+    function isOwnerAdmin() {
       return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && myProfile().role == 'Admin';
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['andrewpbrown@me.com', 'andrewpbrown33@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin()
+        || (isSignedIn()
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && myProfile().role == 'Admin');
     }
 
     function isCoachOrAdmin() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (myProfile().role in ['Coach', 'Head Coach', 'Assistant Coach', 'Admin', 'Manager']);
+      return isOwnerAdmin()
+        || (isSignedIn()
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && (myProfile().role in ['Coach', 'Head Coach', 'Assistant Coach', 'Admin', 'Manager']));
     }
 
     function isSelfRegRole() {
@@ -94,12 +102,15 @@ service cloud.firestore {
       allow delete: if isAdmin()
         || (isSignedIn()
             && resource.data.status == 'Pending'
-            && resource.data.email == request.auth.token.email);
+            && resource.data.email is string
+            && request.auth.token.email is string
+            && resource.data.email.lower() == request.auth.token.email.lower());
     }
 
     match /portalTeams/{teamId} {
       allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
       allow create: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
+      allow update: if isSignedIn() && (teamId in myTeamIds() || isAdmin());
 
       match /posts/{postId} {
         allow read: if isSignedIn() && (teamId in myTeamIds() || isAdmin());

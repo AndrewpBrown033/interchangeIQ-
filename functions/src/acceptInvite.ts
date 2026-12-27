@@ -40,6 +40,44 @@ async function requireAuth(req: Request): Promise<{ uid: string; email?: string 
   }
 }
 
+function normalizeAcceptedRole(raw: unknown): string {
+  if (typeof raw !== "string") return "Coach";
+  const key = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!key || key === "provisional") return "Coach";
+  if (
+    key === "admin" ||
+    key === "administrator" ||
+    key === "super admin" ||
+    key === "club admin" ||
+    key === "owner"
+  ) {
+    return "Admin";
+  }
+  if (key === "head coach" || key === "senior coach") return "Head Coach";
+  if (key === "assistant coach" || key === "asst coach" || key === "assistant") {
+    return "Assistant Coach";
+  }
+  if (key === "coach") return "Coach";
+  if (key === "manager" || key === "team manager") return "Manager";
+  if (key === "player") return "Player";
+  if (key === "parent" || key === "guardian") return "Parent";
+  return raw.trim();
+}
+
+function sanitizeAllowedPortals(raw: unknown): Array<"app" | "training"> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const filtered = raw.filter(
+    (p): p is "app" | "training" => p === "app" || p === "training"
+  );
+  return filtered.length > 0 ? Array.from(new Set(filtered)) : undefined;
+}
+
+function sanitizeAllowedFeatures(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const filtered = raw.filter((f): f is string => typeof f === "string" && f.trim().length > 0);
+  return filtered.length > 0 ? Array.from(new Set(filtered)) : undefined;
+}
+
 /**
  * Registers POST /api/accept-invite on the shared Express app.
  * Call once from api-app.ts: `registerAcceptInviteRoute(app);`
@@ -61,15 +99,27 @@ export function registerAcceptInviteRoute(app: Express): void {
       }
 
       const db = getAdminDb();
-      const inviteRef = db.collection("users").doc(inviteId);
-      const inviteSnap = await inviteRef.get();
+      let inviteRef = db.collection("users").doc(inviteId);
+      let inviteSnap = await inviteRef.get();
+
+      if (!inviteSnap.exists) {
+        const byCodeSnap = await db
+          .collection("users")
+          .where("inviteCode", "==", inviteId)
+          .limit(1)
+          .get();
+        if (!byCodeSnap.empty) {
+          inviteSnap = byCodeSnap.docs[0];
+          inviteRef = inviteSnap.ref;
+        }
+      }
 
       if (!inviteSnap.exists) {
         return res.status(404).json({ error: "Invitation not found or already used." });
       }
 
       const invite = inviteSnap.data() || {};
-      if (invite.status !== "Pending") {
+      if (String(invite.status || "").trim().toLowerCase() !== "pending") {
         return res.status(409).json({ error: "Invitation is not pending." });
       }
 
@@ -82,43 +132,68 @@ export function registerAcceptInviteRoute(app: Express): void {
         });
       }
 
-      const role = typeof invite.role === "string" && invite.role ? invite.role : "Coach";
+      const role = normalizeAcceptedRole(invite.role);
       const teamIds = Array.isArray(invite.teamIds)
-        ? invite.teamIds.filter((t: unknown) => typeof t === "string")
+        ? invite.teamIds.filter((t: unknown) => typeof t === "string" && t.trim().length > 0)
         : [];
+      const invitePortals = sanitizeAllowedPortals(invite.allowedPortals);
+      const inviteFeatures = sanitizeAllowedFeatures(invite.allowedFeatures);
 
       const userRef = db.collection("users").doc(uid);
       const existing = await userRef.get();
-      if (existing.exists && existing.data()?.status === "Active") {
+      if (existing.exists && String(existing.data()?.status || "").toLowerCase() === "active") {
         const prev = existing.data() || {};
+        const prevRole = normalizeAcceptedRole(prev.role);
+        const mergedRole = prevRole === "Admin" ? "Admin" : role;
         const mergedTeams = Array.from(
           new Set([...(Array.isArray(prev.teamIds) ? prev.teamIds : []), ...teamIds])
         );
-        await userRef.set(
-          {
-            uid,
-            email: authEmail,
-            name: name.trim(),
-            role: prev.role === "Admin" ? "Admin" : role,
-            teamIds: mergedTeams,
-            status: "Active",
-            inviteCode: invite.inviteCode || inviteId,
-            acceptedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
+        const prevPortals = sanitizeAllowedPortals(prev.allowedPortals);
+        const mergedPortals =
+          mergedRole === "Admin"
+            ? (["app", "training"] as Array<"app" | "training">)
+            : invitePortals || prevPortals;
+        const prevFeatures = sanitizeAllowedFeatures(prev.allowedFeatures);
+        const mergedFeatures =
+          inviteFeatures || prevFeatures
+            ? Array.from(new Set([...(prevFeatures || []), ...(inviteFeatures || [])]))
+            : undefined;
+
+        const updateDocPayload: Record<string, unknown> = {
+          uid,
+          email: authEmail,
+          name: name.trim(),
+          role: mergedRole,
+          teamIds: mergedTeams,
+          status: "Active",
+          inviteCode: invite.inviteCode || inviteSnap.id,
+          acceptedAt: FieldValue.serverTimestamp(),
+        };
+        if (mergedPortals) updateDocPayload.allowedPortals = mergedPortals;
+        if (mergedFeatures) updateDocPayload.allowedFeatures = mergedFeatures;
+
+        await userRef.set(updateDocPayload, { merge: true });
       } else {
-        await userRef.set({
+        const createPayload: Record<string, unknown> = {
           uid,
           email: authEmail,
           name: name.trim(),
           role,
           teamIds,
           status: "Active",
-          inviteCode: invite.inviteCode || inviteId,
+          inviteCode: invite.inviteCode || inviteSnap.id,
           invitedBy: invite.invitedBy || null,
           acceptedAt: FieldValue.serverTimestamp(),
-        });
+        };
+        if (role === "Admin") {
+          createPayload.allowedPortals = ["app", "training"];
+        } else if (invitePortals) {
+          createPayload.allowedPortals = invitePortals;
+        }
+        if (inviteFeatures) {
+          createPayload.allowedFeatures = inviteFeatures;
+        }
+        await userRef.set(createPayload);
       }
 
       await inviteRef.delete();
@@ -128,6 +203,7 @@ export function registerAcceptInviteRoute(app: Express): void {
         uid,
         role,
         teamIds,
+        allowedPortals: role === "Admin" ? ["app", "training"] : invitePortals,
         name: name.trim(),
       });
     } catch (err: any) {

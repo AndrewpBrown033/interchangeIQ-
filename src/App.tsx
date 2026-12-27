@@ -46,6 +46,7 @@ import {
   getDocs,
   onSnapshot,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 
 import { db } from './lib/firebase';
@@ -53,12 +54,14 @@ import { acceptInvite } from './lib/acceptInvite';
 import { useAuthSession } from './hooks/useAuthSession';
 import { usePortalAccess } from './hooks/usePortalAccess';
 import {
+  buildOwnerAdminSyncPayload,
   findPendingInviteForUser,
   isAdminRole,
   parseFirestoreUserDoc,
   resolveCurrentUserProfile,
   type ParsedUserRecord,
 } from './utils/userRole';
+import { buildSelfMigrationPatch } from './utils/userMigration';
 import { parseDrillList, sanitizeDrillList } from './utils/drillSerialization';
 import {
   DRILL_LIBRARY_VERSION,
@@ -397,6 +400,8 @@ export default function App({ onSwitchApp }: AppProps) {
   });
   const [usersSyncedFromCloud, setUsersSyncedFromCloud] = useState<boolean>(false);
   const [usersSnapshotHealthy, setUsersSnapshotHealthy] = useState<boolean>(false);
+  const ownerSyncAttemptedUidRef = useRef<string | null>(null);
+  const selfMigrationAttemptedUidRef = useRef<string | null>(null);
 
   // Active Team Operational Data
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -638,18 +643,30 @@ export default function App({ onSwitchApp }: AppProps) {
       (snap) => {
         if (!active) return;
         const list: ParsedUserRecord[] = [];
+        let ownRawData: Record<string, unknown> | null = null;
+        let ownParsed: ParsedUserRecord | null = null;
         snap.forEach((docSnap) => {
-          list.push(
-            parseFirestoreUserDoc(
-              docSnap.id,
-              docSnap.data() as Record<string, unknown>,
-              'Member'
-            )
-          );
+          const raw = docSnap.data() as Record<string, unknown>;
+          const parsed = parseFirestoreUserDoc(docSnap.id, raw, 'Member');
+          list.push(parsed);
+          if (docSnap.id === currentUser.uid) {
+            ownRawData = raw;
+            ownParsed = parsed;
+          }
         });
         setUsers(list);
         setUsersSyncedFromCloud(true);
         setUsersSnapshotHealthy(true);
+        if (ownRawData && ownParsed) {
+          const selfPatch = buildSelfMigrationPatch(
+            { docId: currentUser.uid, raw: ownRawData, parsed: ownParsed },
+            currentUser
+          );
+          if (selfPatch && selfMigrationAttemptedUidRef.current !== currentUser.uid) {
+            selfMigrationAttemptedUidRef.current = currentUser.uid;
+            updateDoc(doc(db, 'users', currentUser.uid), selfPatch).catch(() => {});
+          }
+        }
         try {
           localStorage.setItem('iiq_users', JSON.stringify(list));
         } catch {
@@ -702,9 +719,25 @@ export default function App({ onSwitchApp }: AppProps) {
     );
   }, [users, inviteCodeFromUrl, userEmail, currentUser, dismissedInviteIds]);
 
-  // Bootstrap provisional user profile doc on first cloud sign-in only after a healthy users read
+  // Bootstrap user profile doc on first cloud sign-in (or sync verified owner admin to Admin)
   useEffect(() => {
     if (!currentUser || currentUser.isAnonymous || !usersSnapshotHealthy) return;
+
+    const ownerAdminPayload = buildOwnerAdminSyncPayload(
+      users as Array<UserProfile & { docId?: string }>,
+      currentUser,
+      userName
+    );
+    if (ownerAdminPayload) {
+      if (ownerSyncAttemptedUidRef.current !== currentUser.uid) {
+        ownerSyncAttemptedUidRef.current = currentUser.uid;
+        setDoc(doc(db, 'users', currentUser.uid), ownerAdminPayload, { merge: true }).catch(() => {
+          // Rules may restrict until deployed; in-memory profile still resolves as Admin
+        });
+      }
+      return;
+    }
+
     if (currentUserProfile || pendingInvite) return;
 
     const emailLower = (currentUser.email || userEmail || '').trim().toLowerCase();
@@ -722,7 +755,7 @@ export default function App({ onSwitchApp }: AppProps) {
     setDoc(doc(db, 'users', currentUser.uid), bootstrapDoc, { merge: true }).catch(() => {
       // Rules may restrict if already created or mismatch; safe to ignore
     });
-  }, [currentUser, usersSnapshotHealthy, currentUserProfile, pendingInvite, userEmail, userName]);
+  }, [currentUser, usersSnapshotHealthy, users, currentUserProfile, pendingInvite, userEmail, userName]);
 
   const effectiveRole = useMemo(() => {
     if (currentUserProfile?.role) return currentUserProfile.role;

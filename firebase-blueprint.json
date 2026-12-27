@@ -7,6 +7,10 @@
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" },
+        "ageGroup": { "type": "string" },
+        "isDemo": { "type": "boolean" },
+        "isInactive": { "type": "boolean" },
+        "allowedPortals": { "type": "array" },
         "players": { "type": "array" },
         "lineup": { "type": "object" },
         "score": { "type": "object" },
@@ -22,16 +26,68 @@
     },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Profile information for a coach or administrator",
+      "description": "Profile, role, team memberships, and portal access configuration for an InterchangeIQ user or pending request",
       "type": "object",
       "properties": {
         "uid": { "type": "string" },
         "email": { "type": "string" },
         "name": { "type": "string" },
         "role": { "type": "string" },
-        "teamIds": { "type": "array" }
+        "teamIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["Pending", "Active"] },
+        "allowedPortals": { "type": "array" },
+        "allowedFeatures": { "type": "array" },
+        "inviteCode": { "type": "string" },
+        "invitedBy": { "type": "string" },
+        "invitedAt": { "type": "number" }
       },
       "required": ["uid", "email"]
+    },
+    "PortalTeam": {
+      "title": "PortalTeam",
+      "description": "Team hub container for collaborative posts, calendar events, tasks, and chat",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" }
+      },
+      "required": ["id"]
+    },
+    "TeamPost": {
+      "title": "TeamPost",
+      "description": "Team hub feed post scoped to team members",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["authorUid", "text"]
+    },
+    "TeamEvent": {
+      "title": "TeamEvent",
+      "description": "Scheduled match or training session calendar event with member RSVPs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "date": { "type": "string" },
+        "rsvps": { "type": "object" }
+      },
+      "required": ["id", "title"]
+    },
+    "TeamTask": {
+      "title": "TeamTask",
+      "description": "Matchday or training preparation task for a team",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "completed": { "type": "boolean" }
+      },
+      "required": ["id", "title"]
     },
     "ChatChannel": {
       "title": "ChatChannel",
@@ -77,7 +133,23 @@
     },
     "/users/{uid}": {
       "schema": "UserProfile",
-      "description": "Stores user roles and assigned team memberships"
+      "description": "Stores user roles, portal permissions, and assigned team memberships"
+    },
+    "/portalTeams/{teamId}": {
+      "schema": "PortalTeam",
+      "description": "Team hub root documents"
+    },
+    "/portalTeams/{teamId}/posts/{postId}": {
+      "schema": "TeamPost",
+      "description": "Team feed posts"
+    },
+    "/portalTeams/{teamId}/events/{eventId}": {
+      "schema": "TeamEvent",
+      "description": "Team match and training events"
+    },
+    "/portalTeams/{teamId}/tasks/{taskId}": {
+      "schema": "TeamTask",
+      "description": "Team preparation tasks"
     },
     "/portalTeams/{teamId}/channels/{channelId}": {
       "schema": "ChatChannel",

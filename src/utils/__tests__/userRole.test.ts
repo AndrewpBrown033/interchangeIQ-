@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+  buildOwnerAdminSyncPayload,
   collectAuthEmails,
   findPendingInviteForUser,
   getRoleRank,
   isAdminRole,
+  isOwnerAdminUser,
   normalizeRole,
   parseFirestoreUserDoc,
   resolveCurrentUserProfile,
@@ -221,4 +223,164 @@ describe('findPendingInviteForUser', () => {
     );
     expect(dismissed).toBeNull();
   });
+
+  it('ignores stale Provisional pending email invites for verified owner admins', () => {
+    const records = [
+      parseFirestoreUserDoc('stale-prov-invite', {
+        email: 'Andrewpbrown@me.com',
+        role: 'Provisional',
+        status: 'pending',
+      }),
+    ];
+
+    const found = findPendingInviteForUser(records, {
+      uid: 'owner-uid',
+      email: 'andrewpbrown@me.com',
+      emailVerified: true,
+      isAnonymous: false,
+    });
+    expect(found).toBeNull();
+  });
 });
+
+describe('owner admin resolution and anti-spoofing', () => {
+  it('recognizes verified club owner admin emails case-insensitively and rejects unverified or spoofed sessions', () => {
+    expect(
+      isOwnerAdminUser({
+        uid: 'u-owner',
+        email: 'Andrewpbrown@me.com',
+        emailVerified: true,
+        isAnonymous: false,
+      })
+    ).toBe(true);
+
+    expect(
+      isOwnerAdminUser({
+        uid: 'u-owner-2',
+        email: 'andrewpbrown33@gmail.com',
+        emailVerified: true,
+        isAnonymous: false,
+      })
+    ).toBe(true);
+
+    expect(
+      isOwnerAdminUser({
+        uid: 'u-unverified',
+        email: 'Andrewpbrown@me.com',
+        emailVerified: false,
+        isAnonymous: false,
+      })
+    ).toBe(false);
+
+    expect(
+      isOwnerAdminUser({
+        uid: 'u-anon',
+        email: 'Andrewpbrown@me.com',
+        emailVerified: true,
+        isAnonymous: true,
+      })
+    ).toBe(false);
+
+    expect(isOwnerAdminUser(null)).toBe(false);
+  });
+
+  it('upgrades a stale Provisional Firestore doc or empty collection to Admin for verified owner admin', () => {
+    const staleRecords = [
+      parseFirestoreUserDoc('owner-uid', {
+        uid: 'owner-uid',
+        email: 'andrewpbrown@me.com',
+        name: 'Andrew Brown',
+        role: 'Provisional',
+        teamIds: ['team-u14'],
+        status: 'Active',
+      }),
+    ];
+
+    const upgraded = resolveCurrentUserProfile(staleRecords, {
+      uid: 'owner-uid',
+      email: 'Andrewpbrown@me.com',
+      emailVerified: true,
+      isAnonymous: false,
+    });
+    expect(upgraded?.role).toBe('Admin');
+    expect(upgraded?.status).toBe('Active');
+    expect(upgraded?.allowedPortals).toEqual(['app', 'training']);
+    expect(upgraded?.teamIds).toEqual(['team-u14']);
+
+    const synthesized = resolveCurrentUserProfile([], {
+      uid: 'owner-uid',
+      email: 'Andrewpbrown@me.com',
+      displayName: 'Andrew Brown',
+      emailVerified: true,
+      isAnonymous: false,
+    });
+    expect(synthesized?.role).toBe('Admin');
+    expect(synthesized?.uid).toBe('owner-uid');
+    expect(synthesized?.allowedPortals).toEqual(['app', 'training']);
+  });
+
+  it('never elevates via spoofed fallbackEmail when Firebase Auth user is unverified or a different email', () => {
+    const resolved = resolveCurrentUserProfile(
+      [],
+      {
+        uid: 'attacker-uid',
+        email: 'attacker@example.com',
+        emailVerified: true,
+        isAnonymous: false,
+      },
+      'Andrewpbrown@me.com'
+    );
+    expect(resolved).toBeNull();
+  });
+
+  it('builds a Firestore sync payload when owner admin doc is missing or Provisional, and returns null once Admin', () => {
+    const authUser = {
+      uid: 'owner-uid',
+      email: 'Andrewpbrown@me.com',
+      displayName: 'Andrew Brown',
+      emailVerified: true,
+      isAnonymous: false,
+    };
+
+    const missingPayload = buildOwnerAdminSyncPayload([], authUser, 'Andrew Brown');
+    expect(missingPayload).toEqual({
+      uid: 'owner-uid',
+      email: 'andrewpbrown@me.com',
+      name: 'Andrew Brown',
+      role: 'Admin',
+      teamIds: [],
+      status: 'Active',
+      allowedPortals: ['app', 'training'],
+    });
+
+    const stalePayload = buildOwnerAdminSyncPayload(
+      [
+        parseFirestoreUserDoc('owner-uid', {
+          uid: 'owner-uid',
+          email: 'andrewpbrown@me.com',
+          name: 'Andrew Brown',
+          role: 'Provisional',
+          teamIds: ['team-1'],
+          status: 'Active',
+        }),
+      ],
+      authUser
+    );
+    expect(stalePayload?.role).toBe('Admin');
+    expect(stalePayload?.teamIds).toEqual(['team-1']);
+
+    const alreadyAdminPayload = buildOwnerAdminSyncPayload(
+      [
+        parseFirestoreUserDoc('owner-uid', {
+          uid: 'owner-uid',
+          email: 'andrewpbrown@me.com',
+          role: 'Admin',
+          status: 'Active',
+        }),
+      ],
+      authUser
+    );
+    expect(alreadyAdminPayload).toBeNull();
+  });
+});
+

@@ -4,11 +4,29 @@ export interface AuthUserLike {
   uid?: string | null;
   email?: string | null;
   displayName?: string | null;
+  isAnonymous?: boolean | null;
+  emailVerified?: boolean | null;
   providerData?: Array<{ email?: string | null }> | null;
 }
 
 export interface ParsedUserRecord extends UserProfile {
   docId: string;
+}
+
+export const OWNER_ADMIN_EMAILS: readonly string[] = [
+  'andrewpbrown@me.com',
+  'andrewpbrown33@gmail.com',
+];
+
+/**
+ * Returns true only when the Firebase Auth user has a verified, non-anonymous session
+ * whose Firebase-verified email matches a designated club owner admin address.
+ */
+export function isOwnerAdminUser(currentUser?: AuthUserLike | null): boolean {
+  if (!currentUser || currentUser.isAnonymous) return false;
+  if (currentUser.emailVerified !== true) return false;
+  const verifiedEmails = collectAuthEmails(currentUser, null);
+  return verifiedEmails.some((e) => OWNER_ADMIN_EMAILS.includes(e));
 }
 
 /**
@@ -162,6 +180,7 @@ export function resolveCurrentUserProfile(
   currentUser?: AuthUserLike | null,
   fallbackEmail?: string | null
 ): (UserProfile & { docId?: string }) | null {
+  const ownerAdmin = isOwnerAdminUser(currentUser);
   const targetUid = currentUser?.uid ? currentUser.uid.trim() : '';
   const authEmails = new Set(collectAuthEmails(currentUser, fallbackEmail));
   if (!targetUid && authEmails.size === 0) return null;
@@ -190,7 +209,22 @@ export function resolveCurrentUserProfile(
     }
   }
 
-  if (matches.length === 0) return null;
+  if (matches.length === 0) {
+    if (ownerAdmin && targetUid) {
+      const verifiedEmail = collectAuthEmails(currentUser, null)[0] || '';
+      return {
+        docId: targetUid,
+        uid: targetUid,
+        email: verifiedEmail,
+        name: currentUser?.displayName?.trim() || verifiedEmail.split('@')[0] || 'Admin',
+        role: 'Admin',
+        teamIds: [],
+        status: 'Active',
+        allowedPortals: ['app', 'training'],
+      };
+    }
+    return null;
+  }
 
   matches.sort((a, b) => {
     const rankDiff = getRoleRank(b.role) - getRoleRank(a.role);
@@ -207,7 +241,49 @@ export function resolveCurrentUserProfile(
     return 0;
   });
 
-  return matches[0];
+  const best = matches[0];
+  if (ownerAdmin && !isAdminRole(best.role)) {
+    return {
+      ...best,
+      role: 'Admin',
+      status: 'Active',
+      allowedPortals: ['app', 'training'],
+    };
+  }
+
+  return best;
+}
+
+/**
+ * Returns the Firestore payload needed to promote/create the verified owner admin's
+ * /users/{uid} document if the persisted Firestore record is missing or not yet Admin.
+ */
+export function buildOwnerAdminSyncPayload(
+  records: ReadonlyArray<UserProfile & { docId?: string }>,
+  currentUser?: AuthUserLike | null,
+  fallbackName?: string | null
+): UserProfile | null {
+  if (!isOwnerAdminUser(currentUser) || !currentUser?.uid) return null;
+  const uid = currentUser.uid.trim();
+  if (!uid) return null;
+
+  const uidRecord = records.find((r) => r.docId === uid || r.uid === uid);
+  if (uidRecord && isAdminRole(uidRecord.role) && uidRecord.status !== 'Pending') {
+    return null;
+  }
+
+  const verifiedEmail = collectAuthEmails(currentUser, null)[0] || '';
+  if (!verifiedEmail) return null;
+
+  return {
+    uid,
+    email: verifiedEmail,
+    name: uidRecord?.name || fallbackName?.trim() || currentUser.displayName?.trim() || 'Andrew Brown',
+    role: 'Admin',
+    teamIds: Array.isArray(uidRecord?.teamIds) ? uidRecord.teamIds : [],
+    status: 'Active',
+    allowedPortals: ['app', 'training'],
+  };
 }
 
 /**
@@ -238,11 +314,13 @@ export function findPendingInviteForUser(
   const authEmails = new Set(collectAuthEmails(currentUser, fallbackEmail));
   if (authEmails.size === 0) return null;
 
+  const ownerAdmin = isOwnerAdminUser(currentUser);
   const emailMatches = records.filter(
     (r) =>
       isPendingStatus(r.status) &&
       !isDismissed(r) &&
-      authEmails.has((r.email || '').trim().toLowerCase())
+      authEmails.has((r.email || '').trim().toLowerCase()) &&
+      (!ownerAdmin || isAdminRole(r.role))
   );
   if (emailMatches.length === 0) return null;
 

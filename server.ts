@@ -211,6 +211,49 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "InterchangeIQ API" });
 });
 
+// Proxy invite acceptance to InterchangeIQ's deployed Firebase Cloud Function
+// so Cloud Run / local dev sessions execute server-side invite acceptance via Admin SDK.
+app.post("/api/accept-invite", async (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !/^Bearer\s+.+$/i.test(authHeader)) {
+    return res.status(401).json({ error: "Missing Authorization Bearer token." });
+  }
+  const { inviteId, name } = req.body || {};
+  if (typeof inviteId !== "string" || !inviteId.trim()) {
+    return res.status(400).json({ error: "inviteId is required." });
+  }
+  if (typeof name !== "string" || !name.trim()) {
+    return res.status(400).json({ error: "name is required." });
+  }
+
+  try {
+    const upstream = await fetch("https://interchangeiq.web.app/api/accept-invite", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: authHeader,
+      },
+      body: JSON.stringify({
+        inviteId: inviteId.trim(),
+        name: name.trim(),
+      }),
+    });
+    const text = await upstream.text();
+    try {
+      const json = JSON.parse(text);
+      return res.status(upstream.status).json(json);
+    } catch {
+      return res.status(upstream.status || 502).json({
+        error: "Unexpected response from InterchangeIQ Firebase accept-invite service.",
+      });
+    }
+  } catch (err: any) {
+    return res.status(502).json({
+      error: err?.message || "Could not reach InterchangeIQ invite service.",
+    });
+  }
+});
+
 // AI Connection Ping & Warmup Test endpoint
 app.post("/api/ping-ai", async (req, res) => {
   const logs: string[] = [];

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -17,6 +17,8 @@ import {
   Users,
   X,
   AlertCircle,
+  Database,
+  RefreshCw,
 } from 'lucide-react';
 import {
   collection,
@@ -26,10 +28,12 @@ import {
   onSnapshot,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { useAuthSession } from './hooks/useAuthSession';
 import {
+  buildOwnerAdminSyncPayload,
   getRoleRank,
   isAdminRole,
   isPendingStatus,
@@ -37,6 +41,11 @@ import {
   resolveCurrentUserProfile,
   type ParsedUserRecord,
 } from './utils/userRole';
+import {
+  buildSelfMigrationPatch,
+  computeLegacyUserMigrationPlan,
+  type RawUserSnapshotEntry,
+} from './utils/userMigration';
 import { getDefaultPortalsForRole, getUserAllowedPortals, type PortalId } from './utils/accessControl';
 import { DEMO_TEAM, DEMO_TEAM_ID } from './constants';
 import type { TeamProfile, UserProfile } from './types';
@@ -89,6 +98,7 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
   } = useAuthSession();
 
   const [users, setUsers] = useState<ParsedUserRecord[]>([]);
+  const [rawUserEntries, setRawUserEntries] = useState<RawUserSnapshotEntry[]>([]);
   const [usersSnapshotHealthy, setUsersSnapshotHealthy] = useState<boolean>(false);
   const [teams, setTeams] = useState<TeamProfile[]>([]);
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
@@ -97,6 +107,9 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
   const [savingDocId, setSavingDocId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ParsedUserRecord | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isMigratingDb, setIsMigratingDb] = useState<boolean>(false);
+  const ownerSyncAttemptedUidRef = useRef<string | null>(null);
+  const selfMigrationAttemptedUidRef = useRef<string | null>(null);
 
   // Add User Request / Invite Modal State
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -129,10 +142,12 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
       (snap) => {
         if (!active) return;
         const list: ParsedUserRecord[] = [];
+        const entries: RawUserSnapshotEntry[] = [];
         snap.forEach((docSnap) => {
-          list.push(
-            parseFirestoreUserDoc(docSnap.id, docSnap.data() as Record<string, unknown>, 'Member')
-          );
+          const raw = docSnap.data() as Record<string, unknown>;
+          const parsed = parseFirestoreUserDoc(docSnap.id, raw, 'Member');
+          list.push(parsed);
+          entries.push({ docId: docSnap.id, raw, parsed });
         });
         list.sort((a, b) => {
           const pendingDiff = Number(isPendingStatus(b.status)) - Number(isPendingStatus(a.status));
@@ -142,7 +157,21 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
           return (a.name || a.email).localeCompare(b.name || b.email);
         });
         setUsers(list);
+        setRawUserEntries(entries);
         setUsersSnapshotHealthy(true);
+
+        const ownerPayload = buildOwnerAdminSyncPayload(list, currentUser, userName);
+        if (ownerPayload && ownerSyncAttemptedUidRef.current !== currentUser.uid) {
+          ownerSyncAttemptedUidRef.current = currentUser.uid;
+          setDoc(doc(db, 'users', currentUser.uid), ownerPayload, { merge: true }).catch(() => {});
+        } else {
+          const selfEntry = entries.find((e) => e.docId === currentUser.uid);
+          const selfPatch = buildSelfMigrationPatch(selfEntry, currentUser);
+          if (selfPatch && selfMigrationAttemptedUidRef.current !== currentUser.uid) {
+            selfMigrationAttemptedUidRef.current = currentUser.uid;
+            updateDoc(doc(db, 'users', currentUser.uid), selfPatch).catch(() => {});
+          }
+        }
       },
       async (err) => {
         console.warn('Admin portal users listener error:', err.message);
@@ -232,6 +261,53 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
       teams: realTeams.length,
     };
   }, [users, realTeams.length]);
+
+  const migrationPlan = useMemo(
+    () => computeLegacyUserMigrationPlan(rawUserEntries),
+    [rawUserEntries]
+  );
+
+  const handleRunDbMigration = async () => {
+    if (isMigratingDb || migrationPlan.totalAffectedDocs === 0) return;
+    setIsMigratingDb(true);
+    try {
+      let batch = writeBatch(db);
+      let countInBatch = 0;
+
+      const commitChunkIfFull = async () => {
+        if (countInBatch >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          countInBatch = 0;
+        }
+      };
+
+      for (const up of migrationPlan.updates) {
+        batch.set(doc(db, 'users', up.docId), up.patch, { merge: true });
+        countInBatch++;
+        await commitChunkIfFull();
+      }
+      for (const del of migrationPlan.deletes) {
+        batch.delete(doc(db, 'users', del.docId));
+        countInBatch++;
+        await commitChunkIfFull();
+      }
+      if (countInBatch > 0) {
+        await batch.commit();
+      }
+      showNotice(
+        'ok',
+        `Migrated ${migrationPlan.updates.length} record${migrationPlan.updates.length === 1 ? '' : 's'} and merged ${migrationPlan.deletes.length} duplicate${migrationPlan.deletes.length === 1 ? '' : 's'} in interchangeiq.`
+      );
+    } catch (err: any) {
+      showNotice(
+        'error',
+        err?.message || 'Could not apply Firestore migration. Ensure updated firestore.rules are deployed to interchangeiq.'
+      );
+    } finally {
+      setIsMigratingDb(false);
+    }
+  };
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -569,6 +645,34 @@ export default function AdminPortalApp({ onSwitchApp }: AdminPortalAppProps) {
             </div>
           ))}
         </section>
+
+        {/* Legacy DB Migration Prompt (visible only when unmigrated records exist in interchangeiq) */}
+        {migrationPlan.totalAffectedDocs > 0 && (
+          <section className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                <Database className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">
+                  InterchangeIQ Database Migration Available
+                </p>
+                <p className="text-[11px] text-slate-700 font-medium mt-0.5">
+                  {migrationPlan.updates.length} record{migrationPlan.updates.length === 1 ? '' : 's'} to normalize/upgrade and {migrationPlan.deletes.length} duplicate{migrationPlan.deletes.length === 1 ? '' : 's'} to merge cleanly into primary UID profiles.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRunDbMigration}
+              disabled={isMigratingDb}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isMigratingDb ? 'animate-spin' : ''}`} />
+              <span>{isMigratingDb ? 'Migrating...' : 'Run DB Migration'}</span>
+            </button>
+          </section>
+        )}
 
         {/* Controls: Filter Tabs + Search */}
         <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

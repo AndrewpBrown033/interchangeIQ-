@@ -14,13 +14,14 @@ import {
   Users,
   Settings,
 } from 'lucide-react';
-import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import LoginScreen from './components/LoginScreen';
 import { useAuthSession } from './hooks/useAuthSession';
 import { resolveChooserPortalClick } from './utils/authGate';
 import { hasPortalAccess } from './utils/accessControl';
 import {
+  buildOwnerAdminSyncPayload,
   findPendingInviteForUser,
   isAdminRole,
   parseFirestoreUserDoc,
@@ -49,6 +50,7 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
   const [users, setUsers] = useState<ParsedUserRecord[]>([]);
   const [usersLoaded, setUsersLoaded] = useState(false);
   const autoRedirectedRef = useRef(false);
+  const ownerSyncAttemptedUidRef = useRef<string | null>(null);
 
   // Load Firestore user records when signed in so portal visibility & single-portal auto-open are authoritative
   useEffect(() => {
@@ -72,6 +74,12 @@ export default function AppChooser({ onSelectApp }: AppChooserProps) {
         });
         setUsers(list);
         setUsersLoaded(true);
+
+        const ownerPayload = buildOwnerAdminSyncPayload(list, currentUser, userName);
+        if (ownerPayload && ownerSyncAttemptedUidRef.current !== currentUser.uid) {
+          ownerSyncAttemptedUidRef.current = currentUser.uid;
+          setDoc(doc(db, 'users', currentUser.uid), ownerPayload, { merge: true }).catch(() => {});
+        }
       },
       async () => {
         try {
