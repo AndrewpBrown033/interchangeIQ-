@@ -116,8 +116,8 @@ describe('computeLegacyUserMigrationPlan', () => {
 
     expect(plan.deletes).toEqual([
       expect.objectContaining({
-        docId: 'coach-auth-uid',
-        mergedIntoDocId: 'legacy-coach-doc',
+        docId: 'legacy-coach-doc',
+        mergedIntoDocId: 'coach-auth-uid',
       }),
     ]);
 
@@ -129,14 +129,14 @@ describe('computeLegacyUserMigrationPlan', () => {
       allowedPortals: ['app', 'training'],
     });
 
-    const coachUpdate = plan.updates.find((u) => u.docId === 'legacy-coach-doc');
+    // The uid-keyed doc survives (Firestore rules only read /users/{auth.uid}) and
+    // inherits the highest role + merged teams/portals from the legacy doc.
+    const coachUpdate = plan.updates.find((u) => u.docId === 'coach-auth-uid');
     expect(coachUpdate?.patch).toEqual({
-      uid: 'legacy-coach-doc',
-      email: 'sarah@club.org',
       role: 'Head Coach',
-      status: 'Active',
-      teamIds: ['team-u12', 'team-u14', 'team-u16'],
+      teamIds: ['team-u16', 'team-u12', 'team-u14'],
       allowedPortals: ['training'],
+      name: 'Sarah Jenkins',
     });
 
     expect(plan.updates.find((u) => u.docId === 'clean-uid')).toBeUndefined();

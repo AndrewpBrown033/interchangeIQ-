@@ -137,6 +137,7 @@ export function computeLegacyUserMigrationPlan(
   const updatesByDoc = new Map<string, { patch: Record<string, unknown>; reasons: Set<string> }>();
   const deletes: MigrationDeleteOp[] = [];
   const deleteIds = new Set<string>();
+  const mergedRoleByDoc = new Map<string, string>();
 
   const ensureUpdate = (docId: string) => {
     let cur = updatesByDoc.get(docId);
@@ -161,19 +162,27 @@ export function computeLegacyUserMigrationPlan(
   for (const [emailLower, group] of activeByEmail.entries()) {
     if (group.length < 2) continue;
 
-    // Pick primary record: prefer highest role rank, then matching uid === docId, then non-empty teams
+    // Pick the surviving record. Firestore rules (isAdmin / isCoachOrAdmin / myTeamIds) only ever
+    // read /users/{request.auth.uid}, so the survivor MUST be the uid-keyed doc when one exists.
+    // Previously the highest-ranked legacy doc survived and the uid doc was deleted, which left
+    // admins/coaches with no profile at the rules layer (treated as Provisional / no access).
+    // The highest role among the group is merged into the survivor below.
     const sorted = [...group].sort((a, b) => {
-      const rankDiff = getRoleRank(b.parsed.role) - getRoleRank(a.parsed.role);
-      if (rankDiff !== 0) return rankDiff;
-
       const aUidDoc = a.raw.uid === a.docId ? 1 : 0;
       const bUidDoc = b.raw.uid === b.docId ? 1 : 0;
       if (aUidDoc !== bUidDoc) return bUidDoc - aUidDoc;
+
+      const rankDiff = getRoleRank(b.parsed.role) - getRoleRank(a.parsed.role);
+      if (rankDiff !== 0) return rankDiff;
 
       return b.parsed.teamIds.length - a.parsed.teamIds.length;
     });
 
     const primary = sorted[0];
+    const bestRoleEntry = [...group].sort(
+      (a, b) => getRoleRank(b.parsed.role) - getRoleRank(a.parsed.role)
+    )[0];
+    const mergedRole = bestRoleEntry.parsed.role;
     const mergedTeams = Array.from(
       new Set(sorted.flatMap((item) => item.parsed.teamIds))
     );
@@ -190,6 +199,11 @@ export function computeLegacyUserMigrationPlan(
       primary.parsed.name;
 
     const primaryUpdate = ensureUpdate(primary.docId);
+    mergedRoleByDoc.set(primary.docId, mergedRole);
+    if (normalizeRole(primary.raw.role) !== mergedRole) {
+      primaryUpdate.patch.role = mergedRole;
+      primaryUpdate.reasons.add(`Kept highest role (${mergedRole}) from duplicate ${emailLower} records`);
+    }
     if (!arraysEqual(primary.parsed.teamIds, mergedTeams)) {
       primaryUpdate.patch.teamIds = mergedTeams;
       primaryUpdate.reasons.add(`Merged teams for duplicate ${emailLower} records`);
@@ -236,7 +250,7 @@ export function computeLegacyUserMigrationPlan(
       reasons.push(isOwner ? 'Activated owner admin status' : `Backfilled status (${nextStatus})`);
     }
 
-    const canonicalRole = isOwner ? 'Admin' : normalizeRole(raw.role);
+    const canonicalRole = isOwner ? 'Admin' : mergedRoleByDoc.get(entry.docId) ?? normalizeRole(raw.role);
     if (raw.role !== canonicalRole) {
       patch.role = canonicalRole;
       reasons.push(`Normalized role to ${canonicalRole}`);
@@ -259,7 +273,10 @@ export function computeLegacyUserMigrationPlan(
         patch.allowedPortals = ['app', 'training'];
         reasons.push('Granted owner admin access to all portals');
       }
-    } else if (hasDeprecatedPortal || (!hasRawPortalArray && cleanPortals.length > 0)) {
+    } else if (
+      !updatesByDoc.get(entry.docId)?.patch.allowedPortals &&
+      (hasDeprecatedPortal || (!hasRawPortalArray && cleanPortals.length > 0))
+    ) {
       patch.allowedPortals = cleanPortals;
       reasons.push(
         hasDeprecatedPortal
