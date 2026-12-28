@@ -75,13 +75,83 @@ struct ContentView: View {
     }
 
     private func workoutSymbolName(for drill: WatchDrillItem) -> String {
-        if drill.kind == "timer" { return "timer" }
-        let catLower = drill.category.lowercased()
-        if catLower.contains("kick") { return "figure.australian.football" }
-        if catLower.contains("agility") || catLower.contains("change") || catLower.contains("reactive") {
+        return symbolForDrill(title: drill.title, category: drill.category, kind: drill.kind)
+    }
+
+    private func symbolForDrill(title: String, category: String, kind: String = "drill") -> String {
+        if kind == "timer" { return "timer" }
+        let combined = "\(title) \(category)".lowercased()
+
+        // 1. Handball Drills -> Person Handballing
+        if combined.contains("handball") ||
+            combined.contains("hands") ||
+            combined.contains("hand pass") ||
+            combined.contains("handpass") ||
+            combined.contains("hand-pass") {
+            return "figure.handball"
+        }
+
+        // 2. Kicking Drills -> Person Kicking (Australian Rules Football)
+        if combined.contains("kick") ||
+            combined.contains("punt") ||
+            combined.contains("goal") ||
+            combined.contains("footy") ||
+            combined.contains("snap") {
+            return "figure.australian.football"
+        }
+
+        // 3. Running Drills -> Person Running
+        if combined.contains("run") ||
+            combined.contains("sprint") ||
+            combined.contains("shuttle") ||
+            combined.contains("speed") ||
+            combined.contains("accel") ||
+            combined.contains("flying") ||
+            combined.contains("pace") ||
+            combined.contains("cardio") ||
+            combined.contains("hiit") ||
+            combined.contains("fall") ||
+            combined.contains("arc") ||
+            combined.contains("chase") ||
+            combined.contains("track") {
+            return "figure.run"
+        }
+
+        // 4. Marking Drills -> Aerial AFL
+        if combined.contains("mark") || combined.contains("overhead") {
+            return "figure.australian.football"
+        }
+
+        // 5. Tackling & Contested Ball
+        if combined.contains("tackle") || combined.contains("contest") || combined.contains("stoppage") || combined.contains("ruck") {
+            return "figure.rugby"
+        }
+
+        // 6. Agility & Change of Direction
+        if combined.contains("agility") || combined.contains("pivot") || combined.contains("direction") || combined.contains("reactive") || combined.contains("cut") || combined.contains("t-drill") {
             return "bolt.fill"
         }
+
+        // 7. Plyometrics & Weights
+        if combined.contains("plyo") || combined.contains("bound") || combined.contains("sled") || combined.contains("power") || combined.contains("strength") {
+            return "figure.strengthtraining.traditional"
+        }
+
         return "figure.run"
+    }
+
+    private var currentActiveSymbolName: String {
+        if let active = model.currentActiveDrill {
+            return workoutSymbolName(for: active)
+        }
+        return symbolForDrill(title: model.title, category: model.subtitle)
+    }
+
+    private var countdownSymbolName: String {
+        if let active = model.currentActiveDrill {
+            return workoutSymbolName(for: active)
+        }
+        return symbolForDrill(title: model.countdownTitle, category: "")
     }
 
     var body: some View {
@@ -121,10 +191,15 @@ struct ContentView: View {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 10) {
-                Text(model.countdownTitle)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Image(systemName: countdownSymbolName)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(voltGreen)
+                    Text(model.countdownTitle)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
 
                 ZStack {
                     Circle()
@@ -188,10 +263,15 @@ struct ContentView: View {
     private var workoutControlsPage: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text(model.title)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Image(systemName: currentActiveSymbolName)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(activePhaseColor)
+                    Text(model.title)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     // End (Crimson Red)
@@ -383,7 +463,11 @@ struct ContentView: View {
                 .frame(height: 5)
 
                 // Drill Title + Yellow Cumulative Session Elapsed Clock
-                HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .center, spacing: 5) {
+                    Image(systemName: currentActiveSymbolName)
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(phaseColor)
+
                     Text(model.title)
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
@@ -559,7 +643,9 @@ struct ContentView: View {
                             model.advanceToNextDrillInRotation()
                             activeWorkoutPage = 1
                         }) {
-                            HStack {
+                            HStack(spacing: 6) {
+                                Image(systemName: workoutSymbolName(for: nextDrill))
+                                    .font(.system(size: 11, weight: .bold))
                                 Text(nextDrill.title)
                                     .font(.system(size: 11, weight: .bold, design: .rounded))
                                     .lineLimit(1)
@@ -615,10 +701,15 @@ struct ContentView: View {
     private func workoutSummarySheet(_ summary: WatchSessionCompletionSummary) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(voltGreen)
-                        .font(.body)
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(voltGreen.opacity(0.24))
+                            .frame(width: 30, height: 30)
+                        Image(systemName: symbolForDrill(title: summary.title, category: summary.subtitle))
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(voltGreen)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Workout Complete")
                             .font(.system(size: 13, weight: .heavy, design: .rounded))

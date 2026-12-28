@@ -384,6 +384,30 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
                 number: 10
             ),
             WatchDrillItem(
+                id: "watch-kick-retrieve",
+                title: "11. Kick & Retrieve Shuttle",
+                category: "Kicking",
+                durationSeconds: 15,
+                workSeconds: 15,
+                recoverySeconds: 30,
+                rounds: 8,
+                kind: "shuttle",
+                subtitle: "15s Kick / 30s Retrieve · 8x",
+                number: 11
+            ),
+            WatchDrillItem(
+                id: "watch-handball-loop",
+                title: "12. Fast Handball Loop",
+                category: "Handball",
+                durationSeconds: 20,
+                workSeconds: 20,
+                recoverySeconds: 20,
+                rounds: 8,
+                kind: "shuttle",
+                subtitle: "20s Hands / 20s Rest · 8x",
+                number: 12
+            ),
+            WatchDrillItem(
                 id: "watch-shuttle",
                 title: "60s Shuttle / 30s Rest",
                 category: "Running",

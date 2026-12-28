@@ -1166,8 +1166,8 @@ export default function TrainingDiagramCanvas({
         })}
 
       {/* Ball Movement Trail: a faint dotted line connecting the ball's position across every
-          step of the drill, so the overall path the ball takes through the sequence is visible
-          at a glance (not just the marker for the currently-viewed step). */}
+      step of the drill, so the overall path the ball takes through the sequence is visible
+      at a glance (not just the marker for the currently-viewed step). */}
       {!isDrillAbc && !isDiamond && (spec.ballPositions || []).length > 1 && (
         <polyline
           points={(spec.ballPositions || []).map((b) => `${tx(b.x)},${ty(b.y)}`).join(' ')}
@@ -1180,29 +1180,43 @@ export default function TrainingDiagramCanvas({
         />
       )}
 
-      {/* Standard Ball tracer for traditional step-based drills */}
-      {!isDrillAbc && !isDiamond && (
-        <g filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}>
-          {(() => {
-            const ballPositions = spec.ballPositions || [{ x: 450, y: 260 }];
-            const currentBall = ballPositions[stepIndex % ballPositions.length] || { x: 450, y: 260 };
-            return (
-              <g
-                transform={`translate(${tx(currentBall.x)}, ${ty(currentBall.y)})`}
-                className={onUpdateDiagram ? 'cursor-grab active:cursor-grabbing hover:brightness-110' : isPaused ? '' : 'iiq-footy'}
-                onPointerDown={onUpdateDiagram ? (e) => handlePointerDown(e, 'ball', stepIndex) : undefined}
-                onPointerMove={onUpdateDiagram ? handlePointerMove : undefined}
-                onPointerUp={onUpdateDiagram ? handlePointerUp : undefined}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <circle r="15" fill="rgba(251, 191, 36, 0.25)" stroke="#FBBF24" strokeWidth="1.4" strokeDasharray="3 3" />
+      {/* Universal Animated Ball / Runner Tracer for all other drills */}
+      {!isDrillAbc && !isDiamond && (() => {
+        const arrows = spec.arrows || [];
+        const activeArrow = arrows.length > 0 ? arrows[stepIndex % arrows.length] : null;
+        const fallbackPath = (spec.ballPositions || []).length > 1
+          ? (spec.ballPositions || []).map((b, idx) => `${idx === 0 ? 'M' : 'L'} ${tx(b.x)} ${ty(b.y)}`).join(' ')
+          : arrows.length > 0
+          ? arrows.map((a, idx) => `${idx === 0 ? 'M' : 'L'} ${a.path.replace(/^[A-Za-z]\s*/, '')}`).join(' ')
+          : 'M 300 260 L 600 260 Z';
+
+        const motionPath = transformSvgPath(activeArrow ? activeArrow.path : fallbackPath);
+        const isRunnerDrill = drill.cat === 'Speed & Agility' || drill.cat === 'Running' || drill.id.includes('speed') || drill.id.includes('chase');
+
+        return (
+          <g>
+            <animateMotion
+              dur={animDur}
+              repeatCount="indefinite"
+              path={motionPath}
+              rotate="auto"
+            />
+            {isRunnerDrill ? (
+              <g className={isPaused ? '' : 'iiq-footy'}>
+                <circle r="16" fill="rgba(56, 189, 248, 0.35)" filter={`url(#iiqGlowBlue-${drill.id})`} />
+                <circle r="9" fill="#0284C7" stroke="#F8FAFC" strokeWidth="2" />
+                <polygon points="12,0 4,-5 4,5" fill="#38BDF8" />
+              </g>
+            ) : (
+              <g className={isPaused ? '' : 'iiq-footy'} filter={`url(#iiqShadow-${drill.id}-${isThumbnail ? 't' : 'f'})`}>
+                <circle r="17" fill="rgba(251, 191, 36, 0.35)" filter={`url(#iiqGlowGold-${drill.id})`} />
                 <ellipse rx="11" ry="6.5" fill={`url(#ballGradClassic-${drill.id})`} stroke="#FCA5A5" strokeWidth="1.5" />
                 <path d="M-6 0 H6 M-4 -2.5 V2.5 M0 -3.5 V3.5 M4 -2.5 V2.5" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
               </g>
-            );
-          })()}
-        </g>
-      )}
+            )}
+          </g>
+        );
+      })()}
 
       {/* Players */}
       {(spec.players || []).map((p) => renderPlayer(p))}
