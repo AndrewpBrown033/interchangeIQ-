@@ -76,6 +76,12 @@ import {
   upsertLiveCombineAssessment,
 } from './utils/trainingLogSync';
 import {
+  acknowledgePendingWatchHeartRates,
+  addWatchHeartRateListener,
+  getPendingWatchHeartRates,
+} from './utils/lockScreenTimer';
+import { applyWatchHeartRateSummaryEventsToLogs } from './utils/heartRateSession';
+import {
   AGE_GROUPS,
   APP_VERSION,
   DEFAULT_DRILLS,
@@ -1222,6 +1228,106 @@ export default function App({ onSwitchApp }: AppProps) {
     },
     [activeTeamId, currentUser, effectiveRole, currentUserProfile?.teamIds]
   );
+
+  // App-root deferred Watch HR sync: drains saved offline Watch sessions as soon as the app opens or returns to foreground
+  const trainingLogsRef = useRef<TrainingSessionLog[]>(trainingLogs);
+  trainingLogsRef.current = trainingLogs;
+
+  const activeTrainingPlanForWatch = useMemo(
+    () =>
+      trainingState.plans.find((p) => p.id === trainingState.activePlanId) ||
+      trainingState.plans[0] ||
+      null,
+    [trainingState.plans, trainingState.activePlanId]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const resolveFallbackPlayer = (): Player | undefined => {
+      let savedPlayerId = '';
+      try {
+        savedPlayerId = localStorage.getItem(`iiq_running_player_${activeTeamId || 'default'}`) || '';
+      } catch {
+        // ignore
+      }
+      return (
+        (savedPlayerId ? players.find((p) => p.id === savedPlayerId) : undefined) ||
+        (players.length === 1 ? players[0] : undefined)
+      );
+    };
+
+    const drainRootWatchSessions = async () => {
+      const pending = await getPendingWatchHeartRates();
+      if (cancelled || pending.length === 0) return;
+
+      const { nextLogs, savedSessionCount, acknowledgedSessionIds } =
+        applyWatchHeartRateSummaryEventsToLogs({
+          events: pending,
+          trainingLogs: trainingLogsRef.current,
+          players,
+          fallbackPlayer: resolveFallbackPlayer(),
+          teamId: activeTeamId || DEMO_TEAM_ID,
+          teamName: activeTeamProfile?.name,
+          coachName: userName,
+          fallbackPlanId: activeTrainingPlanForWatch?.id,
+          fallbackPlanName: activeTrainingPlanForWatch?.name,
+        });
+
+      if (savedSessionCount > 0 && nextLogs !== trainingLogsRef.current) {
+        handleUpdateTrainingLogs(nextLogs);
+      }
+      if (acknowledgedSessionIds.length > 0) {
+        await acknowledgePendingWatchHeartRates(acknowledgedSessionIds);
+      }
+    };
+
+    void drainRootWatchSessions();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void drainRootWatchSessions();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+
+    const unsubLiveSummary = addWatchHeartRateListener((ev) => {
+      if (ev.eventType !== 'heartRateSessionSummary') return;
+      const { nextLogs, savedSessionCount, acknowledgedSessionIds } =
+        applyWatchHeartRateSummaryEventsToLogs({
+          events: [ev],
+          trainingLogs: trainingLogsRef.current,
+          players,
+          fallbackPlayer: resolveFallbackPlayer(),
+          teamId: activeTeamId || DEMO_TEAM_ID,
+          teamName: activeTeamProfile?.name,
+          coachName: userName,
+          fallbackPlanId: activeTrainingPlanForWatch?.id,
+          fallbackPlanName: activeTrainingPlanForWatch?.name,
+        });
+
+      if (savedSessionCount > 0 && nextLogs !== trainingLogsRef.current) {
+        handleUpdateTrainingLogs(nextLogs);
+      }
+      if (acknowledgedSessionIds.length > 0) {
+        void acknowledgePendingWatchHeartRates(acknowledgedSessionIds);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubLiveSummary();
+    };
+  }, [
+    activeTeamId,
+    activeTeamProfile?.name,
+    players,
+    userName,
+    activeTrainingPlanForWatch?.id,
+    activeTrainingPlanForWatch?.name,
+    handleUpdateTrainingLogs,
+  ]);
 
   const handleSyncPlayerCombineFromTraining = useCallback(
     (payload: LiveCombineSyncPayload) => {

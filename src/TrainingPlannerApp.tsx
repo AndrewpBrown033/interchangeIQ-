@@ -38,18 +38,22 @@ import {
   saveLocalTrainingEvents,
 } from './utils/trainingEvents';
 import {
+  acknowledgePendingWatchHeartRates,
   addLockScreenTimerCommandListener,
+  addWatchHeartRateListener,
   buildWatchDrillRotationQueue,
   computeRemainingSecondsFromTarget,
   computeTargetEndTimeMs,
   formatCountdownClock,
   formatLockScreenSubtitle,
+  getPendingWatchHeartRates,
   isLockScreenTimerSupported,
   startLockScreenTimer,
   stopLockScreenTimer,
   syncWatchDrillRotation,
   updateLockScreenTimer,
 } from './utils/lockScreenTimer';
+import { applyWatchHeartRateSummaryEventsToLogs } from './utils/heartRateSession';
 import { isIPhoneDevice } from './utils/deviceDetection';
 import { getAppDisplayName, getAppFlavor, isStandaloneFlavor } from './utils/appFlavor';
 import { db } from './lib/firebase';
@@ -796,6 +800,93 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       playerNumber: linkedPlayer?.number,
     });
   }, [watchRotationDrills, activePlanForWatch?.id, activePlanForWatch?.name, activeTeamProfile?.name, activeTeamId, teamPlayers]);
+
+  // App-root deferred Watch HR sync: drains saved offline Watch sessions as soon as the app opens or returns to foreground
+  const trainingLogsRef = useRef<TrainingSessionLog[]>(trainingLogs);
+  trainingLogsRef.current = trainingLogs;
+
+  useEffect(() => {
+    let cancelled = false;
+    const drainRootWatchSessions = async () => {
+      const pending = await getPendingWatchHeartRates();
+      if (cancelled || pending.length === 0) return;
+
+      let savedPlayerId = '';
+      try {
+        savedPlayerId = localStorage.getItem(`iiq_running_player_${activeTeamId || 'default'}`) || '';
+      } catch {}
+      const fallbackPlayer =
+        (savedPlayerId ? teamPlayers.find((p) => p.id === savedPlayerId) : undefined) ||
+        (teamPlayers.length === 1 ? teamPlayers[0] : undefined);
+
+      const { nextLogs, savedSessionCount, acknowledgedSessionIds } =
+        applyWatchHeartRateSummaryEventsToLogs({
+          events: pending,
+          trainingLogs: trainingLogsRef.current,
+          players: teamPlayers,
+          fallbackPlayer,
+          teamId: activeTeamId || DEMO_TEAM_ID,
+          teamName: activeTeamProfile?.name,
+          coachName: userName,
+          fallbackPlanId: activePlanForWatch?.id,
+          fallbackPlanName: activePlanForWatch?.name,
+        });
+
+      if (savedSessionCount > 0 && nextLogs !== trainingLogsRef.current) {
+        handleSaveTrainingLogs(nextLogs);
+      }
+      if (acknowledgedSessionIds.length > 0) {
+        await acknowledgePendingWatchHeartRates(acknowledgedSessionIds);
+      }
+    };
+
+    void drainRootWatchSessions();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void drainRootWatchSessions();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+
+    const unsubLiveSummary = addWatchHeartRateListener((ev) => {
+      if (ev.eventType !== 'heartRateSessionSummary') return;
+      let savedPlayerId = '';
+      try {
+        savedPlayerId = localStorage.getItem(`iiq_running_player_${activeTeamId || 'default'}`) || '';
+      } catch {}
+      const fallbackPlayer =
+        (savedPlayerId ? teamPlayers.find((p) => p.id === savedPlayerId) : undefined) ||
+        (teamPlayers.length === 1 ? teamPlayers[0] : undefined);
+
+      const { nextLogs, savedSessionCount, acknowledgedSessionIds } =
+        applyWatchHeartRateSummaryEventsToLogs({
+          events: [ev],
+          trainingLogs: trainingLogsRef.current,
+          players: teamPlayers,
+          fallbackPlayer,
+          teamId: activeTeamId || DEMO_TEAM_ID,
+          teamName: activeTeamProfile?.name,
+          coachName: userName,
+          fallbackPlanId: activePlanForWatch?.id,
+          fallbackPlanName: activePlanForWatch?.name,
+        });
+
+      if (savedSessionCount > 0 && nextLogs !== trainingLogsRef.current) {
+        handleSaveTrainingLogs(nextLogs);
+      }
+      if (acknowledgedSessionIds.length > 0) {
+        void acknowledgePendingWatchHeartRates(acknowledgedSessionIds);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubLiveSummary();
+    };
+  }, [activeTeamId, activeTeamProfile?.name, teamPlayers, userName, activePlanForWatch?.id, activePlanForWatch?.name]);
 
   // Listen to iPhone Lock Screen & Apple Watch remote controls (Pause / Play / Toggle / End / Rotation)
   useEffect(() => {

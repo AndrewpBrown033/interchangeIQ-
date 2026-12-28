@@ -312,6 +312,125 @@ export function upsertPlayerHeartRateSessionLog(params: {
   return [createdLog, ...params.trainingLogs];
 }
 
+export interface WatchHeartRateSummaryEventInput {
+  sessionId?: string;
+  startedAtMs?: number;
+  endedAtMs?: number;
+  timestampMs?: number;
+  drillId?: string;
+  drillTitle?: string;
+  playerId?: string;
+  playerName?: string;
+  playerNumber?: string;
+  planId?: string;
+  planName?: string;
+  samples?: {
+    bpm: number;
+    timestampMs: number;
+    drillId?: string;
+    drillTitle?: string;
+    phase?: HeartRatePhase;
+    round?: number;
+  }[];
+}
+
+export function applyWatchHeartRateSummaryEventsToLogs(params: {
+  events: WatchHeartRateSummaryEventInput[];
+  trainingLogs: TrainingSessionLog[];
+  players: Player[];
+  fallbackPlayer?: Player | null;
+  teamId?: string;
+  teamName?: string;
+  coachName?: string;
+  fallbackPlanId?: string;
+  fallbackPlanName?: string;
+  fallbackWorkoutTitle?: string;
+}): {
+  nextLogs: TrainingSessionLog[];
+  savedSessionCount: number;
+  acknowledgedSessionIds: string[];
+} {
+  let updatedLogs = params.trainingLogs;
+  let savedSessionCount = 0;
+  const acknowledgedSessionIds: string[] = [];
+
+  for (const ev of params.events) {
+    const targetPlayer: Player | null =
+      (ev.playerId ? params.players.find((p) => p.id === ev.playerId) : undefined) ||
+      params.fallbackPlayer ||
+      (ev.playerName
+        ? {
+            id: ev.playerId || `watch-player-${Date.now()}`,
+            name: ev.playerName,
+            nick: ev.playerName,
+            number: ev.playerNumber || '-',
+            positions: [],
+            primaryZone: 'MID',
+            status: 'available',
+            active: 0,
+            bench: 0,
+            note: '',
+          }
+        : null);
+
+    if (!targetPlayer) continue;
+
+    const rawSamples = Array.isArray(ev.samples) ? ev.samples : [];
+    const mappedSamples: HeartRateSample[] = rawSamples
+      .map((pt, idx): HeartRateSample | null => {
+        const bpm = clampHeartRateBpm(pt.bpm);
+        if (bpm === null) return null;
+        return {
+          id: `watch-sum-${pt.timestampMs || Date.now()}-${idx}`,
+          bpm,
+          timestampMs: pt.timestampMs || ev.endedAtMs || ev.timestampMs || Date.now(),
+          source: 'watch',
+          drillId: pt.drillId || ev.drillId,
+          drillTitle: pt.drillTitle || ev.drillTitle || params.fallbackWorkoutTitle,
+          phase: pt.phase || 'work',
+          round: pt.round,
+          playerId: targetPlayer.id,
+          playerName: targetPlayer.name,
+          planId: ev.planId || params.fallbackPlanId,
+          planName: ev.planName || params.fallbackPlanName,
+        };
+      })
+      .filter((item): item is HeartRateSample => item !== null);
+
+    if (mappedSamples.length === 0) {
+      if (ev.sessionId) acknowledgedSessionIds.push(ev.sessionId);
+      continue;
+    }
+
+    const prevRef = updatedLogs;
+    updatedLogs = upsertPlayerHeartRateSessionLog({
+      trainingLogs: updatedLogs,
+      teamId: params.teamId,
+      teamName: params.teamName,
+      coachName: params.coachName,
+      planId: ev.planId || params.fallbackPlanId,
+      planName: ev.planName || params.fallbackPlanName,
+      workoutTitle: ev.drillTitle || params.fallbackWorkoutTitle || 'Watch Workout',
+      player: targetPlayer,
+      samples: mappedSamples,
+      recordedAt: ev.endedAtMs || ev.timestampMs || mappedSamples[mappedSamples.length - 1].timestampMs,
+      sessionId: ev.sessionId,
+    });
+    if (updatedLogs !== prevRef) {
+      savedSessionCount += 1;
+    }
+    if (ev.sessionId) {
+      acknowledgedSessionIds.push(ev.sessionId);
+    }
+  }
+
+  return {
+    nextLogs: updatedLogs,
+    savedSessionCount,
+    acknowledgedSessionIds,
+  };
+}
+
 export function parseBleHeartRateMeasurement(dataView: DataView): number | null {
   if (!dataView || dataView.byteLength < 2) return null;
   const flags = dataView.getUint8(0);

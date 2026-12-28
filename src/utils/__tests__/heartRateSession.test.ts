@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Player, TrainingSessionLog } from '../../types';
 import {
+  applyWatchHeartRateSummaryEventsToLogs,
   buildPlayerHeartRateTrainingEntries,
   clampHeartRateBpm,
   classifyHeartRateZone,
@@ -199,5 +200,74 @@ describe('heartRateSession helpers', () => {
 
     expect(second).toBe(first);
     expect(second[0].entries).toHaveLength(1);
+  });
+
+  it('applies batch deferred Watch summaries with player matching, fallback resolution, and sessionId ack dedupe', () => {
+    const day1Ms = new Date(2026, 11, 21, 17, 0, 0).getTime();
+    const day2Ms = new Date(2026, 11, 23, 17, 30, 0).getTime();
+
+    const firstPass = applyWatchHeartRateSummaryEventsToLogs({
+      events: [
+        {
+          sessionId: 'watch-batch-1',
+          endedAtMs: day1Ms,
+          playerId: 'p-7',
+          planId: 'tp_solo_8wk_running_kicking',
+          planName: '8-Week Solo Running + Kicking',
+          drillId: 'solo-30min-running-block',
+          drillTitle: 'Solo 30-Min Running & Repeat Tempo',
+          samples: [
+            { bpm: 162, timestampMs: day1Ms - 60000, phase: 'work' },
+            { bpm: 138, timestampMs: day1Ms - 30000, phase: 'rest' },
+          ],
+        },
+        {
+          sessionId: 'watch-batch-2',
+          endedAtMs: day2Ms,
+          playerName: 'Alex Mercer',
+          playerNumber: '12',
+          drillId: 'afl-speed-t-drill-box',
+          drillTitle: '6. T-Drill Explosive Cuts',
+          samples: [
+            { bpm: 174, timestampMs: day2Ms - 10000, phase: 'work' },
+          ],
+        },
+      ],
+      trainingLogs: [],
+      players: [SAMPLE_PLAYER],
+      teamId: 'team-u16',
+      teamName: 'U16 Girls',
+      coachName: 'Coach Sam',
+      fallbackPlanId: 'tp-default',
+      fallbackPlanName: 'Default Plan',
+    });
+
+    expect(firstPass.savedSessionCount).toBe(2);
+    expect(firstPass.acknowledgedSessionIds).toEqual(['watch-batch-1', 'watch-batch-2']);
+    expect(firstPass.nextLogs).toHaveLength(2);
+
+    const logByDate = new Map(firstPass.nextLogs.map((l) => [l.date, l]));
+    expect(logByDate.get('2026-12-21')?.entries[0].playerId).toBe('p-7');
+    expect(logByDate.get('2026-12-23')?.entries[0].playerName).toBe('Alex Mercer');
+    expect(logByDate.get('2026-12-23')?.planId).toBe('tp-default');
+
+    // Second pass with same sessionIds must save 0 new sessions while still returning IDs to ACK
+    const secondPass = applyWatchHeartRateSummaryEventsToLogs({
+      events: [
+        {
+          sessionId: 'watch-batch-1',
+          endedAtMs: day1Ms,
+          playerId: 'p-7',
+          samples: [{ bpm: 162, timestampMs: day1Ms - 60000, phase: 'work' }],
+        },
+      ],
+      trainingLogs: firstPass.nextLogs,
+      players: [SAMPLE_PLAYER],
+      teamId: 'team-u16',
+    });
+
+    expect(secondPass.savedSessionCount).toBe(0);
+    expect(secondPass.nextLogs).toBe(firstPass.nextLogs);
+    expect(secondPass.acknowledgedSessionIds).toEqual(['watch-batch-1']);
   });
 });

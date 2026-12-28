@@ -20,7 +20,10 @@ import {
   Watch,
   Bell,
   RotateCcw,
+  Search,
+  X,
 } from 'lucide-react';
+import { filterDrills } from '../utils/drillSearch';
 import { Haptics, NotificationType } from '@capacitor/haptics';
 import type {
   Drill,
@@ -108,6 +111,7 @@ export default function MobileFieldSession({
   onOpenAdvancedRecorder,
 }: MobileFieldSessionProps) {
   const [activeTab, setActiveTab] = useState<'drill' | 'log' | 'plan'>(initialTab);
+  const [mobileDrillSearch, setMobileDrillSearch] = useState<string>('');
   const lockScreenSupported = useMemo(() => isLockScreenTimerSupported(), []);
 
   useEffect(() => {
@@ -1341,54 +1345,98 @@ export default function MobileFieldSession({
           </div>
         )}
 
-        {activeTab === 'plan' && (
-          <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
-              {sessionDrills.map((d, idx) => {
-                const isActive = d.id === currentDrill?.id;
-                return (
-                  <button
-                    key={`${d.id}-${idx}`}
-                    type="button"
-                    onClick={() => {
-                      selectDrillForSession(d, false);
-                      setActiveTab('drill');
-                    }}
-                    className="w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[60px]"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900 truncate">
-                        {idx + 1}. {d.title}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {d.cat} · {d.players}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`font-mono tabular-nums text-xs font-bold ${
-                          isActive ? 'text-emerald-700' : 'text-slate-600'
-                        }`}
-                      >
-                        {d.mins}m
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+        {activeTab === 'plan' && (() => {
+          const filteredSessionDrills = filterDrills(sessionDrills, {
+            query: mobileDrillSearch,
+          });
+          return (
+            <div className="space-y-4">
+              {sessionDrills.length > 4 && (
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={mobileDrillSearch}
+                    onChange={(e) => setMobileDrillSearch(e.target.value)}
+                    placeholder="Search drills in session..."
+                    aria-label="Search drills in session"
+                    className="w-full pl-9 pr-9 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  {mobileDrillSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setMobileDrillSearch('')}
+                      aria-label="Clear mobile drill search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={onOpenPlanEditor}
-              className="w-full min-h-[48px] rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <Layers className="w-4 h-4" />
-              <span>Edit Drills & Session Plan</span>
-            </button>
-          </div>
-        )}
+              <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+                {filteredSessionDrills.length === 0 ? (
+                  <div className="py-6 text-center space-y-2">
+                    <p className="text-xs font-bold text-slate-600">
+                      No drills match &ldquo;{mobileDrillSearch}&rdquo;.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setMobileDrillSearch('')}
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-black cursor-pointer"
+                    >
+                      Clear search
+                    </button>
+                  </div>
+                ) : (
+                  filteredSessionDrills.map((d, idx) => {
+                    const isActive = d.id === currentDrill?.id;
+                    return (
+                      <button
+                        key={`${d.id}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          selectDrillForSession(d, false);
+                          setActiveTab('drill');
+                        }}
+                        className="w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[60px]"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-slate-900 truncate">
+                            {idx + 1}. {d.title}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {d.cat} · {d.players}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`font-mono tabular-nums text-xs font-bold ${
+                              isActive ? 'text-emerald-700' : 'text-slate-600'
+                            }`}
+                          >
+                            {d.mins}m
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenPlanEditor}
+                className="w-full min-h-[48px] rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <Layers className="w-4 h-4" />
+                <span>Edit Drills & Session Plan</span>
+              </button>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Fixed Bottom 3-Tab Thumb Bar */}

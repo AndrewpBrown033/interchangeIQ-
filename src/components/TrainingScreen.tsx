@@ -20,6 +20,7 @@ import SoloEightWeekPlanCard from './SoloEightWeekPlanCard';
 import SquadLoadMatrixCard from './SquadLoadMatrixCard';
 import { SOLO_8WK_PLAN, SOLO_8WK_PLAN_ID } from '../data/soloTrainingPlan';
 import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
+import { filterDrills } from '../utils/drillSearch';
 import { isIPhoneDevice } from '../utils/deviceDetection';
 import { formatEventDateLabel, formatTime12h, getTodayDateStr, getUpcomingTrainingEvents } from '../utils/trainingEvents';
 import {
@@ -167,6 +168,7 @@ export default function TrainingScreen({
   const [isDrillSaved, setIsDrillSaved] = useState(false);
   const [editingDrill, setEditingDrill] = useState<Drill | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [studioSearchQuery, setStudioSearchQuery] = useState('');
   const [studioLibCat, setStudioLibCat] = useState<string>('All');
   const [timelineSectionTab, setTimelineSectionTab] = useState<'all' | 'load' | 'schedule'>('all');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
@@ -862,14 +864,9 @@ export default function TrainingScreen({
 
   const categories = ['All', ...Array.from(new Set(drills.map((d) => d.cat || 'General')))];
 
-  const filteredDrills = drills.filter((d) => {
-    const matchesCat = trainingState.filter === 'All' || d.cat === trainingState.filter;
-    const matchesSearch =
-      searchQuery.trim() === '' ||
-      d.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.overview.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (d.coachingNote && d.coachingNote.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCat && matchesSearch;
+  const filteredDrills = filterDrills(drills, {
+    query: searchQuery,
+    category: trainingState.filter,
   });
 
   const activePlan =
@@ -877,9 +874,10 @@ export default function TrainingScreen({
     trainingState.plans[0] ||
     null;
 
-  const studioLibraryDrills = drills.filter(
-    (d) => studioLibCat === 'All' || (d.cat || 'General') === studioLibCat
-  );
+  const studioLibraryDrills = filterDrills(drills, {
+    query: studioSearchQuery,
+    category: studioLibCat,
+  });
 
   const studioPlanDrills = activePlan
     ? activePlan.drills
@@ -1699,14 +1697,22 @@ export default function TrainingScreen({
               <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search drills, reset points, or coaching notes..."
+                placeholder="Search drills, categories, solo work, or notes..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    setSearchQuery('');
+                  }
+                }}
+                aria-label="Search drills"
+                className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white transition"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
+                  aria-label="Clear drill search"
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1756,6 +1762,27 @@ export default function TrainingScreen({
           </div>
 
           {/* Drills Grid */}
+          {filteredDrills.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3 shadow-xs">
+              <Search className="w-8 h-8 text-slate-400 mx-auto" />
+              <div>
+                <h3 className="text-sm font-black text-slate-900">No drills match your search</h3>
+                <p className="text-xs text-slate-600 font-medium mt-1">
+                  Try another keyword (like &ldquo;t-drill&rdquo;, &ldquo;kicking&rdquo;, or &ldquo;solo&rdquo;) or reset category filters.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  onUpdateTrainingState({ ...trainingState, filter: 'All' });
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition cursor-pointer"
+              >
+                Clear Search &amp; Filters
+              </button>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {filteredDrills.map((drill) => {
               const dView = drill.diagram?.fieldView || drill.diagram?.dimensions?.fieldView || 'centre_square';
@@ -1876,6 +1903,7 @@ export default function TrainingScreen({
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -1910,6 +1938,33 @@ export default function TrainingScreen({
                     </button>
                   </div>
 
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={studioSearchQuery}
+                      onChange={(e) => setStudioSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape' && studioSearchQuery) {
+                          setStudioSearchQuery('');
+                        }
+                      }}
+                      placeholder="Search drills in Studio..."
+                      aria-label="Search drills in Studio"
+                      className="w-full pl-8 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+                    />
+                    {studioSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStudioSearchQuery('')}
+                        aria-label="Clear Studio drill search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap gap-1">
                     {categories.map((cat) => (
                       <button
@@ -1929,39 +1984,55 @@ export default function TrainingScreen({
                 </div>
 
                 <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
-                  {studioLibraryDrills.map((d) => {
-                    const isSelected = d.id === activeDrill.id;
-                    return (
+                  {studioLibraryDrills.length === 0 ? (
+                    <div className="px-4 py-8 text-center space-y-2">
+                      <p className="text-xs font-bold text-slate-600">No drills match &ldquo;{studioSearchQuery || studioLibCat}&rdquo;</p>
                       <button
-                        key={d.id}
                         type="button"
-                        onClick={() =>
-                          onUpdateTrainingState({
-                            ...trainingState,
-                            activeId: d.id,
-                            step: 0,
-                          })
-                        }
-                        className={`w-full px-4 py-3 text-left transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-50 border-l-4 border-emerald-600'
-                            : 'hover:bg-slate-50'
-                        }`}
+                        onClick={() => {
+                          setStudioSearchQuery('');
+                          setStudioLibCat('All');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-black cursor-pointer transition"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-slate-900 truncate">
-                            {d.title}
-                          </span>
-                          <span className="text-xs font-mono tabular-nums font-bold text-slate-600 shrink-0">
-                            {d.mins}m
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {d.cat} · {d.players}
-                        </div>
+                        Show all drills
                       </button>
-                    );
-                  })}
+                    </div>
+                  ) : (
+                    studioLibraryDrills.map((d) => {
+                      const isSelected = d.id === activeDrill.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateTrainingState({
+                              ...trainingState,
+                              activeId: d.id,
+                              step: 0,
+                            })
+                          }
+                          className={`w-full px-4 py-3 text-left transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-50 border-l-4 border-emerald-600'
+                              : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-slate-900 truncate">
+                              {d.title}
+                            </span>
+                            <span className="text-xs font-mono tabular-nums font-bold text-slate-600 shrink-0">
+                              {d.mins}m
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                            {d.cat} · {d.players}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               </aside>
             )}
@@ -3076,71 +3147,137 @@ export default function TrainingScreen({
             )}
           </div>
 
-          {/* Football Drills Quick Switcher List (shown below studio on <xl tablets/screens where left pane isn't pinned) */}
-          <div className="xl:hidden bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <h4 className="text-sm font-black text-slate-900">Football Drill Roster</h4>
-                <p className="text-xs text-slate-600 font-medium">
-                  Click any drill row to load its animated pitch blueprint and coaching steps above.
-                </p>
+          {/* Football Drills Quick Switcher List (shown below studio on <xl screens or when Studio sidebars are collapsed) */}
+          <div className={`${isStudioSidebarCollapsed ? 'block' : 'xl:hidden'} bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden`}>
+            <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <h4 className="text-sm font-black text-slate-900">Football Drill Roster</h4>
+                  <p className="text-xs text-slate-600 font-medium">
+                    Search or click any drill row to load its animated pitch blueprint and coaching steps above.
+                  </p>
+                </div>
+                <span className="text-xs font-mono tabular-nums font-bold text-slate-600">
+                  {studioLibraryDrills.length} of {drills.length} drills
+                </span>
               </div>
-              <span className="text-xs font-mono tabular-nums font-bold text-slate-600">
-                {drills.length} drills available
-              </span>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={studioSearchQuery}
+                    onChange={(e) => setStudioSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && studioSearchQuery) {
+                        setStudioSearchQuery('');
+                      }
+                    }}
+                    placeholder="Search drills in Studio (e.g. kicking, sprint, solo)..."
+                    aria-label="Search Football Drill Roster"
+                    className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+                  />
+                  {studioSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setStudioSearchQuery('')}
+                      aria-label="Clear drill roster search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+                  {categories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setStudioLibCat(cat)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        studioLibCat === cat
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="divide-y divide-slate-100">
-              {drills.map((d, idx) => {
-                const isSelected = d.id === activeDrill.id;
-                const dLen = d.diagram?.dimensions?.lengthM || 30;
-                const dWid = d.diagram?.dimensions?.widthM || 20;
-                return (
-                  <div
-                    key={d.id}
-                    onClick={() =>
-                      onUpdateTrainingState({
-                        ...trainingState,
-                        activeId: d.id,
-                        step: 0,
-                      })
-                    }
-                    className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition cursor-pointer ${
-                      isSelected ? 'bg-indigo-50/75' : 'hover:bg-slate-50'
-                    }`}
+              {studioLibraryDrills.length === 0 ? (
+                <div className="px-5 py-8 text-center space-y-2">
+                  <p className="text-xs font-bold text-slate-600">
+                    No drills found for &ldquo;{studioSearchQuery || studioLibCat}&rdquo;.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioSearchQuery('');
+                      setStudioLibCat('All');
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer transition"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono tabular-nums font-black text-slate-500">
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <span className="text-sm font-black text-slate-900">{d.title}</span>
+                    Clear Search &amp; Filters
+                  </button>
+                </div>
+              ) : (
+                studioLibraryDrills.map((d, idx) => {
+                  const isSelected = d.id === activeDrill.id;
+                  const dLen = d.diagram?.dimensions?.lengthM || 30;
+                  const dWid = d.diagram?.dimensions?.widthM || 20;
+                  return (
+                    <div
+                      key={d.id}
+                      onClick={() =>
+                        onUpdateTrainingState({
+                          ...trainingState,
+                          activeId: d.id,
+                          step: 0,
+                        })
+                      }
+                      className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition cursor-pointer ${
+                        isSelected ? 'bg-indigo-50/75' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-mono tabular-nums font-black text-slate-500">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-sm font-black text-slate-900">{d.title}</span>
+                        </div>
+                        <div className="text-xs text-slate-600 font-medium mt-0.5 truncate">
+                          {d.cat} · {d.players} · {d.overview}
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-600 font-medium mt-0.5 truncate">
-                        {d.cat} · {d.players} · {d.overview}
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-4 shrink-0">
-                      <div className="text-right">
-                        <div className="text-xs font-black font-mono tabular-nums text-slate-900">
-                          {d.mins} mins
+                      <div className="flex items-center gap-4 shrink-0">
+                        <div className="text-right">
+                          <div className="text-xs font-black font-mono tabular-nums text-slate-900">
+                            {d.mins} mins
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                            {dLen}×{dWid}m · {(d.steps || []).length} steps
+                          </div>
                         </div>
-                        <div className="text-[11px] font-mono tabular-nums text-slate-500">
-                          {dLen}×{dWid}m · {(d.steps || []).length} steps
-                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-black whitespace-nowrap ${
+                            isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {isSelected ? 'Viewing' : 'View Diagram'}
+                        </span>
                       </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-lg text-xs font-black whitespace-nowrap ${
-                          isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {isSelected ? 'Viewing' : 'View Diagram'}
-                      </span>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
