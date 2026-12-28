@@ -741,8 +741,18 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       alertTimerSeconds: 300,
       alertTimerTitle: 'Alert Timer Drill',
     });
-    void syncWatchDrillRotation(queue, activePlanForWatch?.name || activeTeamProfile?.name || 'Session Rotation');
-  }, [watchRotationDrills, activePlanForWatch?.name, activeTeamProfile?.name]);
+    let savedPlayerId = '';
+    try {
+      savedPlayerId = localStorage.getItem(`iiq_running_player_${activeTeamId || 'default'}`) || '';
+    } catch {}
+    const linkedPlayer = savedPlayerId ? teamPlayers.find((p) => p.id === savedPlayerId) : undefined;
+    void syncWatchDrillRotation(queue, activePlanForWatch?.name || activeTeamProfile?.name || 'Session Rotation', {
+      planId: activePlanForWatch?.id,
+      playerId: linkedPlayer?.id,
+      playerName: linkedPlayer?.name,
+      playerNumber: linkedPlayer?.number,
+    });
+  }, [watchRotationDrills, activePlanForWatch?.id, activePlanForWatch?.name, activeTeamProfile?.name, activeTeamId, teamPlayers]);
 
   // Listen to iPhone Lock Screen & Apple Watch remote controls (Pause / Play / Toggle / End / Rotation)
   useEffect(() => {

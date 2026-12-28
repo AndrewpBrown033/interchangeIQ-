@@ -24,5 +24,13 @@
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.interchangeiq.training</string>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>InterchangeIQ Training reads your Apple Watch heart rate during speed and shuttle drills so players and coaches can track effort against their training session.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>InterchangeIQ Training starts a workout session on Apple Watch to stream continuous heart rate during drills.</string>
 </dict>
 </plist>

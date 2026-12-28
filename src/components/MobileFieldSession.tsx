@@ -8,6 +8,7 @@ import {
   Home,
   Layers,
   ListChecks,
+  HeartPulse,
   Minus,
   Pause,
   Play,
@@ -15,6 +16,7 @@ import {
   SlidersHorizontal,
   Square,
   Timer,
+  UserCheck,
   Watch,
   Bell,
   RotateCcw,
@@ -32,6 +34,7 @@ import type {
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import {
   addLockScreenTimerCommandListener,
+  addWatchHeartRateListener,
   buildWatchDrillRotationQueue,
   computeRemainingSecondsFromTarget,
   computeTargetEndTimeMs,
@@ -43,6 +46,11 @@ import {
   syncWatchDrillRotation,
   updateLockScreenTimer,
 } from '../utils/lockScreenTimer';
+import {
+  clampHeartRateBpm,
+  upsertPlayerHeartRateSessionLog,
+  type HeartRateSample,
+} from '../utils/heartRateSession';
 
 interface MobileFieldSessionProps {
   drills: Drill[];
@@ -146,6 +154,29 @@ export default function MobileFieldSession({
   const [timerSessionActive, setTimerSessionActive] = useState<boolean>(false);
   const targetEndMsRef = useRef<number | null>(null);
 
+  // Connected Athlete & Live Watch Heart Rate State
+  const [connectedPlayerId, setConnectedPlayerId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(`iiq_running_player_${teamId || 'default'}`);
+      if (saved) return saved;
+    } catch {}
+    return players[0]?.id || '';
+  });
+  const connectedPlayer = useMemo(
+    () => players.find((p) => p.id === connectedPlayerId) || null,
+    [players, connectedPlayerId]
+  );
+  const [liveWatchBpm, setLiveWatchBpm] = useState<number | null>(null);
+  const [liveWatchAvgBpm, setLiveWatchAvgBpm] = useState<number | null>(null);
+  const [liveWatchPeakBpm, setLiveWatchPeakBpm] = useState<number | null>(null);
+  const [watchHrToast, setWatchHrToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`iiq_running_player_${teamId || 'default'}`, connectedPlayerId);
+    } catch {}
+  }, [teamId, connectedPlayerId]);
+
   const playCompletionAlert = () => {
     try {
       const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -169,14 +200,95 @@ export default function MobileFieldSession({
     }
   };
 
-  // Keep Apple Watch drill rotation catalog synced automatically
+  // Keep Apple Watch drill rotation catalog & connected player identity synced automatically
   useEffect(() => {
     const queue = buildWatchDrillRotationQueue(sessionDrills, {
       alertTimerSeconds: customAlertSec,
       alertTimerTitle: customAlertLabel,
     });
-    void syncWatchDrillRotation(queue, activePlan?.name || teamName || 'Session Rotation');
-  }, [sessionDrills, activePlan?.name, teamName, customAlertSec, customAlertLabel]);
+    void syncWatchDrillRotation(queue, activePlan?.name || teamName || 'Session Rotation', {
+      planId: activePlan?.id,
+      playerId: connectedPlayer?.id,
+      playerName: connectedPlayer?.name,
+      playerNumber: connectedPlayer?.number,
+    });
+  }, [
+    sessionDrills,
+    activePlan?.id,
+    activePlan?.name,
+    teamName,
+    customAlertSec,
+    customAlertLabel,
+    connectedPlayer?.id,
+    connectedPlayer?.name,
+    connectedPlayer?.number,
+  ]);
+
+  // Receive Watch HR readings & auto-log completed workout HR batches to connected player
+  useEffect(() => {
+    return addWatchHeartRateListener((ev) => {
+      if (typeof ev.bpm === 'number') {
+        const bpm = clampHeartRateBpm(ev.bpm);
+        if (bpm !== null) setLiveWatchBpm(bpm);
+      }
+      if (typeof ev.avgBpm === 'number' && ev.avgBpm > 0) setLiveWatchAvgBpm(ev.avgBpm);
+      if (typeof ev.maxBpm === 'number' && ev.maxBpm > 0) setLiveWatchPeakBpm(ev.maxBpm);
+
+      if (ev.eventType === 'heartRateSessionSummary' && connectedPlayer && Array.isArray(ev.samples) && ev.samples.length > 0) {
+        const mappedSamples: HeartRateSample[] = ev.samples
+          .map((pt, idx): HeartRateSample | null => {
+            const bpm = clampHeartRateBpm(pt.bpm);
+            if (bpm === null) return null;
+            return {
+              id: `mhr-${pt.timestampMs || Date.now()}-${idx}`,
+              bpm,
+              timestampMs: pt.timestampMs || Date.now(),
+              source: 'watch',
+              drillId: pt.drillId || ev.drillId || currentDrill?.id,
+              drillTitle: pt.drillTitle || ev.drillTitle || currentDrill?.title,
+              phase: pt.phase || 'work',
+              round: pt.round,
+              playerId: connectedPlayer.id,
+              playerName: connectedPlayer.name,
+              planId: activePlan?.id,
+              planName: activePlan?.name,
+            };
+          })
+          .filter((x): x is HeartRateSample => x !== null);
+
+        if (mappedSamples.length > 0) {
+          const nextLogs = upsertPlayerHeartRateSessionLog({
+            trainingLogs,
+            teamId,
+            teamName,
+            coachName,
+            planId: activePlan?.id,
+            planName: activePlan?.name,
+            workoutTitle: ev.drillTitle || currentDrill?.title || 'Field Drill',
+            player: connectedPlayer,
+            samples: mappedSamples,
+          });
+          onSaveTrainingLogs(nextLogs);
+          setWatchHrToast(
+            `Recorded ${ev.avgBpm || liveWatchAvgBpm || '--'} avg BPM to #${connectedPlayer.number} ${connectedPlayer.name}`
+          );
+          window.setTimeout(() => setWatchHrToast(null), 4000);
+        }
+      }
+    });
+  }, [
+    connectedPlayer,
+    activePlan?.id,
+    activePlan?.name,
+    currentDrill?.id,
+    currentDrill?.title,
+    trainingLogs,
+    teamId,
+    teamName,
+    coachName,
+    onSaveTrainingLogs,
+    liveWatchAvgBpm,
+  ]);
 
   // Sync timer preset whenever drill or alert mode changes while timer isn't actively running
   useEffect(() => {
@@ -692,6 +804,38 @@ export default function MobileFieldSession({
       <div className="flex-1 flex flex-col justify-between px-4 py-4 pb-24 max-w-lg w-full mx-auto">
         {activeTab === 'drill' && currentDrill && (
           <div className="flex-1 flex flex-col justify-between space-y-4">
+            {/* Connect Athlete to Plan & Watch Timers */}
+            <div className="flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-3 py-2">
+              <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <select
+                value={connectedPlayerId}
+                onChange={(e) => setConnectedPlayerId(e.target.value)}
+                aria-label="Connect Player to Plan"
+                className="flex-1 min-w-0 bg-transparent text-xs font-bold text-white focus:outline-none"
+              >
+                <option value="" className="text-slate-900">
+                  Team General (No Athlete HR Link)
+                </option>
+                {players.map((p) => (
+                  <option key={p.id} value={p.id} className="text-slate-900">
+                    #{p.number || '-'} {p.name}
+                  </option>
+                ))}
+              </select>
+              {liveWatchBpm !== null && (
+                <span className="inline-flex items-center gap-1 font-mono tabular-nums text-xs font-black text-rose-400 shrink-0">
+                  <HeartPulse className="w-3.5 h-3.5" />
+                  <span>{liveWatchBpm}</span>
+                </span>
+              )}
+            </div>
+
+            {watchHrToast && (
+              <div className="rounded-xl bg-rose-950/60 border border-rose-700/60 px-3 py-2 text-xs font-bold text-rose-200 text-center">
+                {watchHrToast}
+              </div>
+            )}
+
             {/* Mode Switcher: Drill Rotation vs Just an Alert Timer */}
             <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
               <button
@@ -869,6 +1013,17 @@ export default function MobileFieldSession({
                     : 'Tap Start to mirror to Lock Screen & Apple Watch'}
                 </span>
               </div>
+              {liveWatchBpm !== null && (
+                <div className="inline-flex items-center justify-center gap-2 text-xs font-mono tabular-nums font-bold text-rose-300">
+                  <HeartPulse className="w-3.5 h-3.5 text-rose-400" />
+                  <span>{liveWatchBpm} BPM</span>
+                  {liveWatchAvgBpm !== null && (
+                    <span className="text-slate-400">
+                      · Avg {liveWatchAvgBpm} / Peak {liveWatchPeakBpm ?? liveWatchAvgBpm}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Bottom Thumb Controls */}

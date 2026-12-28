@@ -90,4 +90,28 @@ describe('runningWorkouts', () => {
       label: '4s over 1:00 cap',
     });
   });
+
+  it('provides 10 animated AFL speed & explosive running drills that convert into running workouts and drill blueprints', async () => {
+    const {
+      AFL_SPEED_DRILLS,
+      AFL_SPEED_DEFAULT_DRILLS,
+      buildRunningWorkoutFromSpeedDrill,
+    } = await import('../../data/aflSpeedDrills');
+
+    expect(AFL_SPEED_DRILLS).toHaveLength(10);
+    expect(AFL_SPEED_DEFAULT_DRILLS).toHaveLength(10);
+
+    const seenIds = new Set<string>();
+    AFL_SPEED_DRILLS.forEach((spec, idx) => {
+      expect(spec.number).toBe(idx + 1);
+      expect(seenIds.has(spec.id)).toBe(false);
+      seenIds.add(spec.id);
+      expect(spec.phases.length).toBeGreaterThanOrEqual(3);
+
+      const tpl = buildRunningWorkoutFromSpeedDrill(spec);
+      const seq = buildRunningSequence(tpl);
+      expect(seq.steps.length).toBeGreaterThanOrEqual(4);
+      expect(seq.workSecondsTotal).toBeGreaterThan(0);
+    });
+  });
 });

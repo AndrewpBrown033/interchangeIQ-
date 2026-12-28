@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { Drill } from '../types';
+import { AFL_SPEED_DRILLS } from '../data/aflSpeedDrills';
 
 export type LockScreenTimerCommand =
   | 'pause'
@@ -26,6 +27,46 @@ export interface LockScreenTimerPayload {
   drillId?: string;
   rotationIndex?: number;
   rotationCount?: number;
+  playerId?: string;
+  playerName?: string;
+  playerNumber?: string;
+  planId?: string;
+  planName?: string;
+}
+
+export interface WatchSyncContextOptions {
+  planId?: string;
+  playerId?: string;
+  playerName?: string;
+  playerNumber?: string;
+}
+
+export interface WatchHeartRateSamplePoint {
+  bpm: number;
+  timestampMs: number;
+  drillId?: string;
+  drillTitle?: string;
+  phase?: 'work' | 'rest' | 'drill' | 'alert';
+  round?: number;
+}
+
+export interface WatchHeartRateEvent {
+  eventType: 'heartRateSample' | 'heartRateSessionSummary';
+  bpm?: number;
+  avgBpm?: number;
+  maxBpm?: number;
+  minBpm?: number;
+  sampleCount?: number;
+  drillId?: string;
+  drillTitle?: string;
+  phase?: 'work' | 'rest' | 'drill' | 'alert';
+  round?: number;
+  playerId?: string;
+  playerName?: string;
+  planId?: string;
+  planName?: string;
+  timestampMs?: number;
+  samples?: WatchHeartRateSamplePoint[];
 }
 
 export interface WatchDrillRotationItem {
@@ -35,6 +76,10 @@ export interface WatchDrillRotationItem {
   durationSeconds: number;
   kind: 'drill' | 'timer' | 'shuttle';
   subtitle?: string;
+  workSeconds?: number;
+  recoverySeconds?: number;
+  rounds?: number;
+  number?: number;
 }
 
 interface LiveTimerNativePlugin {
@@ -43,6 +88,10 @@ interface LiveTimerNativePlugin {
   stopTimer(): Promise<{ stopped: boolean }>;
   syncWatchCatalog?(options: {
     planName: string;
+    planId?: string;
+    playerId?: string;
+    playerName?: string;
+    playerNumber?: string;
     drills: WatchDrillRotationItem[];
   }): Promise<{ synced: boolean }>;
   addListener(
@@ -53,6 +102,10 @@ interface LiveTimerNativePlugin {
       title?: string;
       durationSeconds?: number;
     }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'heartRateSample',
+    listenerFunc: (data: WatchHeartRateEvent) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -89,16 +142,35 @@ export function buildWatchDrillRotationQueue(
   drills: Drill[],
   options?: { alertTimerSeconds?: number; alertTimerTitle?: string }
 ): WatchDrillRotationItem[] {
+  const speedById = new Map(AFL_SPEED_DRILLS.map((s) => [s.id, s]));
+
   const items: WatchDrillRotationItem[] = drills
     .filter((d) => d && d.id && d.title)
-    .map((d) => ({
-      id: d.id,
-      title: d.title,
-      category: d.cat || 'Drill',
-      durationSeconds: Math.max(30, Math.round((d.mins || 10) * 60)),
-      kind: 'drill' as const,
-      subtitle: d.players || d.cat || 'Field Drill',
-    }));
+    .map((d) => {
+      const speedSpec = speedById.get(d.id);
+      if (speedSpec) {
+        return {
+          id: d.id,
+          title: `${speedSpec.number}. ${speedSpec.shortTitle}`,
+          category: speedSpec.category,
+          durationSeconds: speedSpec.workout.workSeconds,
+          workSeconds: speedSpec.workout.workSeconds,
+          recoverySeconds: speedSpec.workout.recoverySeconds,
+          rounds: speedSpec.workout.rounds,
+          number: speedSpec.number,
+          kind: 'shuttle' as const,
+          subtitle: `${speedSpec.workout.workSeconds}s Work / ${speedSpec.workout.recoverySeconds}s Rest · ${speedSpec.workout.rounds}x`,
+        };
+      }
+      return {
+        id: d.id,
+        title: d.title,
+        category: d.cat || 'Drill',
+        durationSeconds: Math.max(30, Math.round((d.mins || 10) * 60)),
+        kind: 'drill' as const,
+        subtitle: d.players || d.cat || 'Field Drill',
+      };
+    });
 
   const alertSec = Math.max(10, Math.round(options?.alertTimerSeconds ?? 300));
   items.push({
@@ -113,9 +185,39 @@ export function buildWatchDrillRotationQueue(
   return items;
 }
 
+export function buildWatchSpeedDrillsQueue(
+  options?: { alertTimerSeconds?: number; alertTimerTitle?: string }
+): WatchDrillRotationItem[] {
+  const speedItems: WatchDrillRotationItem[] = AFL_SPEED_DRILLS.map((spec) => ({
+    id: spec.id,
+    title: `${spec.number}. ${spec.shortTitle}`,
+    category: spec.category,
+    durationSeconds: spec.workout.workSeconds,
+    workSeconds: spec.workout.workSeconds,
+    recoverySeconds: spec.workout.recoverySeconds,
+    rounds: spec.workout.rounds,
+    number: spec.number,
+    kind: 'shuttle',
+    subtitle: `${spec.workout.workSeconds}s Work / ${spec.workout.recoverySeconds}s Rest · ${spec.workout.rounds}x`,
+  }));
+
+  const alertSec = Math.max(10, Math.round(options?.alertTimerSeconds ?? 300));
+  speedItems.push({
+    id: 'watch-alert-timer',
+    title: (options?.alertTimerTitle || 'Alert Timer Drill').trim() || 'Alert Timer Drill',
+    category: 'Timer',
+    durationSeconds: alertSec,
+    kind: 'timer',
+    subtitle: 'Alert at end of block',
+  });
+
+  return speedItems;
+}
+
 export async function syncWatchDrillRotation(
   drills: WatchDrillRotationItem[],
-  planName = 'Session Rotation'
+  planName = 'Session Rotation',
+  context?: WatchSyncContextOptions
 ): Promise<boolean> {
   if (!isLockScreenTimerSupported() || typeof LiveTimerNative.syncWatchCatalog !== 'function') {
     return false;
@@ -123,13 +225,23 @@ export async function syncWatchDrillRotation(
   try {
     await LiveTimerNative.syncWatchCatalog({
       planName: planName.trim() || 'Session Rotation',
+      ...(context?.planId ? { planId: context.planId } : {}),
+      ...(context?.playerId ? { playerId: context.playerId } : {}),
+      ...(context?.playerName ? { playerName: context.playerName } : {}),
+      ...(context?.playerNumber ? { playerNumber: context.playerNumber } : {}),
       drills: drills.slice(0, 30).map((d) => ({
         id: String(d.id),
         title: String(d.title),
         category: String(d.category || 'Drill'),
-        durationSeconds: Math.max(10, Math.round(d.durationSeconds || 60)),
+        durationSeconds: Math.max(5, Math.round(d.durationSeconds || 60)),
         kind: d.kind || 'drill',
         subtitle: d.subtitle ? String(d.subtitle) : '',
+        ...(typeof d.workSeconds === 'number' ? { workSeconds: Math.max(5, Math.round(d.workSeconds)) } : {}),
+        ...(typeof d.recoverySeconds === 'number'
+          ? { recoverySeconds: Math.max(0, Math.round(d.recoverySeconds)) }
+          : {}),
+        ...(typeof d.rounds === 'number' ? { rounds: Math.max(1, Math.round(d.rounds)) } : {}),
+        ...(typeof d.number === 'number' ? { number: d.number } : {}),
       })),
     });
     return true;
@@ -208,6 +320,38 @@ export function addLockScreenTimerCommandListener(
           typeof data?.durationSeconds === 'number' ? data.durationSeconds : undefined,
       });
     }
+  })
+    .then((resolved) => {
+      if (disposed) {
+        resolved.remove().catch(() => {});
+      } else {
+        handle = resolved;
+      }
+    })
+    .catch(() => {});
+
+  return () => {
+    disposed = true;
+    if (handle) {
+      handle.remove().catch(() => {});
+      handle = null;
+    }
+  };
+}
+
+export function addWatchHeartRateListener(
+  handler: (event: WatchHeartRateEvent) => void
+): () => void {
+  if (!isLockScreenTimerSupported()) {
+    return () => {};
+  }
+
+  let disposed = false;
+  let handle: PluginListenerHandle | null = null;
+
+  LiveTimerNative.addListener('heartRateSample', (data) => {
+    if (!data || typeof data !== 'object') return;
+    handler(data);
   })
     .then((resolved) => {
       if (disposed) {

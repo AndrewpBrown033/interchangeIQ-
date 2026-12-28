@@ -1,4 +1,5 @@
 import { Player, Rotation, Plan, Drill, SkillAssessment, TeamProfile, GameHistory, LineupTemplate } from './types';
+import { AFL_SPEED_DEFAULT_DRILLS } from './data/aflSpeedDrills';
 
 export const APP_VERSION = 'v1.7';
 
@@ -1284,7 +1285,8 @@ export const DEFAULT_DRILLS: Drill[] = [
         { x: 775, y: 262 }
       ]
     }
-  }
+  },
+  ...AFL_SPEED_DEFAULT_DRILLS
 ];
 
 export const DEFAULT_GROWTH_RECORDS: SkillAssessment[] = [

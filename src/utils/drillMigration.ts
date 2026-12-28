@@ -2,7 +2,7 @@ import { DEFAULT_DRILLS } from '../constants';
 import { Drill, TrainingState } from '../types';
 import { parseDrillList } from './drillSerialization';
 
-export const DRILL_LIBRARY_VERSION = '2026-team-blueprint-v2';
+export const DRILL_LIBRARY_VERSION = '2026-team-blueprint-v3';
 const DRILLS_STORAGE_KEY = 'iiq_drills';
 const DRILLS_VERSION_KEY = 'iiq_drills_version';
 const TRAINING_STATE_KEY = 'iiq_training_state';

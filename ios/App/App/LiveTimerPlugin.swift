@@ -34,6 +34,10 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var lastRotationIndex: Int = 0
     private var lastRotationCount: Int = 0
     private var watchPlanName: String = "Session Rotation"
+    private var watchPlanId: String = ""
+    private var watchPlayerId: String = ""
+    private var watchPlayerName: String = ""
+    private var watchPlayerNumber: String = ""
     private var watchDrillCatalog: [[String: Any]] = []
     private var cachedArtwork: MPMediaItemArtwork?
 
@@ -82,6 +86,10 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             "rotationIndex": lastRotationIndex,
             "rotationCount": lastRotationCount,
             "planName": watchPlanName,
+            "planId": watchPlanId,
+            "playerId": watchPlayerId,
+            "playerName": watchPlayerName,
+            "playerNumber": watchPlayerNumber,
             "drills": watchDrillCatalog,
             "updatedAt": Date().timeIntervalSince1970 * 1000.0
         ]
@@ -266,6 +274,22 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
                     data["durationSeconds"] = Double(durationInt)
                 }
                 self.notifyListeners("timerCommand", data: data)
+            case "heartRateSample", "heartRateSessionSummary":
+                var hrPayload = extra
+                hrPayload["eventType"] = command
+                if (hrPayload["playerId"] as? String ?? "").isEmpty && !self.watchPlayerId.isEmpty {
+                    hrPayload["playerId"] = self.watchPlayerId
+                }
+                if (hrPayload["playerName"] as? String ?? "").isEmpty && !self.watchPlayerName.isEmpty {
+                    hrPayload["playerName"] = self.watchPlayerName
+                }
+                if (hrPayload["planId"] as? String ?? "").isEmpty && !self.watchPlanId.isEmpty {
+                    hrPayload["planId"] = self.watchPlanId
+                }
+                if (hrPayload["planName"] as? String ?? "").isEmpty && !self.watchPlanName.isEmpty {
+                    hrPayload["planName"] = self.watchPlanName
+                }
+                self.notifyListeners("heartRateSample", data: hrPayload)
             default:
                 break
             }
@@ -396,6 +420,11 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
         let drillId = (call.getString("drillId") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let rotationIndex = call.getInt("rotationIndex") ?? 0
         let rotationCount = call.getInt("rotationCount") ?? 0
+        let incomingPlayerId = call.getString("playerId")
+        let incomingPlayerName = call.getString("playerName")
+        let incomingPlayerNumber = call.getString("playerNumber")
+        let incomingPlanId = call.getString("planId")
+        let incomingPlanName = call.getString("planName")
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -407,6 +436,11 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             self.lastDrillId = drillId
             self.lastRotationIndex = rotationIndex
             self.lastRotationCount = rotationCount
+            if let pid = incomingPlayerId { self.watchPlayerId = pid }
+            if let pname = incomingPlayerName { self.watchPlayerName = pname }
+            if let pnum = incomingPlayerNumber { self.watchPlayerNumber = pnum }
+            if let plId = incomingPlanId { self.watchPlanId = plId }
+            if let plName = incomingPlanName, !plName.isEmpty { self.watchPlanName = plName }
             self.lastTargetEndMs = running
                 ? (Date().timeIntervalSince1970 * 1000.0 + remainingSeconds * 1000.0)
                 : 0.0
@@ -462,6 +496,10 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func syncWatchCatalog(_ call: CAPPluginCall) {
         let planName = (call.getString("planName") ?? "Session Rotation").trimmingCharacters(in: .whitespacesAndNewlines)
+        let planId = (call.getString("planId") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let playerId = (call.getString("playerId") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let playerName = (call.getString("playerName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let playerNumber = (call.getString("playerNumber") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let rawDrills = call.getArray("drills", JSObject.self) ?? []
         var sanitizedCatalog: [[String: Any]] = []
         for item in rawDrills.prefix(30) {
@@ -471,19 +509,36 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             let kind = (item["kind"] as? String) ?? "drill"
             let subtitle = (item["subtitle"] as? String) ?? ""
             let durNumber = (item["durationSeconds"] as? NSNumber)?.doubleValue ?? 600.0
-            sanitizedCatalog.append([
+            var entry: [String: Any] = [
                 "id": id,
                 "title": title.isEmpty ? "Drill" : title,
                 "category": category,
-                "durationSeconds": max(10.0, durNumber),
+                "durationSeconds": max(5.0, durNumber),
                 "kind": kind,
                 "subtitle": subtitle
-            ])
+            ]
+            if let workSec = (item["workSeconds"] as? NSNumber)?.doubleValue {
+                entry["workSeconds"] = max(5.0, workSec)
+            }
+            if let recSec = (item["recoverySeconds"] as? NSNumber)?.doubleValue {
+                entry["recoverySeconds"] = max(0.0, recSec)
+            }
+            if let roundsVal = (item["rounds"] as? NSNumber)?.intValue {
+                entry["rounds"] = max(1, roundsVal)
+            }
+            if let numVal = (item["number"] as? NSNumber)?.intValue {
+                entry["number"] = numVal
+            }
+            sanitizedCatalog.append(entry)
         }
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.watchPlanName = planName.isEmpty ? "Session Rotation" : planName
+            self.watchPlanId = planId
+            self.watchPlayerId = playerId
+            self.watchPlayerName = playerName
+            self.watchPlayerNumber = playerNumber
             self.watchDrillCatalog = sanitizedCatalog
             self.syncStateToAppleWatch()
             call.resolve(["synced": true])

@@ -3398,6 +3398,9 @@ export default function TrainingScreen({
           teamId={teamId}
           teamName={teamName}
           coachName={coachName}
+          players={players}
+          drills={drills}
+          trainingState={trainingState}
           trainingLogs={resolvedTrainingLogs}
           onSaveTrainingLogs={handleUpdateLogs}
         />

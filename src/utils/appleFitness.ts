@@ -44,12 +44,31 @@ export interface GpsTrackPoint {
   timestampMs: number;
 }
 
+export interface AppleFitnessHeartRateSample {
+  bpm: number;
+  timestampMs: number;
+  startDate: string;
+  sourceName: string;
+}
+
+export interface AppleFitnessHeartRateResult {
+  samples: AppleFitnessHeartRateSample[];
+  avgBpm: number;
+  maxBpm: number;
+  minBpm: number;
+}
+
 interface AppleFitnessNativePlugin {
   isAvailable(): Promise<{ available: boolean }>;
   requestAuthorization(): Promise<{ authorized: boolean; reason?: string }>;
   getTodaySummary(): Promise<AppleFitnessTodaySummary>;
   getWorkouts(options?: { days?: number; limit?: number }): Promise<{ workouts: AppleFitnessWorkout[] }>;
   saveWorkout(options: SaveAppleFitnessWorkoutInput): Promise<{ saved: boolean; workoutId: string; title?: string }>;
+  getHeartRateSamples(options?: {
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
+  }): Promise<AppleFitnessHeartRateResult>;
 }
 
 const AppleFitnessNative = registerPlugin<AppleFitnessNativePlugin>('AppleFitness');
@@ -118,6 +137,31 @@ export async function saveWorkoutToAppleFitness(
       saved: false,
       error: err instanceof Error ? err.message : 'Could not write workout to Apple Fitness.',
     };
+  }
+}
+
+export async function fetchAppleFitnessHeartRateSamples(
+  startDate?: string,
+  endDate?: string,
+  limit = 400
+): Promise<AppleFitnessHeartRateResult> {
+  if (!isIOSCapacitorShell()) {
+    return { samples: [], avgBpm: 0, maxBpm: 0, minBpm: 0 };
+  }
+  try {
+    const res = await AppleFitnessNative.getHeartRateSamples({
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {}),
+      limit,
+    });
+    return {
+      samples: Array.isArray(res?.samples) ? res.samples : [],
+      avgBpm: Number(res?.avgBpm) || 0,
+      maxBpm: Number(res?.maxBpm) || 0,
+      minBpm: Number(res?.minBpm) || 0,
+    };
+  } catch {
+    return { samples: [], avgBpm: 0, maxBpm: 0, minBpm: 0 };
   }
 }
 

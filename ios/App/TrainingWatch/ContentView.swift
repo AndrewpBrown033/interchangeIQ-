@@ -9,6 +9,7 @@ struct ContentView: View {
     }
 
     @State private var homeMode: WatchHomeMode = .rotation
+    @State private var editingDrillId: String? = nil
 
     private let alertPresets: [(label: String, seconds: Double)] = [
         ("30s", 30),
@@ -28,11 +29,47 @@ struct ContentView: View {
         "Water Break"
     ]
 
+    private var activePhaseColor: Color {
+        if model.didCompleteAlert {
+            return .green
+        }
+        switch model.activePhase {
+        case .work:
+            return .green
+        case .rest:
+            return .orange
+        case .alert:
+            return .cyan
+        case .drill:
+            return .blue
+        }
+    }
+
+    private var activePhaseTitle: String {
+        if model.didCompleteAlert {
+            return "ALERT! TIME'S UP"
+        }
+        if !model.isRunning {
+            return "PAUSED · \(model.activePhase.rawValue.uppercased())"
+        }
+        return model.rotationBadgeText ?? "LIVE DRILL"
+    }
+
     var body: some View {
         if model.isActive {
             activeTimerView
         } else {
             selectorHomeView
+                .sheet(item: Binding(
+                    get: {
+                        editingDrillId.flatMap { model.drill(for: $0) }
+                    },
+                    set: { newVal in
+                        editingDrillId = newVal?.id
+                    }
+                )) { drillItem in
+                    drillTimerAdjustSheet(drillId: drillItem.id)
+                }
         }
     }
 
@@ -40,28 +77,33 @@ struct ContentView: View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
             let remaining = model.remainingSeconds(at: context.date)
             let progress = model.progressFraction(at: context.date)
+            let phaseColor = activePhaseColor
 
             ScrollView {
                 VStack(spacing: 8) {
-                    // Header: Rotation progress or timer label
+                    // Header: Color-Coded Work / Rest / Alert Phase Status
                     VStack(spacing: 2) {
                         HStack(spacing: 4) {
                             Circle()
-                                .fill(model.didCompleteAlert ? Color.green : (model.isRunning ? Color.green : Color.orange))
+                                .fill(model.isRunning ? phaseColor : .yellow)
                                 .frame(width: 6, height: 6)
-                            Text(
-                                model.didCompleteAlert
-                                    ? "ALERT! TIME'S UP"
-                                    : (model.rotationBadgeText ?? (model.isRunning ? "LIVE DRILL" : "PAUSED"))
-                            )
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(model.didCompleteAlert ? .green : (model.isRunning ? .green : .orange))
+                            Text(activePhaseTitle)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(model.isRunning ? phaseColor : .yellow)
+                                .lineLimit(1)
                         }
 
                         Text(model.title)
                             .font(.system(size: 13, weight: .bold))
                             .lineLimit(1)
                             .foregroundColor(.white)
+
+                        if !model.connectedAthleteDisplayLabel.isEmpty {
+                            Text(model.connectedAthleteDisplayLabel)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.mint)
+                                .lineLimit(1)
+                        }
 
                         if model.isAlertRepeatSession {
                             Text("Repeat Loop Alert")
@@ -70,14 +112,14 @@ struct ContentView: View {
                         }
                     }
 
-                    // Circular Ring & Digital Countdown
+                    // Color-Coded Circular Ring & Digital Counter
                     ZStack {
                         Circle()
-                            .stroke(Color.gray.opacity(0.28), lineWidth: 8)
+                            .stroke(phaseColor.opacity(0.22), lineWidth: 8)
                         Circle()
                             .trim(from: 0, to: CGFloat(progress))
                             .stroke(
-                                model.didCompleteAlert ? Color.green : (model.isRunning ? Color.green : Color.orange),
+                                model.isRunning ? phaseColor : .yellow,
                                 style: StrokeStyle(lineWidth: 8, lineCap: .round)
                             )
                             .rotationEffect(.degrees(-90))
@@ -87,17 +129,71 @@ struct ContentView: View {
                             Text(formatClock(remaining))
                                 .font(.system(size: 27, weight: .heavy, design: .monospaced))
                                 .monospacedDigit()
-                                .foregroundColor(remaining <= 15 && model.isRunning ? .orange : .white)
+                                .foregroundColor(
+                                    model.didCompleteAlert
+                                        ? .green
+                                        : (remaining <= 5 && model.isRunning ? .red : phaseColor)
+                                )
                             if model.didCompleteAlert {
                                 Text("COMPLETE")
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundColor(.green)
+                            } else if model.currentActiveDrill?.isIntervalDrill == true {
+                                Text(model.activePhase == .rest ? "RECOVERY" : "EFFORT")
+                                    .font(.system(size: 8.5, weight: .heavy))
+                                    .foregroundColor(phaseColor.opacity(0.9))
                             }
                         }
                     }
-                    .frame(width: 100, height: 100)
+                    .frame(width: 102, height: 102)
                     .onChange(of: remaining) {
                         model.checkCompletionHaptic(at: context.date)
+                    }
+
+                    // Live Watch Heartbeat Readout (Crimson)
+                    HStack(spacing: 6) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.red)
+                        Text(model.currentHeartRateBpm > 0 ? "\(model.currentHeartRateBpm)" : "--")
+                            .font(.system(size: 18, weight: .heavy, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundColor(.white)
+                        Text("BPM")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.red.opacity(0.9))
+                        Spacer()
+                        if model.avgHeartRateBpm > 0 {
+                            Text("AVG \(model.avgHeartRateBpm) · MAX \(model.peakHeartRateBpm)")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        } else {
+                            Text(model.isHeartRateMonitoring ? "SENSING" : "HR READY")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.red.opacity(0.14))
+                    .cornerRadius(8)
+
+                    // On-the-fly timer adjustment buttons (-5s / +5s / +15s)
+                    if !model.didCompleteAlert {
+                        HStack(spacing: 5) {
+                            Button("-5s") { model.adjustActiveRemaining(by: -5) }
+                                .font(.system(size: 10, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(.gray)
+                            Button("+5s") { model.adjustActiveRemaining(by: 5) }
+                                .font(.system(size: 10, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(phaseColor)
+                            Button("+15s") { model.adjustActiveRemaining(by: 15) }
+                                .font(.system(size: 10, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(phaseColor)
+                        }
                     }
 
                     // Controls: Completion actions OR live Pause / Skip / End
@@ -162,6 +258,28 @@ struct ContentView: View {
                                 .buttonStyle(.borderedProminent)
                                 .tint(.red)
                                 .accessibilityLabel("End Timer")
+                            }
+
+                            if let active = model.currentActiveDrill, active.isIntervalDrill {
+                                Button(action: {
+                                    model.skipIntervalPhase()
+                                }) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "forward.fill")
+                                        Text(
+                                            model.activePhase == .work
+                                                ? "Skip to Rest (\(Int(active.recoverySeconds))s)"
+                                                : (model.currentRound < model.totalRounds
+                                                    ? "Next Round (\(model.currentRound + 1)/\(model.totalRounds))"
+                                                    : "Finish Intervals")
+                                        )
+                                        .lineLimit(1)
+                                    }
+                                    .font(.system(size: 10, weight: .bold))
+                                    .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(model.activePhase == .work ? .orange : .green)
                             }
 
                             if let nextDrill = model.nextDrillItem {
@@ -231,10 +349,23 @@ struct ContentView: View {
 
     private var rotationModeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(model.planName)
-                .font(.caption2.bold())
-                .foregroundColor(.secondary)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.planName)
+                    .font(.caption2.bold())
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                if !model.connectedAthleteDisplayLabel.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "person.fill.checkmark")
+                            .font(.system(size: 9))
+                            .foregroundColor(.mint)
+                        Text(model.connectedAthleteDisplayLabel)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.mint)
+                            .lineLimit(1)
+                    }
+                }
+            }
 
             // Primary Start Rotation CTA
             let selectedCount = model.selectedRotationDrills.count
@@ -256,11 +387,9 @@ struct ContentView: View {
             .tint(.green)
 
             // Auto-advance & select all bar
-            HStack(spacing: 6) {
-                Toggle("Auto-Next", isOn: $model.autoAdvanceRotation)
-                    .font(.system(size: 11, weight: .semibold))
-                    .tint(.green)
-            }
+            Toggle("Auto-Next", isOn: $model.autoAdvanceRotation)
+                .font(.system(size: 11, weight: .semibold))
+                .tint(.green)
 
             HStack(spacing: 6) {
                 Button("All") { model.selectAllRotationDrills() }
@@ -271,11 +400,11 @@ struct ContentView: View {
                     .buttonStyle(.bordered)
             }
 
-            // Selectable Drills List (tap check to include/exclude in rotation, play icon to run)
+            // Selectable Drills List with Color-Coded Counters + Per-Drill Timer Edit Trigger
             VStack(spacing: 6) {
                 ForEach(model.rotationDrills) { drill in
                     let isSelected = model.selectedRotationIds.contains(drill.id)
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Button(action: {
                             model.toggleDrillInRotation(drill)
                         }) {
@@ -288,24 +417,173 @@ struct ContentView: View {
                         Button(action: {
                             model.startSingleDrill(drill)
                         }) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(drill.title)
-                                        .font(.caption2.bold())
-                                        .lineLimit(1)
-                                    Text("\(formatShortDuration(Int(drill.durationSeconds))) · \(drill.category)")
-                                        .font(.system(size: 10))
-                                        .foregroundColor(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(drill.title)
+                                    .font(.caption2.bold())
+                                    .lineLimit(1)
+
+                                if drill.isIntervalDrill {
+                                    HStack(spacing: 4) {
+                                        Text("\(Int(drill.workSeconds))s")
+                                            .foregroundColor(.green)
+                                        Text("/")
+                                            .foregroundColor(.secondary)
+                                        Text("\(Int(drill.recoverySeconds))s")
+                                            .foregroundColor(.orange)
+                                        Text("· \(drill.rounds)x")
+                                            .foregroundColor(.cyan)
+                                    }
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                } else {
+                                    HStack(spacing: 4) {
+                                        Text(formatShortDuration(Int(drill.durationSeconds)))
+                                            .foregroundColor(drill.kind == "timer" ? .cyan : .blue)
+                                        Text("· \(drill.category)")
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .font(.system(size: 10, weight: .bold))
                                 }
-                                Spacer()
-                                Image(systemName: drill.kind == "timer" ? "bell.fill" : "play.circle.fill")
-                                    .foregroundColor(drill.kind == "timer" ? .cyan : .green)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.bordered)
+
+                        Button(action: {
+                            editingDrillId = drill.id
+                        }) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(model.hasCustomTimingOverride(for: drill.id) ? .cyan : .secondary)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Adjust \(drill.title) timer")
                     }
                 }
             }
+        }
+    }
+
+    private func drillTimerAdjustSheet(drillId: String) -> some View {
+        let current = model.drill(for: drillId)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if let drill = current {
+                    Text(drill.title)
+                        .font(.caption.bold())
+                        .lineLimit(2)
+
+                    // Work / Duration Control (Green or Cyan)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(drill.isIntervalDrill ? "WORK TIMER" : "TIMER DURATION")
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundColor(.green)
+
+                        HStack {
+                            Button("-5s") { model.adjustDrillWorkOrDuration(drillId: drillId, by: -5) }
+                                .font(.system(size: 10.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                            Spacer()
+                            Text(
+                                formatClock(
+                                    Int(drill.isIntervalDrill ? drill.workSeconds : drill.durationSeconds)
+                                )
+                            )
+                            .font(.system(size: 19, weight: .heavy, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundColor(.green)
+                            Spacer()
+                            Button("+5s") { model.adjustDrillWorkOrDuration(drillId: drillId, by: 5) }
+                                .font(.system(size: 10.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(.green)
+                        }
+
+                        HStack(spacing: 6) {
+                            Button("-15s") { model.adjustDrillWorkOrDuration(drillId: drillId, by: -15) }
+                                .font(.system(size: 9.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                            Button("+15s") { model.adjustDrillWorkOrDuration(drillId: drillId, by: 15) }
+                                .font(.system(size: 9.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(.green)
+                        }
+                    }
+
+                    // Rest Timer Control (Orange/Amber)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("REST / RECOVERY")
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundColor(.orange)
+
+                        HStack {
+                            Button("-5s") { model.adjustDrillRestSeconds(drillId: drillId, by: -5) }
+                                .font(.system(size: 10.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                            Spacer()
+                            Text(formatClock(Int(drill.recoverySeconds)))
+                                .font(.system(size: 19, weight: .heavy, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundColor(.orange)
+                            Spacer()
+                            Button("+5s") { model.adjustDrillRestSeconds(drillId: drillId, by: 5) }
+                                .font(.system(size: 10.5, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(.orange)
+                        }
+                    }
+
+                    // Rounds Control (Cyan)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("ROUNDS")
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundColor(.cyan)
+
+                        HStack {
+                            Button("-1") { model.adjustDrillRounds(drillId: drillId, by: -1) }
+                                .font(.system(size: 11, weight: .bold))
+                                .buttonStyle(.bordered)
+                            Spacer()
+                            Text("\(drill.rounds)x")
+                                .font(.system(size: 18, weight: .heavy, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundColor(.cyan)
+                            Spacer()
+                            Button("+1") { model.adjustDrillRounds(drillId: drillId, by: 1) }
+                                .font(.system(size: 11, weight: .bold))
+                                .buttonStyle(.bordered)
+                                .tint(.cyan)
+                        }
+                    }
+
+                    Button(action: {
+                        editingDrillId = nil
+                        model.startSingleDrill(drill)
+                    }) {
+                        HStack {
+                            Image(systemName: "play.fill")
+                            Text("Start Drill")
+                        }
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+
+                    HStack(spacing: 6) {
+                        Button("Reset") { model.resetDrillTiming(drillId: drillId) }
+                            .font(.system(size: 10, weight: .bold))
+                            .buttonStyle(.bordered)
+                            .tint(.gray)
+
+                        Button("Done") { editingDrillId = nil }
+                            .font(.system(size: 10, weight: .bold))
+                            .buttonStyle(.borderedProminent)
+                            .tint(.blue)
+                    }
+                }
+            }
+            .padding(.horizontal, 4)
         }
     }
 

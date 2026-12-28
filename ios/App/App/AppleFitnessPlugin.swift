@@ -11,7 +11,8 @@ public class AppleFitnessPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "requestAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getWorkouts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getTodaySummary", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "saveWorkout", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "saveWorkout", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getHeartRateSamples", returnType: CAPPluginReturnPromise)
     ]
 
     private let healthStore = HKHealthStore()
@@ -290,5 +291,71 @@ public class AppleFitnessPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
+    }
+
+    @objc func getHeartRateSamples(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let hrType = HKObjectType.quantityType(forIdentifier: .heartRate) else {
+            call.resolve([
+                "samples": [],
+                "avgBpm": 0,
+                "maxBpm": 0,
+                "minBpm": 0
+            ])
+            return
+        }
+
+        let endDate = parseDate(call.getString("endDate")) ?? Date()
+        let defaultStart = Calendar.current.date(byAdding: .minute, value: -60, to: endDate) ?? endDate.addingTimeInterval(-3600)
+        let startDate = parseDate(call.getString("startDate")) ?? defaultStart
+        let limit = max(1, min(1000, call.getInt("limit") ?? 400))
+
+        let predicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: .strictStartDate)
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+        let bpmUnit = HKUnit.count().unitDivided(by: .minute())
+
+        let query = HKSampleQuery(
+            sampleType: hrType,
+            predicate: predicate,
+            limit: limit,
+            sortDescriptors: [sort]
+        ) { [weak self] _, samples, error in
+            guard let self = self else { return }
+            if let error = error {
+                call.reject("Failed to read Apple Health heart rate samples: \(error.localizedDescription)")
+                return
+            }
+
+            let qtySamples = (samples as? [HKQuantitySample]) ?? []
+            var mapped: [[String: Any]] = []
+            var sum = 0.0
+            var maxBpm = 0
+            var minBpm = 0
+
+            for s in qtySamples {
+                let raw = s.quantity.doubleValue(for: bpmUnit)
+                let bpm = Int(raw.rounded())
+                guard bpm >= 35 && bpm <= 240 else { continue }
+                sum += Double(bpm)
+                maxBpm = max(maxBpm, bpm)
+                minBpm = minBpm == 0 ? bpm : min(minBpm, bpm)
+                mapped.append([
+                    "bpm": bpm,
+                    "timestampMs": s.startDate.timeIntervalSince1970 * 1000.0,
+                    "startDate": self.isoFormatter.string(from: s.startDate),
+                    "sourceName": s.sourceRevision.source.name
+                ])
+            }
+
+            let avgBpm = mapped.isEmpty ? 0 : Int((sum / Double(mapped.count)).rounded())
+            call.resolve([
+                "samples": mapped,
+                "avgBpm": avgBpm,
+                "maxBpm": maxBpm,
+                "minBpm": minBpm
+            ])
+        }
+
+        healthStore.execute(query)
     }
 }
