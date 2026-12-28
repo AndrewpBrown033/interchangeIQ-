@@ -9,7 +9,7 @@
 	},
 	"ios": {
 		"backgroundColor": "#f8fafc",
-		"contentInset": "automatic",
+		"contentInset": "never",
 		"preferredContentMode": "mobile",
 		"handleApplicationURL": true
 	},

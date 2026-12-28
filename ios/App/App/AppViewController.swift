@@ -6,6 +6,12 @@ class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         super.capacitorDidLoad()
 
+        // Stop the WebView rubber-banding past the top/bottom, which exposed a
+        // blank gap above the app when pulling down. Safe areas are handled in CSS.
+        webView?.scrollView.bounces = false
+        webView?.scrollView.alwaysBounceVertical = false
+        webView?.scrollView.contentInsetAdjustmentBehavior = .never
+
         let bundleId = Bundle.main.bundleIdentifier ?? "com.interchangeiq.app"
         let flavor = bundleId.lowercased().contains("training") ? "training" : "gameday"
         let scriptSource = """

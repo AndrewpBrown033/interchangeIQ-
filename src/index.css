@@ -63,7 +63,15 @@
 }
 
 @layer base {
+  html {
+    /* Same colour as the app so any overscroll/edge area never shows a mismatched strip */
+    background-color: var(--bg);
+    overscroll-behavior-y: none;
+  }
+
   body {
+    overscroll-behavior-y: none;
+    min-height: 100dvh;
     background-color: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);

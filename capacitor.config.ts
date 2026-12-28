@@ -13,7 +13,9 @@ const config: CapacitorConfig = {
   },
   ios: {
     backgroundColor: '#f8fafc',
-    contentInset: 'automatic',
+    // 'never': the web layer already handles safe areas via env(safe-area-inset-*),
+    // so 'automatic' double-counted the notch and left a gap at the top.
+    contentInset: 'never',
     preferredContentMode: 'mobile',
     handleApplicationURL: true
   },
