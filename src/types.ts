@@ -332,17 +332,19 @@ export interface ShuttleRepLog {
   deltaSeconds: number; // positive = under cap, negative = over cap
 }
 
+export interface TrainingPlan {
+  id: string;
+  name: string;
+  drills: string[]; // drillIds
+}
+
 export interface TrainingState {
   view: 'library' | 'viewer' | 'plans' | 'strength' | 'timeline' | 'running';
   filter: string;
   activeId: string;
   step: number;
   motionPaused: boolean;
-  plans: {
-    id: string;
-    name: string;
-    drills: string[]; // drillIds
-  }[];
+  plans: TrainingPlan[];
   activePlanId: string | null;
 }
 

@@ -173,6 +173,17 @@ private struct WatchPendingHeartRateSession: Codable {
     }
 }
 
+struct WatchSessionCompletionSummary: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String
+    let elapsedSeconds: Int
+    let avgBpm: Int
+    let peakBpm: Int
+    let sampleCount: Int
+    let syncedImmediately: Bool
+}
+
 final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var isActive: Bool = false
     @Published var isRunning: Bool = false
@@ -218,6 +229,17 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var alertTimerLabel: String = "Alert Timer"
     @Published var alertTimerRepeat: Bool = false
     @Published var isAlertRepeatSession: Bool = false
+
+    // Apple Workout UX State: 3-2-1 Countdown, Total Elapsed Clock & Post-Workout Summary
+    @Published var isCountingDown: Bool = false
+    @Published var countdownValue: Int = 3
+    @Published var countdownTitle: String = ""
+    @Published var lastCompletedSummary: WatchSessionCompletionSummary? = nil
+
+    private var countdownTimer: Timer? = nil
+    private var pendingCountdownAction: (() -> Void)? = nil
+    private var accumulatedWorkoutElapsed: TimeInterval = 0
+    private var activeRunSliceStartDate: Date? = nil
 
     private var didPlayCompletionHaptic: Bool = false
     private let completionNotificationId = "iiq_watch_drill_alert_done"
@@ -699,6 +721,12 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func startAlertTimerDrill() {
+        startWithThreeTwoOneCountdown(label: alertTimerLabel) { [weak self] in
+            self?.beginAlertTimerDrillImmediately()
+        }
+    }
+
+    private func beginAlertTimerDrillImmediately() {
         let safeSec = max(15.0, alertTimerSeconds)
         let item = WatchDrillItem(
             id: "watch-alert-timer",
@@ -715,30 +743,127 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         self.activeQueue = [item]
         self.currentQueueIndex = 0
         self.isAlertRepeatSession = alertTimerRepeat
+        resetWorkoutElapsedClock()
         launchWatchDrill(item, notifyPhone: true)
     }
 
     func startSelectedRotation() {
         let queue = selectedRotationDrills.isEmpty ? rotationDrills : selectedRotationDrills
         guard let first = queue.first else { return }
-        self.activeQueue = queue
-        self.currentQueueIndex = 0
-        self.isAlertRepeatSession = false
-        launchWatchDrill(first, notifyPhone: true)
+        startWithThreeTwoOneCountdown(label: queue.count > 1 ? "Rotation (\(queue.count))" : first.title) { [weak self] in
+            guard let self = self else { return }
+            self.activeQueue = queue
+            self.currentQueueIndex = 0
+            self.isAlertRepeatSession = false
+            self.resetWorkoutElapsedClock()
+            self.launchWatchDrill(first, notifyPhone: true)
+        }
     }
 
     func startSingleDrill(_ drill: WatchDrillItem) {
         let fresh = self.drill(for: drill.id) ?? drill
-        let queue = selectedRotationDrills
-        if let idx = queue.firstIndex(where: { $0.id == fresh.id }) {
-            self.activeQueue = queue
-            self.currentQueueIndex = idx
-        } else {
-            self.activeQueue = [fresh]
-            self.currentQueueIndex = 0
+        startWithThreeTwoOneCountdown(label: fresh.title) { [weak self] in
+            guard let self = self else { return }
+            let queue = self.selectedRotationDrills
+            if let idx = queue.firstIndex(where: { $0.id == fresh.id }) {
+                self.activeQueue = queue
+                self.currentQueueIndex = idx
+            } else {
+                self.activeQueue = [fresh]
+                self.currentQueueIndex = 0
+            }
+            self.isAlertRepeatSession = false
+            self.resetWorkoutElapsedClock()
+            self.launchWatchDrill(fresh, notifyPhone: true)
         }
-        self.isAlertRepeatSession = false
-        launchWatchDrill(fresh, notifyPhone: true)
+    }
+
+    private func startWithThreeTwoOneCountdown(label: String, action: @escaping () -> Void) {
+        countdownTimer?.invalidate()
+        lastCompletedSummary = nil
+        pendingCountdownAction = action
+        countdownTitle = label
+        countdownValue = 3
+        isCountingDown = true
+        WKInterfaceDevice.current().play(.click)
+
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 0.85, repeats: true) { [weak self] timer in
+            DispatchQueue.main.async {
+                guard let self = self else {
+                    timer.invalidate()
+                    return
+                }
+                if self.countdownValue > 1 {
+                    self.countdownValue -= 1
+                    WKInterfaceDevice.current().play(.click)
+                } else {
+                    timer.invalidate()
+                    self.countdownTimer = nil
+                    let exec = self.pendingCountdownAction
+                    self.pendingCountdownAction = nil
+                    self.isCountingDown = false
+                    exec?()
+                }
+            }
+        }
+    }
+
+    func skipCountdownAndStartNow() {
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        let exec = pendingCountdownAction
+        pendingCountdownAction = nil
+        isCountingDown = false
+        exec?()
+    }
+
+    func cancelCountdown() {
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        pendingCountdownAction = nil
+        isCountingDown = false
+        WKInterfaceDevice.current().play(.failure)
+    }
+
+    func dismissCompletionSummary() {
+        lastCompletedSummary = nil
+    }
+
+    private func resetWorkoutElapsedClock() {
+        accumulatedWorkoutElapsed = 0
+        activeRunSliceStartDate = Date()
+    }
+
+    private func pauseWorkoutElapsedClock(at now: Date = Date()) {
+        if let start = activeRunSliceStartDate {
+            accumulatedWorkoutElapsed += max(0, now.timeIntervalSince(start))
+            activeRunSliceStartDate = nil
+        }
+    }
+
+    private func resumeWorkoutElapsedClock(at now: Date = Date()) {
+        if activeRunSliceStartDate == nil {
+            activeRunSliceStartDate = now
+        }
+    }
+
+    func workoutElapsedSeconds(at now: Date) -> Int {
+        var total = accumulatedWorkoutElapsed
+        if isRunning, let start = activeRunSliceStartDate {
+            total += max(0, now.timeIntervalSince(start))
+        }
+        return max(0, Int(total.rounded(.down)))
+    }
+
+    var currentHeartRateZoneInfo: (zone: Int, label: String) {
+        let bpm = currentHeartRateBpm
+        guard bpm > 0 else { return (1, "Zone 1 · Ready") }
+        let pct = Double(bpm) / 195.0
+        if pct >= 0.90 { return (5, "Zone 5 · Peak") }
+        if pct >= 0.80 { return (4, "Zone 4 · Threshold") }
+        if pct >= 0.70 { return (3, "Zone 3 · Aerobic") }
+        if pct >= 0.60 { return (2, "Zone 2 · Moderate") }
+        return (1, "Zone 1 · Warm Up")
     }
 
     func advanceToNextDrillInRotation() {
@@ -825,6 +950,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             WKInterfaceDevice.current().play(.start)
         }
 
+        resumeWorkoutElapsedClock()
         startHeartRateWorkoutIfNeeded(resetStats: false)
 
         if notifyPhone {
@@ -984,6 +1110,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         guard isActive else { return }
         let now = Date()
         if isRunning {
+            pauseWorkoutElapsedClock(at: now)
             pausedRemainingSeconds = Double(remainingSeconds(at: now))
             targetEndDate = nil
             isRunning = false
@@ -991,6 +1118,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             WKInterfaceDevice.current().play(.stop)
             sendCommand("pause")
         } else {
+            resumeWorkoutElapsedClock(at: now)
             let startRem = pausedRemainingSeconds > 0 ? pausedRemainingSeconds : totalSeconds
             pausedRemainingSeconds = startRem
             targetEndDate = now.addingTimeInterval(startRem)
@@ -1004,6 +1132,16 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func endTimer() {
+        let now = Date()
+        pauseWorkoutElapsedClock(at: now)
+        let finalElapsed = workoutElapsedSeconds(at: now)
+        let summaryTitle = title
+        let summarySubtitle = connectedAthleteDisplayLabel.isEmpty ? planName : connectedAthleteDisplayLabel
+        let summaryAvg = avgHeartRateBpm
+        let summaryPeak = peakHeartRateBpm
+        let summarySamples = heartRateSampleCount
+        let wasReachable = isPhoneReachable
+
         stopHeartRateWorkoutAndSendSummary()
         isActive = false
         isRunning = false
@@ -1017,8 +1155,22 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         didPlayCompletionHaptic = false
         didCompleteAlert = false
         cancelCompletionNotification()
+        accumulatedWorkoutElapsed = 0
+        activeRunSliceStartDate = nil
         WKInterfaceDevice.current().play(.failure)
         sendCommand("end")
+
+        if finalElapsed >= 2 || summarySamples > 0 {
+            lastCompletedSummary = WatchSessionCompletionSummary(
+                title: summaryTitle,
+                subtitle: summarySubtitle,
+                elapsedSeconds: finalElapsed,
+                avgBpm: summaryAvg,
+                peakBpm: summaryPeak,
+                sampleCount: summarySamples,
+                syncedImmediately: wasReachable
+            )
+        }
     }
 
     private func requestNotificationPermissionIfNeeded() {
@@ -1139,10 +1291,13 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             self.isAlertRepeatSession = false
             self.targetEndDate = nil
             self.didPlayCompletionHaptic = false
+            self.accumulatedWorkoutElapsed = 0
+            self.activeRunSliceStartDate = nil
             self.cancelCompletionNotification()
             return
         }
 
+        let wasActive = self.isActive
         self.title = incomingTitle
         self.subtitle = incomingSubtitle
         self.totalSeconds = incomingTotal
@@ -1151,7 +1306,14 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         self.didCompleteAlert = false
 
         if incomingRunning {
+            if !wasActive {
+                self.resetWorkoutElapsedClock()
+            } else {
+                self.resumeWorkoutElapsedClock()
+            }
             self.startHeartRateWorkoutIfNeeded(resetStats: false)
+        } else {
+            self.pauseWorkoutElapsedClock()
         }
 
         if incomingSubtitle.lowercased().contains("rest") || incomingSubtitle.lowercased().contains("recovery") {

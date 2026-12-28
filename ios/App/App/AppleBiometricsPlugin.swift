@@ -38,10 +38,12 @@ public class AppleBiometricsPlugin: CAPPlugin, CAPBridgedPlugin {
             return "faceId"
         case .touchID:
             return "touchId"
+        case .opticID:
+            return "opticId"
         case .none:
             return "none"
         @unknown default:
-            return "opticId"
+            return "none"
         }
     }
 
