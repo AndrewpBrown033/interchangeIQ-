@@ -153,4 +153,51 @@ describe('heartRateSession helpers', () => {
     expect(nextLogs[0].entries[0].playerId).toBe('p-7');
     expect(nextLogs[0].sessionNote).toContain('Mia Chen');
   });
+
+  it('deduplicates deferred offline Watch workouts by sessionId and attributes original date', () => {
+    const yesterdayMs = new Date(2026, 11, 20, 16, 30, 0).getTime();
+    const samples: HeartRateSample[] = [
+      {
+        id: 'off-1',
+        bpm: 168,
+        timestampMs: yesterdayMs,
+        source: 'watch',
+        drillId: 'solo-30min-running-block',
+        drillTitle: 'Solo 30-Min Running & Repeat Tempo',
+        phase: 'work',
+      },
+    ];
+
+    const first = upsertPlayerHeartRateSessionLog({
+      trainingLogs: [],
+      teamId: 'team-u16',
+      planId: 'tp_solo_8wk_running_kicking',
+      planName: '8-Week Solo Plan',
+      workoutTitle: 'Solo 30-Min Running & Repeat Tempo',
+      player: SAMPLE_PLAYER,
+      samples,
+      recordedAt: yesterdayMs,
+      sessionId: 'watch-offline-uuid-1',
+    });
+
+    expect(first).toHaveLength(1);
+    expect(first[0].date).toBe('2026-12-20');
+    expect(first[0].entries[0].tags).toContain('session:watch-offline-uuid-1');
+
+    // Re-draining the same sessionId must be an idempotent no-op
+    const second = upsertPlayerHeartRateSessionLog({
+      trainingLogs: first,
+      teamId: 'team-u16',
+      planId: 'tp_solo_8wk_running_kicking',
+      planName: '8-Week Solo Plan',
+      workoutTitle: 'Solo 30-Min Running & Repeat Tempo',
+      player: SAMPLE_PLAYER,
+      samples,
+      recordedAt: yesterdayMs,
+      sessionId: 'watch-offline-uuid-1',
+    });
+
+    expect(second).toBe(first);
+    expect(second[0].entries).toHaveLength(1);
+  });
 });

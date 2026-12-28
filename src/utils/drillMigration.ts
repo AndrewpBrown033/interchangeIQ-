@@ -1,8 +1,9 @@
 import { DEFAULT_DRILLS } from '../constants';
+import { SOLO_8WK_PLAN } from '../data/soloTrainingPlan';
 import { Drill, TrainingState } from '../types';
 import { parseDrillList } from './drillSerialization';
 
-export const DRILL_LIBRARY_VERSION = '2026-team-blueprint-v3';
+export const DRILL_LIBRARY_VERSION = '2026-team-blueprint-v4';
 const DRILLS_STORAGE_KEY = 'iiq_drills';
 const DRILLS_VERSION_KEY = 'iiq_drills_version';
 const TRAINING_STATE_KEY = 'iiq_training_state';
@@ -179,6 +180,11 @@ export function createDefaultTrainingState(drills: Drill[] = DEFAULT_DRILLS): Tr
         name: '30-Min Dynamic Skills & Corridor Warmup',
         drills: defaultPlanIds.slice(0, 2),
       },
+      {
+        id: SOLO_8WK_PLAN.id,
+        name: SOLO_8WK_PLAN.name,
+        drills: [...SOLO_8WK_PLAN.drills],
+      },
     ],
     activePlanId: 'tp_standard_60',
   };
@@ -192,8 +198,19 @@ export function loadSyncedTrainingState(drills: Drill[] = DEFAULT_DRILLS): Train
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed && typeof parsed === 'object') {
-        const plans =
+        const rawPlans: TrainingState['plans'] =
           Array.isArray(parsed.plans) && parsed.plans.length > 0 ? parsed.plans : fallback.plans;
+        const hasSoloPlan = rawPlans.some((p) => p && p.id === SOLO_8WK_PLAN.id);
+        const plans = hasSoloPlan
+          ? rawPlans
+          : [
+              ...rawPlans,
+              {
+                id: SOLO_8WK_PLAN.id,
+                name: SOLO_8WK_PLAN.name,
+                drills: [...SOLO_8WK_PLAN.drills],
+              },
+            ];
         const activePlanId =
           parsed.activePlanId && plans.some((p: any) => p.id === parsed.activePlanId)
             ? parsed.activePlanId

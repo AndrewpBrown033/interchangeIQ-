@@ -311,8 +311,8 @@ struct ContentView: View {
                 // Header + Sync
                 HStack {
                     HStack(spacing: 5) {
-                        Image(systemName: "applewatch.radiowaves.left.and.right")
-                            .foregroundColor(.green)
+                        Image(systemName: model.isPhoneReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
+                            .foregroundColor(model.isPhoneReachable ? .green : .cyan)
                             .font(.caption)
                         Text("IQ Training")
                             .font(.headline)
@@ -325,9 +325,36 @@ struct ContentView: View {
                             .font(.caption)
                     }
                     .buttonStyle(.bordered)
-                    .tint(model.isPhoneReachable ? .green : .gray)
+                    .tint(model.pendingSyncCount > 0 ? .orange : (model.isPhoneReachable ? .green : .gray))
                     .accessibilityLabel("Sync iPhone Drills")
                 }
+
+                // Standalone Offline & Deferred Sync Status
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(model.pendingSyncCount > 0 ? Color.orange : (model.isPhoneReachable ? Color.green : Color.cyan))
+                        .frame(width: 6, height: 6)
+                    if model.pendingSyncCount > 0 {
+                        Text("\(model.pendingSyncCount) session\(model.pendingSyncCount == 1 ? "" : "s") saved · Sync later")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.orange)
+                            .lineLimit(1)
+                    } else if model.isPhoneReachable {
+                        Text("iPhone Connected")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(.green)
+                    } else {
+                        Text("Standalone · Saves HR offline")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(.cyan)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color.white.opacity(0.06))
+                .cornerRadius(6)
 
                 // Segmented Mode Switcher: Drill Rotation vs Alert Timer Drill
                 Picker("Mode", selection: $homeMode) {

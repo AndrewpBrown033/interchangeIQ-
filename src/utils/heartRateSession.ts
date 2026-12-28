@@ -144,6 +144,14 @@ export function summarizeHeartRateSamples(samples: HeartRateSample[]): HeartRate
   };
 }
 
+function formatLocalYmdFromMs(tsMs: number): string {
+  const d = new Date(Number.isFinite(tsMs) && tsMs > 0 ? tsMs : Date.now());
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function buildPlayerHeartRateTrainingEntries(params: {
   player: Player;
   samples: HeartRateSample[];
@@ -151,6 +159,7 @@ export function buildPlayerHeartRateTrainingEntries(params: {
   planId?: string;
   planName?: string;
   recordedAt?: number;
+  sessionId?: string;
 }): LiveActivityMetricEntry[] {
   const summary = summarizeHeartRateSamples(params.samples);
   if (summary.count === 0 || summary.avgBpm === null || summary.maxBpm === null || summary.minBpm === null) {
@@ -168,7 +177,9 @@ export function buildPlayerHeartRateTrainingEntries(params: {
   splitParts.push(`${summary.count} readings`);
 
   entries.push({
-    id: `hr-summary-${params.player.id}-${now}`,
+    id: params.sessionId
+      ? `hr-summary-${params.player.id}-${params.sessionId}`
+      : `hr-summary-${params.player.id}-${now}`,
     category: 'running',
     activityKey: 'heart_rate',
     label: `${params.workoutTitle} · Heart Rate`,
@@ -180,6 +191,7 @@ export function buildPlayerHeartRateTrainingEntries(params: {
     numericValue: summary.avgBpm,
     unit: 'bpm',
     tags: [
+      ...(params.sessionId ? [`session:${params.sessionId}`] : []),
       ...(params.planId ? [`plan:${params.planId}`] : []),
       ...(params.planName ? [params.planName] : []),
     ],
@@ -190,7 +202,9 @@ export function buildPlayerHeartRateTrainingEntries(params: {
   if (summary.byDrill.length > 1) {
     summary.byDrill.forEach((drillSummary, idx) => {
       entries.push({
-        id: `hr-drill-${params.player.id}-${drillSummary.drillId}-${now}-${idx}`,
+        id: params.sessionId
+          ? `hr-drill-${params.player.id}-${drillSummary.drillId}-${params.sessionId}-${idx}`
+          : `hr-drill-${params.player.id}-${drillSummary.drillId}-${now}-${idx}`,
         category: 'running',
         activityKey: 'heart_rate_drill',
         label: `${drillSummary.drillTitle} · Heart Rate`,
@@ -201,7 +215,10 @@ export function buildPlayerHeartRateTrainingEntries(params: {
         value: `${drillSummary.avgBpm} avg / ${drillSummary.maxBpm} peak`,
         numericValue: drillSummary.avgBpm,
         unit: 'bpm',
-        tags: params.planName ? [params.planName] : undefined,
+        tags: [
+          ...(params.sessionId ? [`session:${params.sessionId}`] : []),
+          ...(params.planName ? [params.planName] : []),
+        ],
         note: `Min ${drillSummary.minBpm} bpm · ${drillSummary.sampleCount} samples`,
         recordedAt: now,
       });
@@ -223,10 +240,26 @@ export function upsertPlayerHeartRateSessionLog(params: {
   player: Player;
   samples: HeartRateSample[];
   extraEntries?: LiveActivityMetricEntry[];
+  recordedAt?: number;
+  sessionId?: string;
 }): TrainingSessionLog[] {
-  const today = params.date || new Date().toISOString().slice(0, 10);
+  const sampleTimestampMs =
+    params.recordedAt ??
+    (params.samples.length > 0 ? params.samples[params.samples.length - 1].timestampMs : undefined) ??
+    Date.now();
+  const targetDate = params.date || formatLocalYmdFromMs(sampleTimestampMs);
   const resolvedTeamId = params.teamId || 'default';
   const now = Date.now();
+
+  if (params.sessionId) {
+    const sessionTag = `session:${params.sessionId}`;
+    const alreadySaved = params.trainingLogs.some((log) =>
+      log.entries.some((entry) => Array.isArray(entry.tags) && entry.tags.includes(sessionTag))
+    );
+    if (alreadySaved) {
+      return params.trainingLogs;
+    }
+  }
 
   const hrEntries = buildPlayerHeartRateTrainingEntries({
     player: params.player,
@@ -234,7 +267,8 @@ export function upsertPlayerHeartRateSessionLog(params: {
     workoutTitle: params.workoutTitle,
     planId: params.planId,
     planName: params.planName,
-    recordedAt: now,
+    recordedAt: sampleTimestampMs,
+    sessionId: params.sessionId,
   });
 
   const combinedNew = [...hrEntries, ...(params.extraEntries || [])];
@@ -242,7 +276,7 @@ export function upsertPlayerHeartRateSessionLog(params: {
 
   const existingIdx = params.trainingLogs.findIndex(
     (log) =>
-      log.date === today &&
+      log.date === targetDate &&
       (log.teamId || 'default') === resolvedTeamId &&
       ((params.planId && log.planId === params.planId) || (!params.planId && !log.planId))
   );
@@ -261,7 +295,7 @@ export function upsertPlayerHeartRateSessionLog(params: {
   const createdLog: TrainingSessionLog = {
     id: `session-hr-${now}`,
     teamId: resolvedTeamId,
-    date: today,
+    date: targetDate,
     title: params.planName
       ? `${params.planName} · ${params.player.name}`
       : `${params.workoutTitle} (${params.teamName || 'Squad'})`,
@@ -271,7 +305,7 @@ export function upsertPlayerHeartRateSessionLog(params: {
       params.planName ? ` · Plan: ${params.planName}` : ''
     }`,
     entries: combinedNew,
-    createdAt: now,
+    createdAt: sampleTimestampMs,
     updatedAt: now,
   };
 

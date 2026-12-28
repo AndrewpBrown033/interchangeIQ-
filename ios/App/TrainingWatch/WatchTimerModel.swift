@@ -45,6 +45,134 @@ private struct WatchDrillTimingOverride: Codable {
     var durationSeconds: Double?
 }
 
+private struct WatchCachedDrillSpec: Codable {
+    var id: String
+    var title: String
+    var category: String
+    var durationSeconds: Double
+    var workSeconds: Double
+    var recoverySeconds: Double
+    var rounds: Int
+    var kind: String
+    var subtitle: String
+    var number: Int?
+
+    func toItem() -> WatchDrillItem {
+        WatchDrillItem(
+            id: id,
+            title: title,
+            category: category,
+            durationSeconds: durationSeconds,
+            workSeconds: workSeconds,
+            recoverySeconds: recoverySeconds,
+            rounds: rounds,
+            kind: kind,
+            subtitle: subtitle,
+            number: number
+        )
+    }
+
+    static func fromItem(_ item: WatchDrillItem) -> WatchCachedDrillSpec {
+        WatchCachedDrillSpec(
+            id: item.id,
+            title: item.title,
+            category: item.category,
+            durationSeconds: item.durationSeconds,
+            workSeconds: item.workSeconds,
+            recoverySeconds: item.recoverySeconds,
+            rounds: item.rounds,
+            kind: item.kind,
+            subtitle: item.subtitle,
+            number: item.number
+        )
+    }
+}
+
+private struct WatchCachedContext: Codable {
+    var planName: String
+    var connectedPlanId: String
+    var connectedPlayerId: String
+    var connectedPlayerName: String
+    var connectedPlayerNumber: String
+    var drills: [WatchCachedDrillSpec]
+    var selectedRotationIds: [String]
+}
+
+private struct WatchHeartRateSampleRecord: Codable {
+    var bpm: Int
+    var timestampMs: Double
+    var drillId: String
+    var drillTitle: String
+    var phase: String
+    var round: Int
+
+    func toDictionary() -> [String: Any] {
+        return [
+            "bpm": bpm,
+            "timestampMs": timestampMs,
+            "drillId": drillId,
+            "drillTitle": drillTitle,
+            "phase": phase,
+            "round": round
+        ]
+    }
+}
+
+private struct WatchInFlightSessionBackup: Codable {
+    var sessionId: String
+    var startedAtMs: Double
+    var drillId: String
+    var drillTitle: String
+    var playerId: String
+    var playerName: String
+    var playerNumber: String
+    var planId: String
+    var planName: String
+    var samples: [WatchHeartRateSampleRecord]
+}
+
+private struct WatchPendingHeartRateSession: Codable {
+    var sessionId: String
+    var startedAtMs: Double
+    var endedAtMs: Double
+    var drillId: String
+    var drillTitle: String
+    var playerId: String
+    var playerName: String
+    var playerNumber: String
+    var planId: String
+    var planName: String
+    var avgBpm: Int
+    var maxBpm: Int
+    var minBpm: Int
+    var sampleCount: Int
+    var samples: [WatchHeartRateSampleRecord]
+
+    func toPayloadDictionary() -> [String: Any] {
+        return [
+            "command": "heartRateSessionSummary",
+            "sessionId": sessionId,
+            "startedAtMs": startedAtMs,
+            "endedAtMs": endedAtMs,
+            "timestampMs": endedAtMs,
+            "bpm": samples.last?.bpm ?? avgBpm,
+            "avgBpm": avgBpm,
+            "maxBpm": maxBpm,
+            "minBpm": minBpm,
+            "sampleCount": sampleCount,
+            "drillId": drillId,
+            "drillTitle": drillTitle,
+            "playerId": playerId,
+            "playerName": playerName,
+            "playerNumber": playerNumber,
+            "planId": planId,
+            "planName": planName,
+            "offlineRecorded": true,
+            "samples": samples.map { $0.toDictionary() }
+        ]
+    }
+}
+
 final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var isActive: Bool = false
     @Published var isRunning: Bool = false
@@ -82,6 +210,8 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var heartRateSampleCount: Int = 0
     @Published var isHeartRateMonitoring: Bool = false
     @Published var heartRateStatusLabel: String = "Wrist HR Ready"
+    @Published var pendingSyncCount: Int = 0
+    @Published var lastSyncedLabel: String = ""
 
     // Simple Alert Timer Drill State
     @Published var alertTimerSeconds: Double = 300 // 5:00 default
@@ -92,10 +222,17 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     private var didPlayCompletionHaptic: Bool = false
     private let completionNotificationId = "iiq_watch_drill_alert_done"
     private let overridesStorageKey = "iiq_watch_drill_overrides_v1"
+    private let contextStorageKey = "iiq_watch_cached_context_v1"
+    private let pendingSyncStorageKey = "iiq_watch_pending_hr_sessions_v1"
+    private let inFlightStorageKey = "iiq_watch_inflight_hr_v1"
     private var timingOverrides: [String: WatchDrillTimingOverride] = [:]
     private var baseCatalogDrills: [WatchDrillItem] = WatchTimerModel.defaultDrills()
-    private var recordedHeartRateSamples: [[String: Any]] = []
+    private var recordedHeartRateSamples: [WatchHeartRateSampleRecord] = []
+    private var pendingSyncSessions: [WatchPendingHeartRateSession] = []
+    private var currentWorkoutSessionId: String = UUID().uuidString
+    private var currentWorkoutStartedAtMs: Double = 0
     private var lastHeartRateStreamSentAt: Date = .distantPast
+    private var lastInFlightPersistAt: Date = .distantPast
     #if canImport(HealthKit)
     private let healthStore = HKHealthStore()
     private var workoutSession: HKWorkoutSession?
@@ -254,7 +391,10 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     override init() {
         super.init()
         loadOverrides()
-        rebuildCatalogWithOverrides(resetSelection: true)
+        loadCachedContext()
+        loadPendingSyncSessions()
+        recoverInterruptedInFlightSessionIfAny()
+        rebuildCatalogWithOverrides(resetSelection: selectedRotationIds.isEmpty)
         requestNotificationPermissionIfNeeded()
         activateSession()
     }
@@ -271,6 +411,117 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     private func saveOverrides() {
         if let encoded = try? JSONEncoder().encode(timingOverrides) {
             UserDefaults.standard.set(encoded, forKey: overridesStorageKey)
+        }
+    }
+
+    private func loadCachedContext() {
+        guard let data = UserDefaults.standard.data(forKey: contextStorageKey),
+              let ctx = try? JSONDecoder().decode(WatchCachedContext.self, from: data) else {
+            return
+        }
+        if !ctx.planName.isEmpty { self.planName = ctx.planName }
+        self.connectedPlanId = ctx.connectedPlanId
+        self.connectedPlayerId = ctx.connectedPlayerId
+        self.connectedPlayerName = ctx.connectedPlayerName
+        self.connectedPlayerNumber = ctx.connectedPlayerNumber
+        if !ctx.drills.isEmpty {
+            self.baseCatalogDrills = ctx.drills.map { $0.toItem() }
+        }
+        if !ctx.selectedRotationIds.isEmpty {
+            self.selectedRotationIds = ctx.selectedRotationIds
+        }
+    }
+
+    private func saveCachedContext() {
+        let ctx = WatchCachedContext(
+            planName: planName,
+            connectedPlanId: connectedPlanId,
+            connectedPlayerId: connectedPlayerId,
+            connectedPlayerName: connectedPlayerName,
+            connectedPlayerNumber: connectedPlayerNumber,
+            drills: baseCatalogDrills.map { WatchCachedDrillSpec.fromItem($0) },
+            selectedRotationIds: selectedRotationIds
+        )
+        if let encoded = try? JSONEncoder().encode(ctx) {
+            UserDefaults.standard.set(encoded, forKey: contextStorageKey)
+        }
+    }
+
+    private func loadPendingSyncSessions() {
+        guard let data = UserDefaults.standard.data(forKey: pendingSyncStorageKey),
+              let decoded = try? JSONDecoder().decode([WatchPendingHeartRateSession].self, from: data) else {
+            pendingSyncSessions = []
+            pendingSyncCount = 0
+            return
+        }
+        pendingSyncSessions = decoded
+        pendingSyncCount = decoded.count
+    }
+
+    private func savePendingSyncSessions() {
+        pendingSyncCount = pendingSyncSessions.count
+        if let encoded = try? JSONEncoder().encode(pendingSyncSessions) {
+            UserDefaults.standard.set(encoded, forKey: pendingSyncStorageKey)
+        }
+    }
+
+    private func recoverInterruptedInFlightSessionIfAny() {
+        guard let data = UserDefaults.standard.data(forKey: inFlightStorageKey),
+              let backup = try? JSONDecoder().decode(WatchInFlightSessionBackup.self, from: data),
+              !backup.samples.isEmpty else {
+            UserDefaults.standard.removeObject(forKey: inFlightStorageKey)
+            return
+        }
+        let bpms = backup.samples.map { $0.bpm }
+        let avg = Int((Double(bpms.reduce(0, +)) / Double(max(1, bpms.count))).rounded())
+        let summary = WatchPendingHeartRateSession(
+            sessionId: backup.sessionId,
+            startedAtMs: backup.startedAtMs,
+            endedAtMs: backup.samples.last?.timestampMs ?? Date().timeIntervalSince1970 * 1000.0,
+            drillId: backup.drillId,
+            drillTitle: backup.drillTitle,
+            playerId: backup.playerId,
+            playerName: backup.playerName,
+            playerNumber: backup.playerNumber,
+            planId: backup.planId,
+            planName: backup.planName,
+            avgBpm: avg,
+            maxBpm: bpms.max() ?? avg,
+            minBpm: bpms.min() ?? avg,
+            sampleCount: bpms.count,
+            samples: Array(backup.samples.suffix(240))
+        )
+        if !pendingSyncSessions.contains(where: { $0.sessionId == summary.sessionId }) {
+            pendingSyncSessions.append(summary)
+            savePendingSyncSessions()
+        }
+        UserDefaults.standard.removeObject(forKey: inFlightStorageKey)
+    }
+
+    private func persistInFlightBackupIfNeeded(force: Bool = false) {
+        let now = Date()
+        if !force && now.timeIntervalSince(lastInFlightPersistAt) < 5.0 {
+            return
+        }
+        lastInFlightPersistAt = now
+        if recordedHeartRateSamples.isEmpty {
+            UserDefaults.standard.removeObject(forKey: inFlightStorageKey)
+            return
+        }
+        let backup = WatchInFlightSessionBackup(
+            sessionId: currentWorkoutSessionId,
+            startedAtMs: currentWorkoutStartedAtMs > 0 ? currentWorkoutStartedAtMs : (recordedHeartRateSamples.first?.timestampMs ?? now.timeIntervalSince1970 * 1000.0),
+            drillId: currentActiveDrill?.id ?? "",
+            drillTitle: title,
+            playerId: connectedPlayerId,
+            playerName: connectedPlayerName,
+            playerNumber: connectedPlayerNumber,
+            planId: connectedPlanId,
+            planName: planName,
+            samples: Array(recordedHeartRateSamples.suffix(240))
+        )
+        if let encoded = try? JSONEncoder().encode(backup) {
+            UserDefaults.standard.set(encoded, forKey: inFlightStorageKey)
         }
     }
 
@@ -395,16 +646,19 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         } else {
             selectedRotationIds.append(drill.id)
         }
+        saveCachedContext()
         WKInterfaceDevice.current().play(.click)
     }
 
     func selectAllRotationDrills() {
         selectedRotationIds = rotationDrills.map { $0.id }
+        saveCachedContext()
         WKInterfaceDevice.current().play(.click)
     }
 
     func clearRotationDrills() {
         selectedRotationIds = []
+        saveCachedContext()
         WKInterfaceDevice.current().play(.click)
     }
 
@@ -655,6 +909,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             session.activate()
         }
         isPhoneReachable = session.isReachable
+        flushPendingSessionsToPhone()
         if session.isReachable {
             session.sendMessage(["request": "state"], replyHandler: { [weak self] reply in
                 DispatchQueue.main.async {
@@ -868,6 +1123,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
                 rebuildCatalogWithOverrides(resetSelection: false)
             }
         }
+        saveCachedContext()
 
         guard let active = payload["active"] as? Bool else { return }
         let incomingTitle = (payload["title"] as? String) ?? "Drill Timer"
@@ -941,6 +1197,9 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             if !session.receivedApplicationContext.isEmpty {
                 self.applyPayload(session.receivedApplicationContext)
             }
+            if activationState == .activated {
+                self.flushPendingSessionsToPhone()
+            }
             if session.isReachable {
                 self.requestSyncFromPhone()
             }
@@ -951,6 +1210,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         DispatchQueue.main.async {
             self.isPhoneReachable = session.isReachable
             if session.isReachable {
+                self.flushPendingSessionsToPhone()
                 self.requestSyncFromPhone()
             }
         }
@@ -968,6 +1228,18 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        guard error == nil,
+              let deliveredSessionId = userInfoTransfer.userInfo["sessionId"] as? String else {
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.removePendingSession(id: deliveredSessionId)
+            self.lastSyncedLabel = "Synced offline session"
+        }
+    }
+
     // MARK: - Live Wrist Heart Rate Monitoring (HealthKit Workout Session)
 
     var connectedAthleteDisplayLabel: String {
@@ -981,6 +1253,10 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func startHeartRateWorkoutIfNeeded(resetStats: Bool = false) {
+        if resetStats || currentWorkoutStartedAtMs <= 0 {
+            currentWorkoutSessionId = UUID().uuidString
+            currentWorkoutStartedAtMs = Date().timeIntervalSince1970 * 1000.0
+        }
         if resetStats {
             currentHeartRateBpm = 0
             avgHeartRateBpm = 0
@@ -988,6 +1264,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
             minHeartRateBpm = 0
             heartRateSampleCount = 0
             recordedHeartRateSamples = []
+            UserDefaults.standard.removeObject(forKey: inFlightStorageKey)
         }
 
         #if canImport(HealthKit)
@@ -1052,21 +1329,25 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         guard bpmValue >= 35 && bpmValue <= 240 else { return }
         let now = Date()
         let tsMs = now.timeIntervalSince1970 * 1000.0
-        let sample: [String: Any] = [
-            "bpm": bpmValue,
-            "timestampMs": tsMs,
-            "drillId": currentActiveDrill?.id ?? "",
-            "drillTitle": title,
-            "phase": activePhase.rawValue,
-            "round": currentRound
-        ]
+        if currentWorkoutStartedAtMs <= 0 {
+            currentWorkoutStartedAtMs = tsMs
+        }
+        let sample = WatchHeartRateSampleRecord(
+            bpm: bpmValue,
+            timestampMs: tsMs,
+            drillId: currentActiveDrill?.id ?? "",
+            drillTitle: title,
+            phase: activePhase.rawValue,
+            round: currentRound
+        )
 
         recordedHeartRateSamples.append(sample)
         if recordedHeartRateSamples.count > 240 {
             recordedHeartRateSamples.removeFirst(recordedHeartRateSamples.count - 240)
         }
+        persistInFlightBackupIfNeeded(force: recordedHeartRateSamples.count == 1)
 
-        let bpms = recordedHeartRateSamples.compactMap { $0["bpm"] as? Int }
+        let bpms = recordedHeartRateSamples.map { $0.bpm }
         let count = bpms.count
         let sum = bpms.reduce(0, +)
         currentHeartRateBpm = bpmValue
@@ -1074,7 +1355,7 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         avgHeartRateBpm = count > 0 ? Int((Double(sum) / Double(count)).rounded()) : bpmValue
         peakHeartRateBpm = max(peakHeartRateBpm, bpmValue)
         minHeartRateBpm = minHeartRateBpm == 0 ? bpmValue : min(minHeartRateBpm, bpmValue)
-        heartRateStatusLabel = "Live Wrist BPM"
+        heartRateStatusLabel = isPhoneReachable ? "Live Wrist BPM" : "Recording Offline"
 
         guard now.timeIntervalSince(lastHeartRateStreamSentAt) >= 2.0 else { return }
         lastHeartRateStreamSentAt = now
@@ -1103,34 +1384,98 @@ final class WatchTimerModel: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
-    private func sendHeartRateSessionSummaryToPhone() {
-        guard !recordedHeartRateSamples.isEmpty, WCSession.isSupported() else { return }
-        let summarySamples = Array(recordedHeartRateSamples.suffix(120))
-        let payload: [String: Any] = [
-            "command": "heartRateSessionSummary",
-            "bpm": currentHeartRateBpm,
-            "avgBpm": avgHeartRateBpm,
-            "maxBpm": peakHeartRateBpm,
-            "minBpm": minHeartRateBpm,
-            "sampleCount": heartRateSampleCount,
-            "drillId": currentActiveDrill?.id ?? "",
-            "drillTitle": title,
-            "playerId": connectedPlayerId,
-            "playerName": connectedPlayerName,
-            "planId": connectedPlanId,
-            "planName": planName,
-            "timestampMs": Date().timeIntervalSince1970 * 1000.0,
-            "samples": summarySamples
-        ]
-        let wc = WCSession.default
-        if wc.isReachable {
-            wc.sendMessage(payload, replyHandler: nil, errorHandler: { _ in
-                wc.transferUserInfo(payload)
-            })
-        } else if wc.activationState == .activated {
-            wc.transferUserInfo(payload)
+    private func removePendingSession(id: String) {
+        let before = pendingSyncSessions.count
+        pendingSyncSessions.removeAll { $0.sessionId == id }
+        if pendingSyncSessions.count != before {
+            savePendingSyncSessions()
         }
+    }
+
+    func flushPendingSessionsToPhone() {
+        guard !pendingSyncSessions.isEmpty, WCSession.isSupported() else { return }
+        let wc = WCSession.default
+        if wc.activationState != .activated {
+            wc.activate()
+            return
+        }
+
+        let outstandingIds = Set(
+            wc.outstandingUserInfoTransfers.compactMap { $0.userInfo["sessionId"] as? String }
+        )
+
+        for pending in pendingSyncSessions {
+            let payload = pending.toPayloadDictionary()
+            if wc.isReachable {
+                let targetId = pending.sessionId
+                wc.sendMessage(payload, replyHandler: { [weak self] reply in
+                    DispatchQueue.main.async {
+                        let ackId = reply["ackedSessionId"] as? String
+                        let ok = (reply["received"] as? Bool) ?? false
+                        if ackId == targetId || ok {
+                            self?.removePendingSession(id: targetId)
+                            self?.lastSyncedLabel = "Synced to iPhone"
+                        }
+                    }
+                }, errorHandler: { _ in
+                    if !outstandingIds.contains(targetId) {
+                        wc.transferUserInfo(payload)
+                    }
+                })
+            } else if !outstandingIds.contains(pending.sessionId) {
+                wc.transferUserInfo(payload)
+                lastSyncedLabel = "Queued for iPhone"
+            }
+        }
+    }
+
+    private func sendHeartRateSessionSummaryToPhone() {
+        guard !recordedHeartRateSamples.isEmpty else {
+            flushPendingSessionsToPhone()
+            return
+        }
+
+        let samplesCopy = Array(recordedHeartRateSamples.suffix(240))
+        let bpms = samplesCopy.map { $0.bpm }
+        let avg = avgHeartRateBpm > 0
+            ? avgHeartRateBpm
+            : Int((Double(bpms.reduce(0, +)) / Double(max(1, bpms.count))).rounded())
+        let maxB = max(peakHeartRateBpm, bpms.max() ?? avg)
+        let minB = minHeartRateBpm > 0 ? min(minHeartRateBpm, bpms.min() ?? avg) : (bpms.min() ?? avg)
+        let endedAtMs = Date().timeIntervalSince1970 * 1000.0
+        let startedAtMs = currentWorkoutStartedAtMs > 0
+            ? currentWorkoutStartedAtMs
+            : (samplesCopy.first?.timestampMs ?? endedAtMs)
+
+        let sessionRecord = WatchPendingHeartRateSession(
+            sessionId: currentWorkoutSessionId,
+            startedAtMs: startedAtMs,
+            endedAtMs: endedAtMs,
+            drillId: currentActiveDrill?.id ?? "",
+            drillTitle: title,
+            playerId: connectedPlayerId,
+            playerName: connectedPlayerName,
+            playerNumber: connectedPlayerNumber,
+            planId: connectedPlanId,
+            planName: planName,
+            avgBpm: avg,
+            maxBpm: maxB,
+            minBpm: minB,
+            sampleCount: samplesCopy.count,
+            samples: samplesCopy
+        )
+
+        if !pendingSyncSessions.contains(where: { $0.sessionId == sessionRecord.sessionId }) {
+            pendingSyncSessions.append(sessionRecord)
+            savePendingSyncSessions()
+        }
+
         recordedHeartRateSamples.removeAll()
+        currentWorkoutSessionId = UUID().uuidString
+        currentWorkoutStartedAtMs = 0
+        UserDefaults.standard.removeObject(forKey: inFlightStorageKey)
+
+        flushPendingSessionsToPhone()
     }
 
     #if canImport(HealthKit)

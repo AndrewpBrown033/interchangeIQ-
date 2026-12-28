@@ -574,6 +574,49 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     }
   };
 
+  const handleBatchScheduleEvents = async (eventsToSchedule: TrainingCalendarEvent[]) => {
+    const tid = activeTeamId || DEMO_TEAM_ID;
+    if (eventsToSchedule.length === 0) return;
+
+    const normalized = eventsToSchedule.map((ev) => ({
+      ...ev,
+      teamId: tid,
+      createdBy: currentUser?.uid || ev.createdBy || 'coach',
+      createdByName: userName || currentUserProfile?.name || ev.createdByName || 'Coach',
+    }));
+
+    const nextList = mergeTrainingEvents(normalized, trainingEvents);
+    setTrainingEvents(nextList);
+    saveLocalTrainingEvents(tid, nextList);
+
+    if (currentUser && !currentUser.isAnonymous && tid) {
+      await Promise.all(
+        normalized.map((ev) =>
+          setDoc(
+            doc(db, 'portalTeams', tid, 'events', ev.id),
+            {
+              teamId: tid,
+              title: ev.title,
+              date: ev.date,
+              startTime: ev.startTime,
+              durationMins: ev.durationMins,
+              ...(ev.location ? { location: ev.location } : {}),
+              ...(ev.planId ? { planId: ev.planId } : {}),
+              ...(ev.drillId ? { drillId: ev.drillId } : {}),
+              ...(ev.focus ? { focus: ev.focus } : {}),
+              ...(ev.notes ? { notes: ev.notes } : {}),
+              type: ev.type || 'training',
+              createdBy: ev.createdBy,
+              createdByName: ev.createdByName,
+              createdAt: ev.createdAt,
+            },
+            { merge: true }
+          ).catch(() => {})
+        )
+      );
+    }
+  };
+
   const handleDeleteTrainingEvent = async (eventId: string) => {
     const tid = activeTeamId || DEMO_TEAM_ID;
     const nextList = trainingEvents.filter((e) => e.id !== eventId);
@@ -1483,6 +1526,7 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             onSaveTrainingLogs={handleSaveTrainingLogs}
             onSyncPlayerCombine={handleSyncPlayerCombine}
             upcomingEvents={trainingEvents}
+            onScheduleCalendarEvents={handleBatchScheduleEvents}
             liveRecorderTrigger={liveRecorderTrigger}
             iphoneFocusMode={isIPhone ? iphoneMode : undefined}
             iphoneStandalone={isIPhone}

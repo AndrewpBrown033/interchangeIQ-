@@ -21,6 +21,7 @@ import {
   SkipForward,
   Square,
   Trash2,
+  TrendingUp,
   UserCheck,
   Volume2,
   VolumeX,
@@ -34,6 +35,7 @@ import {
   buildRunningWorkoutFromSpeedDrill,
 } from '../data/aflSpeedDrills';
 import SpeedDrillAnimation from './SpeedDrillAnimation';
+import WeeklyProgressCharts from './WeeklyProgressCharts';
 import type {
   Drill,
   Player,
@@ -55,6 +57,7 @@ import {
   saveRunningWorkouts,
 } from '../utils/runningWorkouts';
 import {
+  acknowledgePendingWatchHeartRates,
   addLockScreenTimerCommandListener,
   addWatchHeartRateListener,
   buildWatchDrillRotationQueue,
@@ -62,11 +65,13 @@ import {
   computeRemainingSecondsFromTarget,
   computeTargetEndTimeMs,
   formatLockScreenSubtitle,
+  getPendingWatchHeartRates,
   isLockScreenTimerSupported,
   startLockScreenTimer,
   stopLockScreenTimer,
   syncWatchDrillRotation,
   updateLockScreenTimer,
+  type WatchHeartRateEvent,
 } from '../utils/lockScreenTimer';
 import {
   fetchAppleFitnessHeartRateSamples,
@@ -270,9 +275,13 @@ export default function RunningSessionView({
   const [healthKitAvailable, setHealthKitAvailable] = useState<boolean>(false);
   const [importingHealthKit, setImportingHealthKit] = useState<boolean>(false);
   const [watchSyncedAt, setWatchSyncedAt] = useState<number | null>(null);
+  const [syncingPendingWatch, setSyncingPendingWatch] = useState<boolean>(false);
+  const [pendingWatchSyncedCount, setPendingWatchSyncedCount] = useState<number>(0);
   const [hrAutoSaveEnabled, setHrAutoSaveEnabled] = useState<boolean>(true);
   const bleConnectionRef = useRef<BleHeartRateConnection | null>(null);
   const sessionStartedAtRef = useRef<number | null>(null);
+  const trainingLogsRef = useRef<TrainingSessionLog[]>(trainingLogs);
+  trainingLogsRef.current = trainingLogs;
 
   const lockScreenSupported = useMemo(() => isLockScreenTimerSupported(), []);
   const bleSupported = useMemo(() => isWebBluetoothHeartRateSupported(), []);
@@ -409,6 +418,16 @@ export default function RunningSessionView({
         return false;
       }
 
+      const avgShuttleSplitSec =
+        shuttleLogs.length > 0
+          ? Number(
+              (
+                shuttleLogs.reduce((acc, s) => acc + s.elapsedSeconds, 0) /
+                shuttleLogs.length
+              ).toFixed(1)
+            )
+          : undefined;
+
       const shuttleEntries =
         shuttleLogs.length > 0
           ? [
@@ -423,6 +442,7 @@ export default function RunningSessionView({
                 value: `${shuttleLogs.length}/${draft.rounds} shuttles (${
                   shuttleLogs.filter((s) => s.beatCap).length
                 } under ${formatMinSec(draft.workSeconds)} cap)`,
+                numericValue: avgShuttleSplitSec,
                 unit: draft.activityType,
                 note: shuttleLogs
                   .map((s) => `R${s.round}: ${formatMinSec(s.elapsedSeconds)}`)
@@ -474,38 +494,191 @@ export default function RunningSessionView({
     ]
   );
 
+  const resolveEventSamples = useCallback(
+    (ev: WatchHeartRateEvent, fallbackPlayer?: Player | null): HeartRateSample[] => {
+      if (!Array.isArray(ev.samples) || ev.samples.length === 0) return [];
+      return ev.samples
+        .map((pt, idx): HeartRateSample | null => {
+          const bpm = clampHeartRateBpm(pt.bpm);
+          if (bpm === null) return null;
+          return {
+            id: `watch-sum-${pt.timestampMs || Date.now()}-${idx}`,
+            bpm,
+            timestampMs: pt.timestampMs || ev.endedAtMs || ev.timestampMs || Date.now(),
+            source: 'watch',
+            drillId: pt.drillId || ev.drillId || draft.id,
+            drillTitle: pt.drillTitle || ev.drillTitle || draft.title,
+            phase: pt.phase || 'work',
+            round: pt.round,
+            playerId: ev.playerId || fallbackPlayer?.id || connectedPlayer?.id,
+            playerName: ev.playerName || fallbackPlayer?.name || connectedPlayer?.name,
+            planId: ev.planId || connectedPlan.id,
+            planName: ev.planName || connectedPlan.name,
+          };
+        })
+        .filter((item): item is HeartRateSample => item !== null);
+    },
+    [draft.id, draft.title, connectedPlayer?.id, connectedPlayer?.name, connectedPlan.id, connectedPlan.name]
+  );
+
+  const drainPendingWatchSessions = useCallback(
+    async (explicitFeedback = false) => {
+      if (!onSaveTrainingLogs) return;
+      setSyncingPendingWatch(true);
+      try {
+        const pending = await getPendingWatchHeartRates();
+        if (pending.length === 0) {
+          if (explicitFeedback) {
+            showToast('No offline Watch workouts waiting to sync');
+          }
+          return;
+        }
+
+        let updatedLogs = trainingLogsRef.current;
+        const ackIds: string[] = [];
+        let savedSessions = 0;
+
+        for (const ev of pending) {
+          const targetPlayer: Player | null =
+            (ev.playerId ? players.find((p) => p.id === ev.playerId) : undefined) ||
+            connectedPlayer ||
+            (ev.playerName
+              ? {
+                  id: ev.playerId || `watch-player-${Date.now()}`,
+                  name: ev.playerName,
+                  nick: ev.playerName,
+                  number: ev.playerNumber || '-',
+                  positions: [],
+                  primaryZone: 'MID',
+                  status: 'available',
+                  active: 0,
+                  bench: 0,
+                  note: '',
+                }
+              : null);
+
+          if (!targetPlayer) continue;
+          const mapped = resolveEventSamples(ev, targetPlayer);
+          if (mapped.length === 0) {
+            if (ev.sessionId) ackIds.push(ev.sessionId);
+            continue;
+          }
+
+          const beforeRef = updatedLogs;
+          updatedLogs = upsertPlayerHeartRateSessionLog({
+            trainingLogs: updatedLogs,
+            teamId,
+            teamName,
+            coachName,
+            planId: ev.planId || connectedPlan.id,
+            planName: ev.planName || connectedPlan.name,
+            workoutTitle: ev.drillTitle || draft.title,
+            player: targetPlayer,
+            samples: mapped,
+            recordedAt: ev.endedAtMs || ev.timestampMs || mapped[mapped.length - 1].timestampMs,
+            sessionId: ev.sessionId,
+          });
+          if (updatedLogs !== beforeRef) {
+            savedSessions += 1;
+          }
+          if (ev.sessionId) {
+            ackIds.push(ev.sessionId);
+          }
+        }
+
+        if (updatedLogs !== trainingLogsRef.current) {
+          onSaveTrainingLogs(updatedLogs);
+        }
+        if (ackIds.length > 0) {
+          await acknowledgePendingWatchHeartRates(ackIds);
+        }
+
+        if (savedSessions > 0) {
+          setPendingWatchSyncedCount((c) => c + savedSessions);
+          showToast(
+            `Synced ${savedSessions} offline Apple Watch session${savedSessions === 1 ? '' : 's'}`
+          );
+        } else if (explicitFeedback) {
+          showToast(
+            connectedPlayer
+              ? 'Offline Watch sessions already synced'
+              : 'Connect a player to assign pending offline Watch workouts'
+          );
+        }
+      } finally {
+        setSyncingPendingWatch(false);
+      }
+    },
+    [
+      onSaveTrainingLogs,
+      players,
+      connectedPlayer,
+      resolveEventSamples,
+      teamId,
+      teamName,
+      coachName,
+      connectedPlan.id,
+      connectedPlan.name,
+      draft.title,
+      showToast,
+    ]
+  );
+
+  // Pull offline Watch sessions on mount and whenever returning to foreground
+  useEffect(() => {
+    void drainPendingWatchSessions(false);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void drainPendingWatchSessions(false);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [drainPendingWatchSessions]);
+
   // Listen to real-time Apple Watch HealthKit HR stream & end-of-workout HR batches
   useEffect(() => {
     return addWatchHeartRateListener((ev) => {
       if (ev.eventType === 'heartRateSessionSummary' && Array.isArray(ev.samples) && ev.samples.length > 0) {
-        const incoming: HeartRateSample[] = ev.samples
-          .map((pt, idx): HeartRateSample | null => {
-            const bpm = clampHeartRateBpm(pt.bpm);
-            if (bpm === null) return null;
-            return {
-              id: `watch-sum-${pt.timestampMs || Date.now()}-${idx}`,
-              bpm,
-              timestampMs: pt.timestampMs || Date.now(),
-              source: 'watch',
-              drillId: pt.drillId || ev.drillId || draft.id,
-              drillTitle: pt.drillTitle || ev.drillTitle || draft.title,
-              phase: pt.phase || 'work',
-              round: pt.round,
-              playerId: ev.playerId || connectedPlayer?.id,
-              playerName: ev.playerName || connectedPlayer?.name,
-              planId: ev.planId || connectedPlan.id,
-              planName: ev.planName || connectedPlan.name,
-            };
-          })
-          .filter((item): item is HeartRateSample => item !== null);
+        const targetPlayer =
+          (ev.playerId ? players.find((p) => p.id === ev.playerId) : undefined) || connectedPlayer;
+        const incoming = resolveEventSamples(ev, targetPlayer);
 
         if (incoming.length > 0) {
           setHrSamples((prev) => {
             const existingTs = new Set(prev.map((s) => `${s.timestampMs}-${s.bpm}`));
             const deduped = incoming.filter((s) => !existingTs.has(`${s.timestampMs}-${s.bpm}`));
             const merged = [...prev, ...deduped].slice(-300);
-            if (hrAutoSaveEnabled && connectedPlayer) {
-              commitHeartRateToPlayerSession(merged, true);
+            if (hrAutoSaveEnabled && targetPlayer && onSaveTrainingLogs) {
+              const nextLogs = upsertPlayerHeartRateSessionLog({
+                trainingLogs: trainingLogsRef.current,
+                teamId,
+                teamName,
+                coachName,
+                planId: ev.planId || connectedPlan.id,
+                planName: ev.planName || connectedPlan.name,
+                workoutTitle: ev.drillTitle || draft.title,
+                player: targetPlayer,
+                samples: incoming,
+                recordedAt: ev.endedAtMs || ev.timestampMs,
+                sessionId: ev.sessionId,
+              });
+              if (nextLogs !== trainingLogsRef.current) {
+                onSaveTrainingLogs(nextLogs);
+                const sum = summarizeHeartRateSamples(incoming);
+                showToast(
+                  `Saved ${sum.avgBpm ?? '--'} avg / ${sum.maxBpm ?? '--'} peak BPM to #${
+                    targetPlayer.number
+                  } ${targetPlayer.name}'s session`
+                );
+              }
+              if (ev.sessionId) {
+                void acknowledgePendingWatchHeartRates([ev.sessionId]);
+              }
             }
             return merged;
           });
@@ -529,14 +702,20 @@ export default function RunningSessionView({
     });
   }, [
     appendHeartRateReading,
-    commitHeartRateToPlayerSession,
+    resolveEventSamples,
     hrAutoSaveEnabled,
+    players,
     connectedPlayer,
+    onSaveTrainingLogs,
+    teamId,
+    teamName,
+    coachName,
     connectedPlan.id,
     connectedPlan.name,
     draft.id,
     draft.title,
     currentHrPhase,
+    showToast,
   ]);
 
   const handleToggleBleMonitor = async () => {
@@ -1017,6 +1196,15 @@ export default function RunningSessionView({
         : `${draft.rounds} x ${formatMinSec(draft.workSeconds)} Work / ${formatMinSec(draft.recoverySeconds)} Rest (${draft.activityType})`;
 
     const today = new Date().toISOString().slice(0, 10);
+    const avgShuttleSplitSec =
+      shuttleLogs.length > 0
+        ? Number(
+            (
+              shuttleLogs.reduce((acc, s) => acc + s.elapsedSeconds, 0) /
+              shuttleLogs.length
+            ).toFixed(1)
+          )
+        : undefined;
     const shuttleEntry = {
       id: `run-log-${Date.now()}`,
       category: 'running' as const,
@@ -1026,6 +1214,7 @@ export default function RunningSessionView({
       playerName: connectedPlayer?.name,
       playerNumber: connectedPlayer?.number,
       value: summaryText,
+      numericValue: avgShuttleSplitSec,
       unit: draft.activityType,
       note: shuttleLogs
         .map((s) => `R${s.round}: ${formatMinSec(s.elapsedSeconds)}`)
@@ -1091,6 +1280,62 @@ export default function RunningSessionView({
     showToast('Saved running session to Training Logs');
   };
 
+  const handleQuickLogSprint = useCallback(
+    ({ seconds, date, player }: { seconds: number; date: string; player: Player | null }) => {
+      if (!onSaveTrainingLogs) return;
+      const resolvedTeamId = teamId || 'default';
+      const now = Date.now();
+      const sprintEntry = {
+        id: `sprint-log-${now}`,
+        category: 'running' as const,
+        activityKey: 'sprint_20m',
+        label: '20m Sprint',
+        playerId: player?.id,
+        playerName: player?.name,
+        playerNumber: player?.number,
+        value: seconds.toFixed(2),
+        numericValue: seconds,
+        unit: 's',
+        note: `Plan: ${connectedPlan.name}`,
+        recordedAt: now,
+      };
+
+      const existingIdx = trainingLogs.findIndex(
+        (l) => l.date === date && (l.teamId || 'default') === resolvedTeamId
+      );
+      if (existingIdx >= 0) {
+        const next = trainingLogs.map((log, i) =>
+          i === existingIdx
+            ? { ...log, entries: [sprintEntry, ...log.entries], updatedAt: now }
+            : log
+        );
+        onSaveTrainingLogs(next);
+      } else {
+        onSaveTrainingLogs([
+          {
+            id: `session-spd-${now}`,
+            teamId: resolvedTeamId,
+            date,
+            title: `${connectedPlan.name}${player ? ` · ${player.name}` : ''}`,
+            planId: connectedPlan.id,
+            coachName: coachName || 'Coach',
+            sessionNote: '20m Sprint Speed Check',
+            entries: [sprintEntry],
+            createdAt: now,
+            updatedAt: now,
+          },
+          ...trainingLogs,
+        ]);
+      }
+      showToast(
+        `Saved ${seconds.toFixed(2)}s 20m sprint${
+          player ? ` for #${player.number} ${player.name}` : ''
+        }`
+      );
+    },
+    [onSaveTrainingLogs, teamId, connectedPlan.id, connectedPlan.name, coachName, trainingLogs, showToast]
+  );
+
   const currentRoundMarked = useMemo(
     () =>
       activeStep?.kind === 'work' && activeStep.roundIndex
@@ -1137,9 +1382,9 @@ export default function RunningSessionView({
 
   return (
     <div className="space-y-6">
-      {/* Top Mode Bar: 10 Animated Speed Drills vs Live Shuttle Interval Timer */}
+      {/* Top Mode Bar: 10 Animated Speed Drills vs Live Shuttle Interval Timer vs Week-on-Week Graphs */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto max-w-full">
           <button
             type="button"
             onClick={() => setViewMode('speed_drills')}
@@ -1163,6 +1408,18 @@ export default function RunningSessionView({
           >
             <Watch className="w-3.5 h-3.5" />
             <span>Watch Interval Timer ({workouts.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              document
+                .getElementById('week-on-week-progress')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="px-4 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 text-slate-700 hover:text-slate-950 hover:bg-white/70"
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-rose-600" />
+            <span>Week-on-Week Graphs</span>
           </button>
         </div>
 
@@ -1250,6 +1507,18 @@ export default function RunningSessionView({
                     ? `${bleDeviceName} Live`
                     : 'Pair HR Strap'}
                 </span>
+              </button>
+            )}
+
+            {lockScreenSupported && (
+              <button
+                type="button"
+                disabled={syncingPendingWatch}
+                onClick={() => void drainPendingWatchSessions(true)}
+                className="min-h-[42px] px-3.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-800 text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingPendingWatch ? 'animate-spin' : ''}`} />
+                <span>{syncingPendingWatch ? 'Checking Watch...' : 'Sync Offline Watch'}</span>
               </button>
             )}
 
@@ -1350,8 +1619,10 @@ export default function RunningSessionView({
             {watchSyncedAt
               ? `Synced "${connectedPlan.name}" timers${
                   connectedPlayer ? ` for #${connectedPlayer.number} ${connectedPlayer.name}` : ''
-                } · Watch wrist HR streams & saves automatically when drills finish`
-              : 'Connect a player above so Watch timers and heart rates save directly against their session'}
+                } · Watch runs standalone without iPhone and auto-syncs saved HR workouts when back in range${
+                  pendingWatchSyncedCount > 0 ? ` (${pendingWatchSyncedCount} synced)` : ''
+                }`
+              : 'Connect a player above so Watch saves timers & offline heart rates directly against their session'}
           </span>
           <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
             <input
@@ -1360,7 +1631,7 @@ export default function RunningSessionView({
               onChange={(e) => setHrAutoSaveEnabled(e.target.checked)}
               className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
             />
-            <span>Auto-record HR on Watch / workout finish</span>
+            <span>Auto-record HR on Watch / offline sync</span>
           </label>
         </div>
       </section>
@@ -2267,6 +2538,14 @@ export default function RunningSessionView({
       </div>
         </>
       )}
+
+      {/* Week-on-Week Heart Rate & Speed Progress Graphs */}
+      <WeeklyProgressCharts
+        trainingLogs={trainingLogs}
+        connectedPlayer={connectedPlayer}
+        teamName={teamName}
+        onQuickLogSprint={onSaveTrainingLogs ? handleQuickLogSprint : undefined}
+      />
 
       {/* Connected Player Recorded Heart Rate History */}
       {connectedPlayer && (

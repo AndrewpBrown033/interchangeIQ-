@@ -16,10 +16,13 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "startTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopTimer", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "syncWatchCatalog", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "syncWatchCatalog", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPendingWatchHeartRates", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "acknowledgePendingWatchHeartRates", returnType: CAPPluginReturnPromise)
     ]
 
     private let completionNotificationId = "iiq_live_drill_timer_done"
+    private let pendingWatchHeartRatesStorageKey = "iiq_iphone_pending_watch_hr_v1"
     private var audioPlayer: AVAudioPlayer?
     private var remoteCommandsConfigured = false
     private var interruptionObserver: NSObjectProtocol?
@@ -283,16 +286,61 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
                 if (hrPayload["playerName"] as? String ?? "").isEmpty && !self.watchPlayerName.isEmpty {
                     hrPayload["playerName"] = self.watchPlayerName
                 }
+                if (hrPayload["playerNumber"] as? String ?? "").isEmpty && !self.watchPlayerNumber.isEmpty {
+                    hrPayload["playerNumber"] = self.watchPlayerNumber
+                }
                 if (hrPayload["planId"] as? String ?? "").isEmpty && !self.watchPlanId.isEmpty {
                     hrPayload["planId"] = self.watchPlanId
                 }
                 if (hrPayload["planName"] as? String ?? "").isEmpty && !self.watchPlanName.isEmpty {
                     hrPayload["planName"] = self.watchPlanName
                 }
+                if command == "heartRateSessionSummary" {
+                    let sid = self.resolvedSessionId(from: hrPayload)
+                    hrPayload["sessionId"] = sid
+                    self.storePendingWatchHeartRateSummary(hrPayload)
+                }
                 self.notifyListeners("heartRateSample", data: hrPayload)
             default:
                 break
             }
+        }
+    }
+
+    private func resolvedSessionId(from payload: [String: Any]) -> String {
+        if let existing = payload["sessionId"] as? String, !existing.isEmpty {
+            return existing
+        }
+        let ts = (payload["timestampMs"] as? NSNumber)?.int64Value ?? Int64(Date().timeIntervalSince1970 * 1000.0)
+        let drill = (payload["drillId"] as? String) ?? "session"
+        return "watch-hr-\(drill)-\(ts)"
+    }
+
+    private func loadPendingWatchHeartRateSummaries() -> [[String: Any]] {
+        guard let data = UserDefaults.standard.data(forKey: pendingWatchHeartRatesStorageKey),
+              let raw = try? JSONSerialization.jsonObject(with: data, options: []),
+              let list = raw as? [[String: Any]] else {
+            return []
+        }
+        return list
+    }
+
+    private func savePendingWatchHeartRateSummaries(_ list: [[String: Any]]) {
+        let trimmed = Array(list.suffix(40))
+        if let data = try? JSONSerialization.data(withJSONObject: trimmed, options: []) {
+            UserDefaults.standard.set(data, forKey: pendingWatchHeartRatesStorageKey)
+        }
+    }
+
+    private func storePendingWatchHeartRateSummary(_ payload: [String: Any]) {
+        let sid = resolvedSessionId(from: payload)
+        var current = loadPendingWatchHeartRateSummaries()
+        if !current.contains(where: { ($0["sessionId"] as? String) == sid }) {
+            var mutable = payload
+            mutable["sessionId"] = sid
+            mutable["syncedAtMs"] = Date().timeIntervalSince1970 * 1000.0
+            current.append(mutable)
+            savePendingWatchHeartRateSummaries(current)
         }
     }
 
@@ -551,6 +599,37 @@ public class LiveTimerPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["stopped": true])
         }
     }
+
+    @objc func getPendingWatchHeartRates(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else {
+                call.resolve(["sessions": []])
+                return
+            }
+            let sessions = self.loadPendingWatchHeartRateSummaries()
+            call.resolve(["sessions": sessions])
+        }
+    }
+
+    @objc func acknowledgePendingWatchHeartRates(_ call: CAPPluginCall) {
+        let ids = Set(call.getArray("sessionIds", String.self) ?? [])
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else {
+                call.resolve(["remaining": 0])
+                return
+            }
+            if !ids.isEmpty {
+                let filtered = self.loadPendingWatchHeartRateSummaries().filter {
+                    let sid = ($0["sessionId"] as? String) ?? ""
+                    return !ids.contains(sid)
+                }
+                self.savePendingWatchHeartRateSummaries(filtered)
+                call.resolve(["remaining": filtered.count])
+            } else {
+                call.resolve(["remaining": self.loadPendingWatchHeartRateSummaries().count])
+            }
+        }
+    }
 }
 
 #if canImport(WatchConnectivity)
@@ -592,6 +671,16 @@ extension LiveTimerPlugin: WCSessionDelegate {
         }
         if let command = message["command"] as? String {
             handleIncomingRemoteCommand(command, extra: message)
+            if command == "heartRateSessionSummary" {
+                let sid = resolvedSessionId(from: message)
+                DispatchQueue.main.async {
+                    replyHandler([
+                        "received": true,
+                        "ackedSessionId": sid
+                    ])
+                }
+                return
+            }
         }
         DispatchQueue.main.async {
             replyHandler(self.currentWatchPayload())

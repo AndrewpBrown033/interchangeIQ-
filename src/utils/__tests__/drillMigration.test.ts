@@ -53,7 +53,8 @@ describe('drillMigration & regenerated DEFAULT_DRILLS', () => {
       expect(drill.diagram?.fieldView).toBeTruthy();
       expect(drill.diagram?.dimensions?.lengthM).toBeGreaterThan(0);
       expect(drill.diagram?.dimensions?.widthM).toBeGreaterThan(0);
-      expect(drill.diagram?.players?.length).toBeGreaterThanOrEqual(3);
+      const minPlayers = drill.id.startsWith('solo-') ? 1 : 3;
+      expect(drill.diagram?.players?.length).toBeGreaterThanOrEqual(minPlayers);
       expect(drill.diagram?.ballPositions?.length).toBeGreaterThanOrEqual(1);
     }
   });

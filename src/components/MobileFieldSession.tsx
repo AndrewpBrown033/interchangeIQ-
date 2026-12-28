@@ -33,6 +33,7 @@ import type {
 } from '../types';
 import TrainingDiagramCanvas from './TrainingDiagramCanvas';
 import {
+  acknowledgePendingWatchHeartRates,
   addLockScreenTimerCommandListener,
   addWatchHeartRateListener,
   buildWatchDrillRotationQueue,
@@ -40,6 +41,7 @@ import {
   computeTargetEndTimeMs,
   formatCountdownClock,
   formatLockScreenSubtitle,
+  getPendingWatchHeartRates,
   isLockScreenTimerSupported,
   startLockScreenTimer,
   stopLockScreenTimer,
@@ -224,6 +226,102 @@ export default function MobileFieldSession({
     connectedPlayer?.number,
   ]);
 
+  // Drain deferred offline Watch HR workouts captured while iPhone was away
+  useEffect(() => {
+    let cancelled = false;
+    const drain = async () => {
+      const pending = await getPendingWatchHeartRates();
+      if (cancelled || pending.length === 0) return;
+
+      let nextLogs = trainingLogs;
+      const ackIds: string[] = [];
+      let imported = 0;
+
+      for (const ev of pending) {
+        const targetPlayer =
+          (ev.playerId ? players.find((p) => p.id === ev.playerId) : undefined) || connectedPlayer;
+        if (!targetPlayer || !Array.isArray(ev.samples) || ev.samples.length === 0) {
+          if (ev.sessionId && targetPlayer) ackIds.push(ev.sessionId);
+          continue;
+        }
+        const mappedSamples: HeartRateSample[] = ev.samples
+          .map((pt, idx): HeartRateSample | null => {
+            const bpm = clampHeartRateBpm(pt.bpm);
+            if (bpm === null) return null;
+            return {
+              id: `mhr-off-${pt.timestampMs || Date.now()}-${idx}`,
+              bpm,
+              timestampMs: pt.timestampMs || ev.endedAtMs || ev.timestampMs || Date.now(),
+              source: 'watch',
+              drillId: pt.drillId || ev.drillId || currentDrill?.id,
+              drillTitle: pt.drillTitle || ev.drillTitle || currentDrill?.title,
+              phase: pt.phase || 'work',
+              round: pt.round,
+              playerId: targetPlayer.id,
+              playerName: targetPlayer.name,
+              planId: ev.planId || activePlan?.id,
+              planName: ev.planName || activePlan?.name,
+            };
+          })
+          .filter((x): x is HeartRateSample => x !== null);
+
+        if (mappedSamples.length > 0) {
+          const prevRef = nextLogs;
+          nextLogs = upsertPlayerHeartRateSessionLog({
+            trainingLogs: nextLogs,
+            teamId,
+            teamName,
+            coachName,
+            planId: ev.planId || activePlan?.id,
+            planName: ev.planName || activePlan?.name,
+            workoutTitle: ev.drillTitle || currentDrill?.title || 'Field Drill',
+            player: targetPlayer,
+            samples: mappedSamples,
+            recordedAt: ev.endedAtMs || ev.timestampMs,
+            sessionId: ev.sessionId,
+          });
+          if (nextLogs !== prevRef) imported += 1;
+        }
+        if (ev.sessionId) ackIds.push(ev.sessionId);
+      }
+
+      if (nextLogs !== trainingLogs) {
+        onSaveTrainingLogs(nextLogs);
+      }
+      if (ackIds.length > 0) {
+        await acknowledgePendingWatchHeartRates(ackIds);
+      }
+      if (imported > 0) {
+        setWatchHrToast(`Synced ${imported} offline Watch workout${imported === 1 ? '' : 's'}`);
+        window.setTimeout(() => setWatchHrToast(null), 4000);
+      }
+    };
+
+    void drain();
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void drain();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [
+    players,
+    connectedPlayer,
+    trainingLogs,
+    teamId,
+    teamName,
+    coachName,
+    activePlan?.id,
+    activePlan?.name,
+    currentDrill?.id,
+    currentDrill?.title,
+    onSaveTrainingLogs,
+  ]);
+
   // Receive Watch HR readings & auto-log completed workout HR batches to connected player
   useEffect(() => {
     return addWatchHeartRateListener((ev) => {
@@ -234,7 +332,10 @@ export default function MobileFieldSession({
       if (typeof ev.avgBpm === 'number' && ev.avgBpm > 0) setLiveWatchAvgBpm(ev.avgBpm);
       if (typeof ev.maxBpm === 'number' && ev.maxBpm > 0) setLiveWatchPeakBpm(ev.maxBpm);
 
-      if (ev.eventType === 'heartRateSessionSummary' && connectedPlayer && Array.isArray(ev.samples) && ev.samples.length > 0) {
+      const targetPlayer =
+        (ev.playerId ? players.find((p) => p.id === ev.playerId) : undefined) || connectedPlayer;
+
+      if (ev.eventType === 'heartRateSessionSummary' && targetPlayer && Array.isArray(ev.samples) && ev.samples.length > 0) {
         const mappedSamples: HeartRateSample[] = ev.samples
           .map((pt, idx): HeartRateSample | null => {
             const bpm = clampHeartRateBpm(pt.bpm);
@@ -242,16 +343,16 @@ export default function MobileFieldSession({
             return {
               id: `mhr-${pt.timestampMs || Date.now()}-${idx}`,
               bpm,
-              timestampMs: pt.timestampMs || Date.now(),
+              timestampMs: pt.timestampMs || ev.endedAtMs || ev.timestampMs || Date.now(),
               source: 'watch',
               drillId: pt.drillId || ev.drillId || currentDrill?.id,
               drillTitle: pt.drillTitle || ev.drillTitle || currentDrill?.title,
               phase: pt.phase || 'work',
               round: pt.round,
-              playerId: connectedPlayer.id,
-              playerName: connectedPlayer.name,
-              planId: activePlan?.id,
-              planName: activePlan?.name,
+              playerId: targetPlayer.id,
+              playerName: targetPlayer.name,
+              planId: ev.planId || activePlan?.id,
+              planName: ev.planName || activePlan?.name,
             };
           })
           .filter((x): x is HeartRateSample => x !== null);
@@ -262,21 +363,29 @@ export default function MobileFieldSession({
             teamId,
             teamName,
             coachName,
-            planId: activePlan?.id,
-            planName: activePlan?.name,
+            planId: ev.planId || activePlan?.id,
+            planName: ev.planName || activePlan?.name,
             workoutTitle: ev.drillTitle || currentDrill?.title || 'Field Drill',
-            player: connectedPlayer,
+            player: targetPlayer,
             samples: mappedSamples,
+            recordedAt: ev.endedAtMs || ev.timestampMs,
+            sessionId: ev.sessionId,
           });
-          onSaveTrainingLogs(nextLogs);
-          setWatchHrToast(
-            `Recorded ${ev.avgBpm || liveWatchAvgBpm || '--'} avg BPM to #${connectedPlayer.number} ${connectedPlayer.name}`
-          );
-          window.setTimeout(() => setWatchHrToast(null), 4000);
+          if (nextLogs !== trainingLogs) {
+            onSaveTrainingLogs(nextLogs);
+            setWatchHrToast(
+              `Recorded ${ev.avgBpm || liveWatchAvgBpm || '--'} avg BPM to #${targetPlayer.number} ${targetPlayer.name}`
+            );
+            window.setTimeout(() => setWatchHrToast(null), 4000);
+          }
+          if (ev.sessionId) {
+            void acknowledgePendingWatchHeartRates([ev.sessionId]);
+          }
         }
       }
     });
   }, [
+    players,
     connectedPlayer,
     activePlan?.id,
     activePlan?.name,

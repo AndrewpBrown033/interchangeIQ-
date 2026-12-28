@@ -52,6 +52,11 @@ export interface WatchHeartRateSamplePoint {
 
 export interface WatchHeartRateEvent {
   eventType: 'heartRateSample' | 'heartRateSessionSummary';
+  sessionId?: string;
+  startedAtMs?: number;
+  endedAtMs?: number;
+  syncedAtMs?: number;
+  offlineRecorded?: boolean;
   bpm?: number;
   avgBpm?: number;
   maxBpm?: number;
@@ -63,6 +68,7 @@ export interface WatchHeartRateEvent {
   round?: number;
   playerId?: string;
   playerName?: string;
+  playerNumber?: string;
   planId?: string;
   planName?: string;
   timestampMs?: number;
@@ -94,6 +100,8 @@ interface LiveTimerNativePlugin {
     playerNumber?: string;
     drills: WatchDrillRotationItem[];
   }): Promise<{ synced: boolean }>;
+  getPendingWatchHeartRates?(): Promise<{ sessions?: WatchHeartRateEvent[] }>;
+  acknowledgePendingWatchHeartRates?(options: { sessionIds: string[] }): Promise<{ remaining?: number }>;
   addListener(
     eventName: 'timerCommand',
     listenerFunc: (data: {
@@ -369,4 +377,35 @@ export function addWatchHeartRateListener(
       handle = null;
     }
   };
+}
+
+export async function getPendingWatchHeartRates(): Promise<WatchHeartRateEvent[]> {
+  if (
+    !isLockScreenTimerSupported() ||
+    typeof LiveTimerNative.getPendingWatchHeartRates !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const res = await LiveTimerNative.getPendingWatchHeartRates();
+    return Array.isArray(res?.sessions) ? res.sessions : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function acknowledgePendingWatchHeartRates(sessionIds: string[]): Promise<void> {
+  const clean = sessionIds.map((s) => s.trim()).filter(Boolean);
+  if (
+    clean.length === 0 ||
+    !isLockScreenTimerSupported() ||
+    typeof LiveTimerNative.acknowledgePendingWatchHeartRates !== 'function'
+  ) {
+    return;
+  }
+  try {
+    await LiveTimerNative.acknowledgePendingWatchHeartRates({ sessionIds: clean });
+  } catch {
+    // Ignore native cleanup errors
+  }
 }
