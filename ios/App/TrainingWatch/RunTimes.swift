@@ -288,50 +288,46 @@ struct RunTimerView: View {
     }
 }
 
-// MARK: - Home shortcut row: one button per running drill type
+// MARK: - Run times screen: one big button per running drill type
 
-struct RunShortcutRow: View {
+struct RunTimesGridView: View {
     let onSelect: (RunDrillType) -> Void
     @EnvironmentObject var store: RunTimesStore
 
     private let voltGreen = Color(red: 0.72, green: 1.0, blue: 0.14)
+    private let columns = [
+        GridItem(.flexible(), spacing: 4),
+        GridItem(.flexible(), spacing: 4),
+        GridItem(.flexible(), spacing: 4)
+    ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Run times")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(RunDrillType.allCases) { type in
-                        Button(action: { onSelect(type) }) {
-                            VStack(spacing: 3) {
-                                ZStack {
-                                    Circle()
-                                        .fill(voltGreen.opacity(0.22))
-                                        .frame(width: 44, height: 44)
-                                    Image(systemName: type.symbol)
-                                        .font(.system(size: 18, weight: .bold))
-                                        .foregroundColor(voltGreen)
-                                }
-                                Text(type.shortTitle)
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .lineLimit(1)
-                                if let best = store.best(for: type) {
-                                    Text(RunTimeFormat.string(best))
-                                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                            .frame(width: 54)
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(RunDrillType.allCases) { type in
+                Button(action: { onSelect(type) }) {
+                    VStack(spacing: 2) {
+                        ZStack {
+                            Circle()
+                                .fill(voltGreen.opacity(0.22))
+                                .frame(width: 42, height: 42)
+                            Image(systemName: type.symbol)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(voltGreen)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(type.title) run timer")
+                        Text(type.shortTitle)
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text(store.best(for: type).map { RunTimeFormat.string($0) } ?? "–")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 4)
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(type.title) run timer")
             }
         }
     }

@@ -3,12 +3,15 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var model: WatchTimerModel
 
-    enum WatchHomeMode: String, CaseIterable {
-        case rotation = "Workouts"
-        case timer = "Alert Timer"
+    enum WatchHomeScreen {
+        case home
+        case runTimes
+        case drills
+        case timer
     }
 
-    @State private var homeMode: WatchHomeMode = .rotation
+    @State private var homeScreen: WatchHomeScreen = .home
+    @State private var drillGroupFilter: String? = nil
     @State private var runTimerType: RunDrillType? = nil
     @EnvironmentObject var runTimes: RunTimesStore
     @State private var editingDrillId: String? = nil
@@ -793,97 +796,268 @@ struct ContentView: View {
     private var selectorHomeView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                // Header + Sync Icon
-                HStack {
-                    HStack(spacing: 5) {
-                        Image(systemName: model.isPhoneReachable ? "applewatch.radiowaves.left.and.right" : "applewatch")
-                            .foregroundColor(model.isPhoneReachable ? voltGreen : .cyan)
-                            .font(.caption)
-                        Text("Workouts")
-                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                switch homeScreen {
+                case .home:
+                    homeDashboard
+                case .runTimes:
+                    homeBackButton("Run times")
+                    RunTimesGridView { type in
+                        runTimerType = type
                     }
-                    Spacer()
-                    Button(action: {
-                        model.requestSyncFromPhone()
-                    }) {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(model.pendingSyncCount > 0 ? .orange : (model.isPhoneReachable ? .green : .gray))
-                    .accessibilityLabel("Sync iPhone Drills")
-                }
-
-                // Standalone Offline & Sync Pill
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(model.pendingSyncCount > 0 ? Color.orange : (model.isPhoneReachable ? Color.green : Color.cyan))
-                        .frame(width: 6, height: 6)
-                    if model.pendingSyncCount > 0 {
-                        Text("\(model.pendingSyncCount) session\(model.pendingSyncCount == 1 ? "" : "s") saved · Sync later")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                            .foregroundColor(.orange)
-                            .lineLimit(1)
-                    } else if model.isPhoneReachable {
-                        Text(model.connectedAthleteDisplayLabel.isEmpty ? "iPhone Connected" : "Linked: \(model.connectedAthleteDisplayLabel)")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.green)
-                            .lineLimit(1)
-                    } else {
-                        Text("Standalone · Saves HR offline")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.cyan)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(
-                    Capsule()
-                        .fill(Color.white.opacity(0.08))
-                )
-
-                // One-tap shortcut per running drill type: records run times
-                RunShortcutRow { type in
-                    runTimerType = type
-                }
-
-                // watchOS Mode Switcher: Workouts vs Alert Timer
-                HStack(spacing: 4) {
-                    ForEach(WatchHomeMode.allCases, id: \.self) { mode in
-                        let isSelected = homeMode == mode
-                        Button(action: {
-                            homeMode = mode
-                        }) {
-                            Text(mode.rawValue)
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(isSelected ? voltGreen.opacity(0.24) : Color.clear)
-                                )
-                                .foregroundColor(isSelected ? voltGreen : .secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(3)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.white.opacity(0.08))
-                )
-
-                if homeMode == .rotation {
-                    rotationModeSection
-                } else {
+                case .drills:
+                    drillsScreen
+                case .timer:
+                    homeBackButton("Timer")
                     alertTimerModeSection
                 }
             }
             .padding(.horizontal, 4)
         }
+    }
+
+    // MARK: Home dashboard: one big "Next up" card, then four big tiles
+
+    @ViewBuilder
+    private var homeDashboard: some View {
+        homeStatusRow
+        planCard
+        HStack(spacing: 8) {
+            homeTile(
+                symbol: "bolt.fill",
+                title: "Run times",
+                subtitle: runTimes.records.isEmpty ? "Tap to time" : "\(runTimes.records.count) saved"
+            ) {
+                homeScreen = .runTimes
+            }
+            homeTile(
+                symbol: "list.bullet",
+                title: "Drills",
+                subtitle: "\(model.rotationDrills.count) drills"
+            ) {
+                drillGroupFilter = nil
+                homeScreen = .drills
+            }
+        }
+        HStack(spacing: 8) {
+            homeTile(symbol: "timer", title: "Timer", subtitle: "Alert timer") {
+                homeScreen = .timer
+            }
+            homeTile(
+                symbol: "arrow.triangle.2.circlepath",
+                title: "Sync",
+                subtitle: model.lastSyncedLabel.isEmpty ? "Tap to sync" : model.lastSyncedLabel
+            ) {
+                model.requestSyncFromPhone()
+            }
+        }
+    }
+
+    private var syncColor: Color {
+        if model.pendingSyncCount > 0 { return .orange }
+        return model.isPhoneReachable ? .green : .secondary
+    }
+
+    private var syncLabel: String {
+        if model.pendingSyncCount > 0 { return "\(model.pendingSyncCount) to sync" }
+        return model.isPhoneReachable ? "Synced" : "Offline"
+    }
+
+    private var homeStatusRow: some View {
+        HStack {
+            Text("Today")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundColor(.secondary)
+            Spacer()
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(syncColor)
+                    .frame(width: 7, height: 7)
+                Text(syncLabel)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(syncColor)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func plannedSeconds(_ drill: WatchDrillItem) -> Double {
+        if drill.isIntervalDrill {
+            return (drill.workSeconds + drill.recoverySeconds) * Double(max(1, drill.rounds))
+        }
+        return drill.durationSeconds
+    }
+
+    @ViewBuilder
+    private var planCard: some View {
+        let hasPlan = !model.connectedPlanId.isEmpty
+        let selected = model.selectedRotationDrills
+        let planDrills = selected.isEmpty ? model.rotationDrills : selected
+        let totalSeconds = planDrills.reduce(0.0) { $0 + plannedSeconds($1) }
+        let minutes = Int((totalSeconds / 60.0).rounded())
+
+        if hasPlan && !planDrills.isEmpty {
+            Button(action: {
+                model.startSelectedRotation()
+            }) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Next up")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                    Text(model.planName)
+                        .font(.system(size: 21, weight: .heavy, design: .rounded))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                    Text("\(planDrills.count) drill\(planDrills.count == 1 ? "" : "s") · \(minutes) min")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                    HStack(spacing: 6) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 14, weight: .black))
+                        Text("Start")
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    }
+                    .padding(.top, 4)
+                }
+                .foregroundColor(.black)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(
+                    RoundedRectangle(cornerRadius: 24)
+                        .fill(voltGreen)
+                )
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(spacing: 4) {
+                Text("No plan yet")
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                Text("Send one from the InterchangeIQ app on your iPhone.")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(Color.white.opacity(0.08))
+            )
+        }
+    }
+
+    private func homeTile(symbol: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(voltGreen)
+                Text(title)
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(subtitle)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+            .padding(.horizontal, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white.opacity(0.12))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func homeBackButton(_ title: String, action: (() -> Void)? = nil) -> some View {
+        Button(action: {
+            if let action = action {
+                action()
+            } else {
+                homeScreen = .home
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .bold))
+                Text(title)
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                Spacer()
+            }
+            .foregroundColor(voltGreen)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+    }
+
+    // MARK: Drills grouped by type (Speed, Kicking, Handball, Running, Timers)
+
+    private let drillGroups = ["Speed", "Kicking", "Handball", "Running", "Timers"]
+
+    private func drillGroup(for drill: WatchDrillItem) -> String {
+        if drill.kind == "timer" { return "Timers" }
+        switch drill.category.lowercased() {
+        case "kicking": return "Kicking"
+        case "handball": return "Handball"
+        case "running": return "Running"
+        default: return "Speed"
+        }
+    }
+
+    private var visibleRotationDrills: [WatchDrillItem] {
+        guard let group = drillGroupFilter, group != "All" else { return model.rotationDrills }
+        return model.rotationDrills.filter { drillGroup(for: $0) == group }
+    }
+
+    @ViewBuilder
+    private var drillsScreen: some View {
+        if let group = drillGroupFilter {
+            homeBackButton(group == "All" ? "All drills" : group) {
+                drillGroupFilter = nil
+            }
+            rotationModeSection
+        } else {
+            homeBackButton("Drills")
+            ForEach(drillGroups, id: \.self) { group in
+                let count = model.rotationDrills.filter { drillGroup(for: $0) == group }.count
+                if count > 0 {
+                    drillGroupRow(title: group, count: count) {
+                        drillGroupFilter = group
+                    }
+                }
+            }
+            drillGroupRow(title: "All drills", count: model.rotationDrills.count) {
+                drillGroupFilter = "All"
+            }
+        }
+    }
+
+    private func drillGroupRow(title: String, count: Int, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                Spacer()
+                Text("\(count)")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .padding(.horizontal, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color.white.opacity(0.12))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var rotationModeSection: some View {
@@ -950,7 +1124,7 @@ struct ContentView: View {
 
             // Apple Workout Style Cards with top-right "..." Customize Button
             VStack(spacing: 7) {
-                ForEach(model.rotationDrills) { drill in
+                ForEach(visibleRotationDrills) { drill in
                     let isSelected = model.selectedRotationIds.contains(drill.id)
                     let accent = drill.isIntervalDrill ? voltGreen : (drill.kind == "timer" ? .cyan : Color(red: 0.25, green: 0.75, blue: 1.0))
 
@@ -1276,7 +1450,7 @@ struct ContentView: View {
 
             Button(action: {
                 model.addAlertTimerToRotation()
-                homeMode = .rotation
+                homeScreen = .home
             }) {
                 HStack {
                     Image(systemName: "plus.circle")
