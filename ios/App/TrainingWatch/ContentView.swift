@@ -9,6 +9,8 @@ struct ContentView: View {
     }
 
     @State private var homeMode: WatchHomeMode = .rotation
+    @State private var runTimerType: RunDrillType? = nil
+    @EnvironmentObject var runTimes: RunTimesStore
     @State private var editingDrillId: String? = nil
     @State private var activeWorkoutPage: Int = 1 // 0 = Controls, 1 = Metrics (Default), 2 = HR Zones
 
@@ -82,13 +84,13 @@ struct ContentView: View {
         if kind == "timer" { return "timer" }
         let combined = "\(title) \(category)".lowercased()
 
-        // 1. Handball Drills -> Person Handballing
+        // 1. Handball Drills -> AFL handball (ball punched with a fist)
         if combined.contains("handball") ||
             combined.contains("hands") ||
             combined.contains("hand pass") ||
             combined.contains("handpass") ||
             combined.contains("hand-pass") {
-            return "figure.handball"
+            return DrillSymbol.aflHandball  // custom AFL handball icon (SF "figure.handball" is team handball)
         }
 
         // 2. Kicking Drills -> Person Kicking (Australian Rules Football)
@@ -175,6 +177,11 @@ struct ContentView: View {
                     .sheet(item: $model.lastCompletedSummary) { summary in
                         workoutSummarySheet(summary)
                     }
+                    .sheet(item: $runTimerType) { type in
+                        RunTimerView(type: type)
+                            .environmentObject(model)
+                            .environmentObject(runTimes)
+                    }
             }
         }
         .onChange(of: model.isActive) {
@@ -192,8 +199,7 @@ struct ContentView: View {
 
             VStack(spacing: 10) {
                 HStack(spacing: 5) {
-                    Image(systemName: countdownSymbolName)
-                        .font(.system(size: 12, weight: .bold))
+                    DrillSymbol(name: countdownSymbolName, size: 12)
                         .foregroundColor(voltGreen)
                     Text(model.countdownTitle)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -264,8 +270,7 @@ struct ContentView: View {
         ScrollView {
             VStack(spacing: 8) {
                 HStack(spacing: 5) {
-                    Image(systemName: currentActiveSymbolName)
-                        .font(.system(size: 11, weight: .bold))
+                    DrillSymbol(name: currentActiveSymbolName, size: 11)
                         .foregroundColor(activePhaseColor)
                     Text(model.title)
                         .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -464,8 +469,7 @@ struct ContentView: View {
 
                 // Drill Title + Yellow Cumulative Session Elapsed Clock
                 HStack(alignment: .center, spacing: 5) {
-                    Image(systemName: currentActiveSymbolName)
-                        .font(.system(size: 11.5, weight: .bold))
+                    DrillSymbol(name: currentActiveSymbolName, size: 11.5)
                         .foregroundColor(phaseColor)
 
                     Text(model.title)
@@ -644,8 +648,7 @@ struct ContentView: View {
                             activeWorkoutPage = 1
                         }) {
                             HStack(spacing: 6) {
-                                Image(systemName: workoutSymbolName(for: nextDrill))
-                                    .font(.system(size: 11, weight: .bold))
+                                DrillSymbol(name: workoutSymbolName(for: nextDrill), size: 11)
                                 Text(nextDrill.title)
                                     .font(.system(size: 11, weight: .bold, design: .rounded))
                                     .lineLimit(1)
@@ -706,8 +709,7 @@ struct ContentView: View {
                         Circle()
                             .fill(voltGreen.opacity(0.24))
                             .frame(width: 30, height: 30)
-                        Image(systemName: symbolForDrill(title: summary.title, category: summary.subtitle))
-                            .font(.system(size: 14, weight: .bold))
+                        DrillSymbol(name: symbolForDrill(title: summary.title, category: summary.subtitle), size: 14)
                             .foregroundColor(voltGreen)
                     }
                     VStack(alignment: .leading, spacing: 1) {
@@ -842,6 +844,11 @@ struct ContentView: View {
                         .fill(Color.white.opacity(0.08))
                 )
 
+                // One-tap shortcut per running drill type: records run times
+                RunShortcutRow { type in
+                    runTimerType = type
+                }
+
                 // watchOS Mode Switcher: Workouts vs Alert Timer
                 HStack(spacing: 4) {
                     ForEach(WatchHomeMode.allCases, id: \.self) { mode in
@@ -958,8 +965,7 @@ struct ContentView: View {
                                         Circle()
                                             .fill(accent.opacity(0.22))
                                             .frame(width: 28, height: 28)
-                                        Image(systemName: workoutSymbolName(for: drill))
-                                            .font(.system(size: 13, weight: .bold))
+                                        DrillSymbol(name: workoutSymbolName(for: drill), size: 13)
                                             .foregroundColor(accent)
                                     }
                                     Spacer()
