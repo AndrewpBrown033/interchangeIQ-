@@ -124,6 +124,33 @@
         "isPinned": { "type": "boolean" }
       },
       "required": ["id", "channelId", "teamId", "text", "authorUid", "authorName"]
+    },
+    "SharedDrill": {
+      "title": "SharedDrill",
+      "description": "A shareable tactical or running/conditioning drill persisted in the club/shared database",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "cat": { "type": "string", "maxLength": 80 },
+        "mins": { "type": "number" },
+        "players": { "type": "string", "maxLength": 80 },
+        "overview": { "type": "string", "maxLength": 2000 },
+        "coachingNote": { "type": "string", "maxLength": 2000 },
+        "drillType": { "type": "string", "maxLength": 40 },
+        "focusPoints": { "type": "array" },
+        "equipment": { "type": "array" },
+        "steps": { "type": "array" },
+        "diagram": { "type": "object" },
+        "runningConfig": { "type": "object" },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 120 },
+        "visibility": { "type": "string", "enum": ["shared", "team"] },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "title", "cat", "mins", "authorUid", "visibility", "updatedAt"]
     }
   },
   "firestore": {
@@ -158,6 +185,10 @@
     "/portalTeams/{teamId}/channels/{channelId}/messages/{messageId}": {
       "schema": "ChatMessage",
       "description": "Stores live real-time messages within a chat channel"
+    },
+    "/sharedDrills/{drillId}": {
+      "schema": "SharedDrill",
+      "description": "Stores built-in, team, and custom running/tactical drills so coaches can share and import drills across teams"
     }
   }
 }

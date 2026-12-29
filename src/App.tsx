@@ -63,6 +63,7 @@ import {
 } from './utils/userRole';
 import { buildSelfMigrationPatch } from './utils/userMigration';
 import { parseDrillList, sanitizeDrillList } from './utils/drillSerialization';
+import { fetchSharedDrillById } from './utils/sharedDrillsDb';
 import {
   DRILL_LIBRARY_VERSION,
   loadInitialTeamDrills,
@@ -541,6 +542,13 @@ export default function App({ onSwitchApp }: AppProps) {
   const [isAcceptingInvite, setIsAcceptingInvite] = useState<boolean>(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [dismissedInviteIds, setDismissedInviteIds] = useState<Record<string, boolean>>({});
+  const [sharedDrillFocusId] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('sharedDrill');
+    } catch {
+      return null;
+    }
+  });
 
   // Keep refs of latest team state for partial Firestore writes & local timer ticks
   const teamDataRef = useRef<TeamDocumentData>({
@@ -1207,6 +1215,37 @@ export default function App({ onSwitchApp }: AppProps) {
       // ignore
     }
   }, []);
+
+  const handledSharedDrillRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sharedDrillFocusId) return;
+    const key = `${sharedDrillFocusId}:${currentUser?.uid || 'anon'}`;
+    if (handledSharedDrillRef.current === key) return;
+    handledSharedDrillRef.current = key;
+
+    let cancelled = false;
+    void fetchSharedDrillById(sharedDrillFocusId).then((fetched) => {
+      if (cancelled || !fetched) return;
+      if (!drills.some((d) => d.id === fetched.id)) {
+        handleUpdateDrills([...drills, fetched]);
+      }
+      const openInRunning =
+        Boolean(fetched.runningConfig) ||
+        /(beep|shuttle|running|sprint|conditioning|interval)/i.test(
+          `${fetched.cat} ${fetched.title}`
+        );
+      handleUpdateTrainingState({
+        ...trainingState,
+        view: openInRunning ? 'running' : 'viewer',
+        activeId: fetched.id,
+        step: 0,
+      });
+      setActiveTab('training');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedDrillFocusId, currentUser?.uid, drills, handleUpdateDrills, handleUpdateTrainingState, trainingState]);
 
   const handleUpdateTrainingLogs = useCallback(
     (nextLogs: TrainingSessionLog[]) => {
@@ -2677,6 +2716,8 @@ export default function App({ onSwitchApp }: AppProps) {
               trainingLogs={trainingLogs}
               onSaveTrainingLogs={handleUpdateTrainingLogs}
               onSyncPlayerCombine={handleSyncPlayerCombineFromTraining}
+              authorUid={currentUser?.uid}
+              initialSharedDrillId={sharedDrillFocusId}
             />
           )}
 

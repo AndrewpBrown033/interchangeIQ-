@@ -277,6 +277,16 @@ export interface NotificationSettings {
   updatedBy?: string;
 }
 
+export interface DrillRunningConfig {
+  activityType?: RunningActivityType;
+  workSeconds: number;
+  recoverySeconds: number;
+  rounds: number;
+  distanceMeters?: number;
+  warmupSeconds?: number;
+  cooldownSeconds?: number;
+}
+
 export interface Drill {
   id: string;
   title: string;
@@ -290,6 +300,13 @@ export interface Drill {
   equipment?: string[];
   steps: [string, string][]; // [stepTitle, stepContent]
   diagram?: DiagramSpec; // optional - falls back to a generic diagram if omitted
+  runningConfig?: DrillRunningConfig;
+  authorUid?: string;
+  authorName?: string;
+  teamId?: string;
+  teamName?: string;
+  visibility?: 'shared' | 'team';
+  updatedAt?: number;
 }
 
 export type RunningActivityType = 'Outdoor Run' | 'HIIT' | 'Mixed Cardio';

@@ -79,7 +79,17 @@ import {
   Square,
   Minus,
   Footprints,
+  Database,
+  Globe,
+  Download,
 } from 'lucide-react';
+import {
+  buildSharedDrillUrl,
+  deleteDrillFromSharedDatabase,
+  saveDrillToSharedDatabase,
+  subscribeSharedDrills,
+  syncDrillsCatalogToSharedDatabase,
+} from '../utils/sharedDrillsDb';
 
 export function AflBallIcon({ className = "w-4 h-3" }: { className?: string }) {
   return (
@@ -141,6 +151,8 @@ interface TrainingScreenProps {
   onBackToIphoneLive?: () => void;
   iphoneHeaderSlot?: React.ReactNode;
   iphoneStandalone?: boolean;
+  authorUid?: string;
+  initialSharedDrillId?: string | null;
 }
 
 export default function TrainingScreen({
@@ -166,6 +178,8 @@ export default function TrainingScreen({
   onBackToIphoneLive,
   iphoneHeaderSlot,
   iphoneStandalone = false,
+  authorUid,
+  initialSharedDrillId = null,
 }: TrainingScreenProps) {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [isSavingDrill, setIsSavingDrill] = useState(false);
@@ -177,6 +191,25 @@ export default function TrainingScreen({
   const [timelineSectionTab, setTimelineSectionTab] = useState<'all' | 'load' | 'schedule'>('all');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
   const [regeneratedBanner, setRegeneratedBanner] = useState<boolean>(false);
+  const [sharedDrills, setSharedDrills] = useState<Drill[]>([]);
+  const [librarySourceTab, setLibrarySourceTab] = useState<'team' | 'shared'>('team');
+  const [isSyncingSharedDb, setIsSyncingSharedDb] = useState<boolean>(false);
+  const [copiedDrillShareId, setCopiedDrillShareId] = useState<string | null>(null);
+  const [runningFocusDrillId, setRunningFocusDrillId] = useState<string | null>(
+    initialSharedDrillId || null
+  );
+
+  useEffect(() => {
+    if (initialSharedDrillId) {
+      setRunningFocusDrillId(initialSharedDrillId);
+    }
+  }, [initialSharedDrillId]);
+
+  useEffect(() => {
+    return subscribeSharedDrills((incoming) => {
+      setSharedDrills(incoming);
+    });
+  }, [authorUid]);
 
   // iPhone-only live session default mode (explicitly excludes iPads, Android, and desktop)
   const [internalIphoneMode, setInternalIphoneMode] = useState<'live' | 'plan' | 'desktop'>(() =>
@@ -1161,33 +1194,41 @@ export default function TrainingScreen({
 
     let updatedList: Drill[];
     let drillId = '';
+    let persistedDrill: Drill | null = null;
 
     if (editingDrill) {
       drillId = editingDrill.id;
-      updatedList = drills.map((d) =>
-        d.id === editingDrill.id
-          ? {
-              ...d,
-              title: formTitle.trim(),
-              cat: formCat.trim() || 'General',
-              mins: Math.max(1, formMins),
-              players: formPlayers.trim() || 'Custom',
-              overview: formOverview.trim() || 'Overview',
-              coachingNote: formCoachingNote.trim() || undefined,
-              steps: cleanSteps,
-              diagram: {
-                ...(d.diagram || { players: [], arrows: [], ballPositions: [] }),
-                fieldView: formFieldView,
-                dimensions: {
-                  lengthM: formLengthM,
-                  widthM: formWidthM,
-                  fieldView: formFieldView,
-                  showDimensionLines: true,
-                },
-              },
-            }
-          : d
-      );
+      updatedList = drills.map((d) => {
+        if (d.id !== editingDrill.id) return d;
+        const edited: Drill = {
+          ...d,
+          title: formTitle.trim(),
+          cat: formCat.trim() || 'General',
+          mins: Math.max(1, formMins),
+          players: formPlayers.trim() || 'Custom',
+          overview: formOverview.trim() || 'Overview',
+          coachingNote: formCoachingNote.trim() || undefined,
+          steps: cleanSteps,
+          authorUid: d.authorUid || authorUid,
+          authorName: d.authorName || coachName || 'Coach',
+          teamId: d.teamId || teamId,
+          teamName: d.teamName || teamName,
+          visibility: d.visibility || 'shared',
+          updatedAt: Date.now(),
+          diagram: {
+            ...(d.diagram || { players: [], arrows: [], ballPositions: [] }),
+            fieldView: formFieldView,
+            dimensions: {
+              lengthM: formLengthM,
+              widthM: formWidthM,
+              fieldView: formFieldView,
+              showDimensionLines: true,
+            },
+          },
+        };
+        persistedDrill = edited;
+        return edited;
+      });
     } else {
       drillId = `custom-${Date.now()}`;
       const newDrill: Drill = {
@@ -1199,6 +1240,12 @@ export default function TrainingScreen({
         overview: formOverview.trim() || 'Overview',
         coachingNote: formCoachingNote.trim() || undefined,
         steps: cleanSteps,
+        authorUid,
+        authorName: coachName || 'Coach',
+        teamId,
+        teamName,
+        visibility: 'shared',
+        updatedAt: Date.now(),
         diagram: {
           surface: 'aussie',
           fieldView: formFieldView,
@@ -1217,11 +1264,20 @@ export default function TrainingScreen({
           ballPositions: [{ x: 250, y: 180 }, { x: 650, y: 180 }, { x: 450, y: 380 }],
         },
       };
+      persistedDrill = newDrill;
       updatedList = [...drills, newDrill];
     }
 
     setIsSavingDrill(true);
     onUpdateDrills(updatedList);
+    if (persistedDrill) {
+      void saveDrillToSharedDatabase(persistedDrill, {
+        authorUid,
+        authorName: coachName,
+        teamId,
+        teamName,
+      });
+    }
 
     setFieldView(formFieldView);
     setDrillLengthM(formLengthM);
@@ -1242,11 +1298,76 @@ export default function TrainingScreen({
     }, 350);
   };
 
+  const handleShareDrillLink = async (drill: Drill, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const sharedVersion: Drill = {
+      ...drill,
+      visibility: 'shared',
+      updatedAt: Date.now(),
+    };
+    await saveDrillToSharedDatabase(sharedVersion, {
+      authorUid,
+      authorName: coachName,
+      teamId,
+      teamName,
+    });
+    if (drills.some((d) => d.id === drill.id)) {
+      onUpdateDrills(
+        drills.map((d) => (d.id === drill.id ? { ...d, visibility: 'shared' } : d))
+      );
+    }
+    try {
+      await navigator.clipboard.writeText(buildSharedDrillUrl(drill.id));
+      setCopiedDrillShareId(drill.id);
+      window.setTimeout(
+        () => setCopiedDrillShareId((cur) => (cur === drill.id ? null : cur)),
+        2400
+      );
+    } catch {
+      // Clipboard fallback not needed
+    }
+  };
+
+  const handleSyncCatalogToSharedDb = async () => {
+    setIsSyncingSharedDb(true);
+    try {
+      await syncDrillsCatalogToSharedDatabase(drills, {
+        authorUid,
+        authorName: coachName,
+        teamId,
+        teamName,
+      });
+    } finally {
+      setIsSyncingSharedDb(false);
+    }
+  };
+
+  const handleImportSharedDrill = (shared: Drill) => {
+    if (drills.some((d) => d.id === shared.id)) {
+      onUpdateTrainingState({
+        ...trainingState,
+        view: 'viewer',
+        activeId: shared.id,
+        step: 0,
+      });
+      return;
+    }
+    const next = [...drills, shared];
+    onUpdateDrills(next);
+    onUpdateTrainingState({
+      ...trainingState,
+      view: 'viewer',
+      activeId: shared.id,
+      step: 0,
+    });
+  };
+
   const handleDeleteDrill = (drillId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!window.confirm('Are you sure you want to delete this drill?')) return;
     const updated = drills.filter((d) => d.id !== drillId);
     onUpdateDrills(updated);
+    void deleteDrillFromSharedDatabase(drillId);
 
     const updatedPlans = trainingState.plans.map((p) => ({
       ...p,
@@ -1800,6 +1921,17 @@ export default function TrainingScreen({
                 )}
 
                 <button
+                  type="button"
+                  disabled={isSyncingSharedDb}
+                  onClick={() => void handleSyncCatalogToSharedDb()}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-black text-xs rounded-2xl transition cursor-pointer whitespace-nowrap"
+                  title="Publish all team drills to the Shared Drills Database"
+                >
+                  <Database className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>{isSyncingSharedDb ? 'Syncing...' : 'Sync All to DB'}</span>
+                </button>
+
+                <button
                   onClick={handleOpenAddDrill}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-2xl shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
                 >
@@ -1809,31 +1941,151 @@ export default function TrainingScreen({
               </div>
             </div>
 
-            {/* Category Filter Chips + Match Counter */}
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            {/* Category Filter Chips + Shared DB Toggle + Match Counter */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
-                {categories.map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => onUpdateTrainingState({ ...trainingState, filter: cat })}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition cursor-pointer ${
-                      trainingState.filter === cat
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => setLibrarySourceTab('team')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition cursor-pointer ${
+                    librarySourceTab === 'team'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  }`}
+                >
+                  Team Catalog ({drills.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibrarySourceTab('shared')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    librarySourceTab === 'shared'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Shared DB ({sharedDrills.length})</span>
+                </button>
+                {librarySourceTab === 'team' &&
+                  categories.map((cat) => (
+                    <button
+                      key={cat}
+                      onClick={() => onUpdateTrainingState({ ...trainingState, filter: cat })}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        trainingState.filter === cat
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
               </div>
               <span className="text-[11px] font-mono tabular-nums font-bold text-slate-500 shrink-0 hidden sm:inline">
-                {filteredDrills.length} of {drills.length} drills
+                {librarySourceTab === 'shared'
+                  ? `${sharedDrills.length} shared database drills`
+                  : `${filteredDrills.length} of ${drills.length} drills`}
               </span>
             </div>
           </div>
 
-          {/* Drills Grid */}
-          {filteredDrills.length === 0 ? (
+          {librarySourceTab === 'shared' ? (
+            <div className="space-y-4">
+              {sharedDrills.length === 0 ? (
+                <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3 shadow-xs">
+                  <Globe className="w-8 h-8 text-emerald-600 mx-auto" />
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900">
+                      Publish your team drills to the Shared Database
+                    </h3>
+                    <p className="text-xs text-slate-600 font-medium mt-1">
+                      Any drill created here or in Running &amp; Interval Shuttles can be shared via link across teams.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSyncingSharedDb}
+                    onClick={() => void handleSyncCatalogToSharedDb()}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition cursor-pointer"
+                  >
+                    {isSyncingSharedDb ? 'Syncing...' : `Sync All ${drills.length} Team Drills`}
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                  {filterDrills(sharedDrills, { query: searchQuery, category: 'All' }).map((sd) => {
+                    const alreadyInTeam = drills.some((d) => d.id === sd.id);
+                    return (
+                      <div
+                        key={sd.id}
+                        className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between gap-4"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
+                            <span className="uppercase tracking-wider text-emerald-700 font-black">
+                              {sd.cat}
+                            </span>
+                            <span className="font-mono tabular-nums">
+                              {sd.mins}m · {sd.players}
+                            </span>
+                          </div>
+                          <h3 className="text-base font-black text-slate-900 leading-snug">
+                            {sd.title}
+                          </h3>
+                          <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                            {sd.overview}
+                          </p>
+                          {(sd.authorName || sd.teamName) && (
+                            <div className="text-[11px] text-slate-500 font-semibold">
+                              Shared by {sd.authorName || 'Coach'}
+                              {sd.teamName ? ` · ${sd.teamName}` : ''}
+                            </div>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => handleImportSharedDrill(sd)}
+                            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition cursor-pointer"
+                          >
+                            {alreadyInTeam ? (
+                              <>
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Open Drill</span>
+                              </>
+                            ) : (
+                              <>
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Add to Team</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => void handleShareDrillLink(sd, e)}
+                            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-black transition cursor-pointer"
+                          >
+                            {copiedDrillShareId === sd.id ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                <span>Link Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Share2 className="w-3.5 h-3.5" />
+                                <span>Share Link</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : filteredDrills.length === 0 ? (
             <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3 shadow-xs">
               <Search className="w-8 h-8 text-slate-400 mx-auto" />
               <div>
@@ -1929,7 +2181,7 @@ export default function TrainingScreen({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
+                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100">
                       <button
                         onClick={() => {
                           if (isIphonePlanView) {
@@ -1957,7 +2209,7 @@ export default function TrainingScreen({
                         ) : (
                           <>
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Open Studio</span>
+                            <span>Studio</span>
                           </>
                         )}
                       </button>
@@ -1988,12 +2240,30 @@ export default function TrainingScreen({
                             ) : (
                               <>
                                 <Plus className="w-3.5 h-3.5" />
-                                <span>Add to Plan</span>
+                                <span>Plan</span>
                               </>
                             )}
                           </button>
                         );
                       })()}
+                      <button
+                        type="button"
+                        onClick={(e) => void handleShareDrillLink(drill, e)}
+                        className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-black rounded-xl transition cursor-pointer text-slate-700 bg-slate-100 hover:bg-slate-200"
+                        title="Save to Shared DB & Copy Share Link"
+                      >
+                        {copiedDrillShareId === drill.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="w-3.5 h-3.5" />
+                            <span>Share</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -2901,6 +3171,19 @@ export default function TrainingScreen({
                     </button>
                     <button
                       type="button"
+                      onClick={(e) => void handleShareDrillLink(activeDrill, e)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                      title="Share Drill Link"
+                    >
+                      {copiedDrillShareId === activeDrill.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedDrillShareId === activeDrill.id ? 'Copied' : 'Share'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleOpenEditDrill(activeDrill)}
                       className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
                       title="Edit Drill"
@@ -3604,8 +3887,20 @@ export default function TrainingScreen({
           teamId={teamId}
           teamName={teamName}
           coachName={coachName}
+          authorUid={authorUid}
           players={players}
           drills={drills}
+          sharedDrills={sharedDrills}
+          onUpdateDrills={onUpdateDrills}
+          onOpenDrillInStudio={(drillId) =>
+            onUpdateTrainingState({
+              ...trainingState,
+              view: 'viewer',
+              activeId: drillId,
+              step: 0,
+            })
+          }
+          initialDynamicDrillId={runningFocusDrillId}
           trainingState={trainingState}
           trainingLogs={resolvedTrainingLogs}
           onSaveTrainingLogs={handleUpdateLogs}

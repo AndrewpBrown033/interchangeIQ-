@@ -19,6 +19,7 @@ import {
   normalizePlayers,
 } from './constants';
 import { sanitizeDrillList } from './utils/drillSerialization';
+import { fetchSharedDrillById } from './utils/sharedDrillsDb';
 import {
   DRILL_LIBRARY_VERSION,
   loadInitialTeamDrills,
@@ -165,6 +166,13 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
     loadLocalTrainingEvents(activeTeamId)
   );
   const [liveRecorderTrigger, setLiveRecorderTrigger] = useState<number>(0);
+  const [sharedDrillFocusId] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('sharedDrill');
+    } catch {
+      return null;
+    }
+  });
 
   // Quick Practice Timer modal & Lock Screen state
   const [showPracticeClock, setShowPracticeClock] = useState<boolean>(false);
@@ -456,6 +464,37 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
       localStorage.setItem('iiq_training_state', JSON.stringify(newState));
     } catch (_e) {}
   };
+
+  const handledSharedDrillRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sharedDrillFocusId) return;
+    const key = `${sharedDrillFocusId}:${currentUser?.uid || 'anon'}`;
+    if (handledSharedDrillRef.current === key) return;
+    handledSharedDrillRef.current = key;
+
+    let cancelled = false;
+    void fetchSharedDrillById(sharedDrillFocusId).then((fetched) => {
+      if (cancelled || !fetched) return;
+      if (!drills.some((d) => d.id === fetched.id)) {
+        handleUpdateDrills([...drills, fetched]);
+      }
+      const openInRunning =
+        Boolean(fetched.runningConfig) ||
+        /(beep|shuttle|running|sprint|conditioning|interval)/i.test(
+          `${fetched.cat} ${fetched.title}`
+        );
+      setShowWelcomeScreen(false);
+      handleUpdateTrainingState({
+        ...trainingState,
+        view: openInRunning ? 'running' : 'viewer',
+        activeId: fetched.id,
+        step: 0,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedDrillFocusId, currentUser?.uid]);
 
   // Save Live Training Session Logs
   const handleSaveTrainingLogs = (nextLogs: TrainingSessionLog[]) => {
@@ -1631,6 +1670,8 @@ export default function TrainingPlannerApp({ onSwitchApp }: TrainingPlannerAppPr
             }
             onBackToIphoneLive={isIPhone ? () => setIphoneMode('live') : undefined}
             iphoneHeaderSlot={iphoneHeaderSlot}
+            authorUid={currentUser?.uid}
+            initialSharedDrillId={sharedDrillFocusId}
           />
         )}
       </main>

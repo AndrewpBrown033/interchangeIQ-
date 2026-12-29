@@ -162,6 +162,66 @@ service cloud.firestore {
       }
     }
 
+    function isValidDrillId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSharedDrill(data) {
+      return data.keys().hasAll(['id', 'title', 'cat', 'mins', 'authorUid', 'visibility', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'title', 'cat', 'mins', 'players', 'overview', 'coachingNote',
+          'drillType', 'focusPoints', 'equipment', 'steps', 'diagram',
+          'runningConfig', 'authorUid', 'authorName', 'teamId', 'teamName',
+          'visibility', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.cat is string && data.cat.size() >= 1 && data.cat.size() <= 80
+        && data.mins is number && data.mins >= 1 && data.mins <= 180
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.visibility in ['shared', 'team']
+        && data.updatedAt is number
+        && (!('players' in data) || (data.players is string && data.players.size() <= 80))
+        && (!('overview' in data) || (data.overview is string && data.overview.size() <= 2000))
+        && (!('coachingNote' in data) || (data.coachingNote is string && data.coachingNote.size() <= 2000))
+        && (!('drillType' in data) || (data.drillType is string && data.drillType.size() <= 40))
+        && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120))
+        && (!('teamId' in data) || (data.teamId is string && data.teamId.size() <= 128))
+        && (!('teamName' in data) || (data.teamName is string && data.teamName.size() <= 120))
+        && (!('focusPoints' in data) || (data.focusPoints is list && data.focusPoints.size() <= 30))
+        && (!('equipment' in data) || (data.equipment is list && data.equipment.size() <= 30))
+        && (!('steps' in data) || (data.steps is list && data.steps.size() <= 40))
+        && (!('diagram' in data) || data.diagram == null || data.diagram is map)
+        && (!('runningConfig' in data) || data.runningConfig == null || data.runningConfig is map);
+    }
+
+    match /sharedDrills/{drillId} {
+      allow get: if isSignedIn() && (
+        resource.data.visibility == 'shared'
+        || resource.data.authorUid == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.visibility == 'shared'
+        || resource.data.authorUid == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isSignedIn()
+        && isValidDrillId(drillId)
+        && isValidSharedDrill(request.resource.data)
+        && request.resource.data.id == drillId
+        && request.resource.data.authorUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidDrillId(drillId)
+        && isValidSharedDrill(request.resource.data)
+        && request.resource.data.id == drillId
+        && (resource.data.authorUid == request.auth.uid || isAdmin())
+        && request.resource.data.authorUid == resource.data.authorUid;
+      allow delete: if isSignedIn()
+        && isValidDrillId(drillId)
+        && (resource.data.authorUid == request.auth.uid || isAdmin());
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -6,11 +6,15 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Database,
   Download,
+  ExternalLink,
   Flag,
   Footprints,
+  Globe,
   HeartPulse,
   Link2,
+  Lock,
   Minus,
   Pause,
   Play,
@@ -18,6 +22,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Share2,
   SkipForward,
   Square,
   Trash2,
@@ -26,6 +31,7 @@ import {
   Volume2,
   VolumeX,
   Watch,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -36,6 +42,7 @@ import {
 } from '../data/aflSpeedDrills';
 import SpeedDrillAnimation from './SpeedDrillAnimation';
 import WeeklyProgressCharts from './WeeklyProgressCharts';
+import BeepTestRunner from './BeepTestRunner';
 import type {
   Drill,
   Player,
@@ -90,12 +97,25 @@ import {
   type HeartRateSample,
 } from '../utils/heartRateSession';
 
+import { DEFAULT_DRILLS } from '../constants';
+import {
+  buildSharedDrillUrl,
+  deleteDrillFromSharedDatabase,
+  saveDrillToSharedDatabase,
+  syncDrillsCatalogToSharedDatabase,
+} from '../utils/sharedDrillsDb';
+
 interface RunningSessionViewProps {
   teamId?: string;
   teamName?: string;
   coachName?: string;
+  authorUid?: string;
   players?: Player[];
   drills?: Drill[];
+  sharedDrills?: Drill[];
+  onUpdateDrills?: (nextDrills: Drill[]) => void;
+  onOpenDrillInStudio?: (drillId: string) => void;
+  initialDynamicDrillId?: string | null;
   trainingState?: TrainingState;
   trainingLogs?: TrainingSessionLog[];
   onSaveTrainingLogs?: (nextLogs: TrainingSessionLog[]) => void;
@@ -150,8 +170,13 @@ export default function RunningSessionView({
   teamId,
   teamName,
   coachName,
+  authorUid,
   players = [],
   drills = [],
+  sharedDrills = [],
+  onUpdateDrills,
+  onOpenDrillInStudio,
+  initialDynamicDrillId,
   trainingState,
   trainingLogs = [],
   onSaveTrainingLogs,
@@ -263,9 +288,34 @@ export default function RunningSessionView({
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
   const [copiedRecipe, setCopiedRecipe] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'timer' | 'speed_drills'>('speed_drills');
+  const [viewMode, setViewMode] = useState<'timer' | 'speed_drills' | 'beep_test' | 'custom_drill'>('speed_drills');
   const [speedCategoryFilter, setSpeedCategoryFilter] = useState<'All' | AflSpeedCategory>('All');
   const [selectedSpeedDrillId, setSelectedSpeedDrillId] = useState<string>(AFL_SPEED_DRILLS[0].id);
+  const [selectedDynamicDrillId, setSelectedDynamicDrillId] = useState<string | null>(
+    initialDynamicDrillId || null
+  );
+  const [showCreateDrillModal, setShowCreateDrillModal] = useState<boolean>(false);
+  const [syncingSharedDb, setSyncingSharedDb] = useState<boolean>(false);
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
+  const [savingNewDrill, setSavingNewDrill] = useState<boolean>(false);
+
+  // Create Running/Field Drill Form State
+  const [newDrillTitle, setNewDrillTitle] = useState<string>('');
+  const [newDrillCat, setNewDrillCat] = useState<string>('Conditioning');
+  const [newDrillMins, setNewDrillMins] = useState<number>(12);
+  const [newDrillPlayers, setNewDrillPlayers] = useState<string>('Squad');
+  const [newDrillOverview, setNewDrillOverview] = useState<string>('');
+  const [newDrillCoachingNote, setNewDrillCoachingNote] = useState<string>('');
+  const [newDrillInstructions, setNewDrillInstructions] = useState<string>(
+    'Setup: Mark cones at target shuttle distance.\nExecution: Maintain consistent tempo through each rep.'
+  );
+  const [newDrillUseTimer, setNewDrillUseTimer] = useState<boolean>(true);
+  const [newDrillWorkSec, setNewDrillWorkSec] = useState<number>(45);
+  const [newDrillRestSec, setNewDrillRestSec] = useState<number>(30);
+  const [newDrillRounds, setNewDrillRounds] = useState<number>(8);
+  const [newDrillDistanceM, setNewDrillDistanceM] = useState<number>(100);
+  const [newDrillShareDb, setNewDrillShareDb] = useState<boolean>(true);
+  const [newDrillFormError, setNewDrillFormError] = useState<string>('');
 
   // Heart Rate Monitoring State (Watch HealthKit + Web BLE + Manual BPM)
   const [hrSamples, setHrSamples] = useState<HeartRateSample[]>([]);
@@ -1133,7 +1183,55 @@ export default function RunningSessionView({
       updatedAt: Date.now(),
     };
     persistWorkouts([created, ...workouts], id);
-    showToast(`Created "${nextTitle}"`);
+
+    // Also persist as a shareable Drill so it dynamically appears in the Beep Test chip strip & Firestore database
+    const linkedDrill: Drill = {
+      id,
+      title: nextTitle,
+      cat: 'Running',
+      mins: Math.max(
+        5,
+        Math.round(((draft.rounds * (draft.workSeconds + draft.recoverySeconds)) + 120) / 60)
+      ),
+      players: 'Squad',
+      overview:
+        draft.notes?.trim() ||
+        `${draft.rounds} rounds of ${formatMinSec(draft.workSeconds)} work / ${formatMinSec(draft.recoverySeconds)} recovery (${draft.activityType}).`,
+      coachingNote: `${draft.workLabel || 'Shuttle Cap'} · Synced to Apple Watch`,
+      steps: [
+        ['Setup', `Mark shuttle corridor and sync ${draft.activityType} interval timer.`],
+        [
+          'Intervals',
+          `Complete ${draft.rounds} rounds of ${formatMinSec(draft.workSeconds)} work with ${formatMinSec(draft.recoverySeconds)} rest.`,
+        ],
+      ],
+      runningConfig: {
+        activityType: draft.activityType,
+        workSeconds: draft.workSeconds,
+        recoverySeconds: draft.recoverySeconds,
+        rounds: draft.rounds,
+        warmupSeconds: draft.warmup === 'time' ? draft.warmupSeconds : undefined,
+        cooldownSeconds: draft.cooldown === 'time' ? draft.cooldownSeconds : undefined,
+      },
+      authorUid,
+      authorName: coachName || 'Coach',
+      teamId,
+      teamName,
+      visibility: 'shared',
+      updatedAt: Date.now(),
+    };
+
+    if (onUpdateDrills && !drills.some((d) => d.id === linkedDrill.id)) {
+      onUpdateDrills([...drills, linkedDrill]);
+    }
+    void saveDrillToSharedDatabase(linkedDrill, {
+      authorUid,
+      authorName: coachName,
+      teamId,
+      teamName,
+    });
+
+    showToast(`Created "${nextTitle}" & saved to shared database`);
   };
 
   const handleDeleteWorkout = (id: string) => {
@@ -1380,57 +1478,425 @@ export default function RunningSessionView({
     'Repeat Speed',
   ];
 
+  const defaultDrillIds = useMemo(() => new Set(DEFAULT_DRILLS.map((d) => d.id)), []);
+
+  // Merge team drills + Firestore sharedDrills to power the dynamic chip strip beside Beep Test
+  const dynamicChipDrills = useMemo(() => {
+    const map = new Map<string, { drill: Drill; inTeamLibrary: boolean }>();
+    for (const d of drills) {
+      const isCustom = !defaultDrillIds.has(d.id);
+      const isRunningRelated =
+        Boolean(d.runningConfig) ||
+        /(beep|shuttle|running|sprint|conditioning|interval|speed)/i.test(`${d.cat} ${d.title}`);
+      if (isCustom || isRunningRelated) {
+        map.set(d.id, { drill: d, inTeamLibrary: true });
+      }
+    }
+    for (const sd of sharedDrills) {
+      if (!map.has(sd.id)) {
+        const isCustom = !defaultDrillIds.has(sd.id);
+        const isRunningRelated =
+          Boolean(sd.runningConfig) ||
+          /(beep|shuttle|running|sprint|conditioning|interval|speed)/i.test(`${sd.cat} ${sd.title}`);
+        if (isCustom || isRunningRelated) {
+          map.set(sd.id, { drill: sd, inTeamLibrary: false });
+        }
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => (b.drill.updatedAt || 0) - (a.drill.updatedAt || 0)
+    );
+  }, [drills, sharedDrills, defaultDrillIds]);
+
+  const selectedDynamicDrillEntry = useMemo(
+    () =>
+      dynamicChipDrills.find((item) => item.drill.id === selectedDynamicDrillId) ||
+      dynamicChipDrills[0] ||
+      null,
+    [dynamicChipDrills, selectedDynamicDrillId]
+  );
+
+  // Respect incoming deep-link or studio jump to a specific dynamic drill
+  useEffect(() => {
+    if (!initialDynamicDrillId) return;
+    setSelectedDynamicDrillId(initialDynamicDrillId);
+    setViewMode('custom_drill');
+  }, [initialDynamicDrillId]);
+
+  const handleOpenCreateDrillModal = () => {
+    setNewDrillTitle('');
+    setNewDrillCat('Conditioning');
+    setNewDrillMins(12);
+    setNewDrillPlayers('Squad');
+    setNewDrillOverview('');
+    setNewDrillCoachingNote('');
+    setNewDrillInstructions(
+      'Setup: Mark cones at target shuttle distance.\nExecution: Maintain consistent tempo through each rep.'
+    );
+    setNewDrillUseTimer(true);
+    setNewDrillWorkSec(45);
+    setNewDrillRestSec(30);
+    setNewDrillRounds(8);
+    setNewDrillDistanceM(100);
+    setNewDrillShareDb(true);
+    setNewDrillFormError('');
+    setShowCreateDrillModal(true);
+  };
+
+  const handleCreateDynamicDrill = async () => {
+    const cleanTitle = newDrillTitle.trim();
+    if (!cleanTitle) {
+      setNewDrillFormError('Enter a drill name.');
+      return;
+    }
+    setSavingNewDrill(true);
+    setNewDrillFormError('');
+    try {
+      const id = `run-drill-${Date.now()}`;
+      const parsedSteps: [string, string][] = newDrillInstructions
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line, idx) => {
+          const colonIdx = line.indexOf(':');
+          if (colonIdx > 1 && colonIdx < 28) {
+            return [line.slice(0, colonIdx).trim(), line.slice(colonIdx + 1).trim() || line];
+          }
+          return [`Step ${idx + 1}`, line];
+        });
+
+      const created: Drill = {
+        id,
+        title: cleanTitle,
+        cat: newDrillCat.trim() || 'Conditioning',
+        mins: Math.max(1, Math.min(120, Number(newDrillMins) || 10)),
+        players: newDrillPlayers.trim() || 'Squad',
+        overview:
+          newDrillOverview.trim() ||
+          `${cleanTitle} (${newDrillUseTimer ? `${newDrillRounds}x ${newDrillWorkSec}s/${newDrillRestSec}s` : `${newDrillMins}m`}).`,
+        coachingNote: newDrillCoachingNote.trim() || undefined,
+        steps:
+          parsedSteps.length > 0
+            ? parsedSteps
+            : [
+                ['Setup', `Set markers across ${newDrillDistanceM}m.`],
+                ['Execution', 'Execute efforts with clean running form and controlled recovery.'],
+              ],
+        runningConfig: newDrillUseTimer
+          ? {
+              activityType: 'HIIT',
+              workSeconds: Math.max(5, Number(newDrillWorkSec) || 45),
+              recoverySeconds: Math.max(5, Number(newDrillRestSec) || 30),
+              rounds: Math.max(1, Math.min(40, Number(newDrillRounds) || 8)),
+              distanceMeters: Math.max(5, Number(newDrillDistanceM) || 100),
+            }
+          : undefined,
+        diagram: {
+          surface: 'aussie',
+          fieldView: 'centre_square',
+          dimensions: {
+            lengthM: Math.max(15, Math.min(160, Number(newDrillDistanceM) || 40)),
+            widthM: 25,
+            fieldView: 'centre_square',
+            showDimensionLines: true,
+          },
+          players: [
+            { label: 'A', x: 250, y: 280 },
+            { label: 'B', x: 650, y: 280 },
+          ],
+          arrows: [{ path: 'M 250 280 L 650 280', color: '#10B981' }],
+          ballPositions: [{ x: 250, y: 280 }],
+        },
+        authorUid,
+        authorName: coachName || 'Coach',
+        teamId,
+        teamName,
+        visibility: newDrillShareDb ? 'shared' : 'team',
+        updatedAt: Date.now(),
+      };
+
+      const saved = await saveDrillToSharedDatabase(created, {
+        authorUid,
+        authorName: coachName,
+        teamId,
+        teamName,
+      });
+
+      if (onUpdateDrills) {
+        onUpdateDrills([...drills, saved]);
+      }
+
+      if (saved.runningConfig) {
+        const tpl: RunningWorkoutTemplate = {
+          id: saved.id,
+          title: saved.title,
+          activityType: saved.runningConfig.activityType,
+          warmup: 'open',
+          workGoalType: 'time',
+          workSeconds: saved.runningConfig.workSeconds,
+          workLabel: saved.runningConfig.distanceMeters
+            ? `${saved.runningConfig.distanceMeters}m Shuttle`
+            : 'Work Effort',
+          recoveryGoalType: 'time',
+          recoverySeconds: saved.runningConfig.recoverySeconds,
+          recoveryLabel: 'Recovery',
+          rounds: saved.runningConfig.rounds,
+          cooldown: 'open',
+          notes: saved.overview,
+          isDefault: false,
+          updatedAt: Date.now(),
+        };
+        persistWorkouts([tpl, ...workouts.filter((w) => w.id !== tpl.id)], tpl.id);
+      }
+
+      setSelectedDynamicDrillId(saved.id);
+      setViewMode('custom_drill');
+      setShowCreateDrillModal(false);
+      showToast(
+        newDrillShareDb
+          ? `Created "${saved.title}" & saved to Shared Drills DB`
+          : `Created "${saved.title}" in team library`
+      );
+    } finally {
+      setSavingNewDrill(false);
+    }
+  };
+
+  const handleLoadDrillIntoIntervalTimer = (drill: Drill) => {
+    if (isRunning) {
+      showToast('Pause the active timer before loading another drill');
+      return;
+    }
+    const cfg = drill.runningConfig;
+    const tpl: RunningWorkoutTemplate = {
+      id: `drill-tpl-${drill.id}`,
+      title: drill.title,
+      activityType: cfg?.activityType || 'HIIT',
+      warmup: cfg?.warmupSeconds ? 'time' : 'open',
+      warmupSeconds: cfg?.warmupSeconds,
+      workGoalType: 'time',
+      workSeconds: cfg?.workSeconds || 45,
+      workLabel: cfg?.distanceMeters ? `${cfg.distanceMeters}m Effort` : 'Effort',
+      recoveryGoalType: 'time',
+      recoverySeconds: cfg?.recoverySeconds || 30,
+      recoveryLabel: 'Rest',
+      rounds: cfg?.rounds || 8,
+      cooldown: cfg?.cooldownSeconds ? 'time' : 'open',
+      cooldownSeconds: cfg?.cooldownSeconds,
+      notes: drill.overview,
+      isDefault: false,
+      updatedAt: Date.now(),
+    };
+    const nextList = [tpl, ...workouts.filter((w) => w.id !== tpl.id)];
+    persistWorkouts(nextList, tpl.id);
+    setDraft(tpl);
+    setSessionActive(false);
+    setCompletedSession(false);
+    setStepIndex(0);
+    setShuttleLogs([]);
+    targetEndMsRef.current = null;
+    openStartMsRef.current = null;
+    setViewMode('timer');
+    showToast(`Loaded "${drill.title}" into interval timer`);
+  };
+
+  const handleCopyShareLink = async (drill: Drill) => {
+    try {
+      const saved = await saveDrillToSharedDatabase(
+        { ...drill, visibility: 'shared' },
+        { authorUid, authorName: coachName, teamId, teamName }
+      );
+      if (onUpdateDrills && drills.some((d) => d.id === saved.id)) {
+        onUpdateDrills(drills.map((d) => (d.id === saved.id ? { ...d, visibility: 'shared' } : d)));
+      }
+      await navigator.clipboard.writeText(buildSharedDrillUrl(saved.id));
+      setCopiedShareId(saved.id);
+      window.setTimeout(() => setCopiedShareId((cur) => (cur === saved.id ? null : cur)), 2400);
+      showToast(`Share link copied for "${saved.title}"`);
+    } catch {
+      showToast('Could not copy share link in this browser');
+    }
+  };
+
+  const handleImportSharedDrill = async (drill: Drill) => {
+    if (!onUpdateDrills) return;
+    if (drills.some((d) => d.id === drill.id)) {
+      showToast(`"${drill.title}" is already in your team drills`);
+      return;
+    }
+    onUpdateDrills([...drills, drill]);
+    showToast(`Added "${drill.title}" to your team drills`);
+  };
+
+  const handleToggleDrillVisibility = async (drill: Drill) => {
+    const nextVis: 'shared' | 'team' = drill.visibility === 'shared' ? 'team' : 'shared';
+    const nextDrill: Drill = { ...drill, visibility: nextVis, updatedAt: Date.now() };
+    await saveDrillToSharedDatabase(nextDrill, {
+      authorUid,
+      authorName: coachName,
+      teamId,
+      teamName,
+    });
+    if (onUpdateDrills && drills.some((d) => d.id === drill.id)) {
+      onUpdateDrills(drills.map((d) => (d.id === drill.id ? nextDrill : d)));
+    }
+    showToast(
+      nextVis === 'shared'
+        ? `"${drill.title}" is now public in Shared Drills DB`
+        : `"${drill.title}" set to Team Only`
+    );
+  };
+
+  const handleDeleteCustomChipDrill = async (drill: Drill) => {
+    if (defaultDrillIds.has(drill.id)) {
+      showToast('Built-in AFL drills cannot be deleted');
+      return;
+    }
+    if (onUpdateDrills) {
+      onUpdateDrills(drills.filter((d) => d.id !== drill.id));
+    }
+    await deleteDrillFromSharedDatabase(drill.id);
+    setSelectedDynamicDrillId(null);
+    setViewMode('speed_drills');
+    showToast(`Deleted "${drill.title}"`);
+  };
+
+  const handleSyncAllDrillsToSharedDb = async () => {
+    setSyncingSharedDb(true);
+    try {
+      const { syncedCount } = await syncDrillsCatalogToSharedDatabase(drills, {
+        authorUid,
+        authorName: coachName,
+        teamId,
+        teamName,
+      });
+      showToast(`Synced ${syncedCount} drills to Shared Drills Database`);
+    } finally {
+      setSyncingSharedDb(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Top Mode Bar: 10 Animated Speed Drills vs Live Shuttle Interval Timer vs Week-on-Week Graphs */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto max-w-full">
-          <button
-            type="button"
-            onClick={() => setViewMode('speed_drills')}
-            className={`px-4 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
-              viewMode === 'speed_drills'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:text-slate-950'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            <span>AFL Speed &amp; Explosive Drills (10)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('timer')}
-            className={`px-4 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
-              viewMode === 'timer'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:text-slate-950'
-            }`}
-          >
-            <Watch className="w-3.5 h-3.5" />
-            <span>Watch Interval Timer ({workouts.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              document
-                .getElementById('week-on-week-progress')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
-            className="px-4 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 text-slate-700 hover:text-slate-950 hover:bg-white/70"
-          >
-            <TrendingUp className="w-3.5 h-3.5 text-rose-600" />
-            <span>Week-on-Week Graphs</span>
-          </button>
+      {/* Top Dynamic Mode Bar: Speed Drills, Watch Timer, Beep Test, + Custom/Shared Drill Chips */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto max-w-full">
+            <button
+              type="button"
+              onClick={() => setViewMode('speed_drills')}
+              className={`px-3.5 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'speed_drills'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>AFL Speed &amp; Explosive Drills (10)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('timer')}
+              className={`px-3.5 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'timer'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950'
+              }`}
+            >
+              <Watch className="w-3.5 h-3.5" />
+              <span>Watch Interval Timer ({workouts.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('beep_test')}
+              className={`px-3.5 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'beep_test'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:text-slate-950'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Beep Test (20m)</span>
+            </button>
+
+            {/* Dynamic Chips for Created & Shared Database Drills */}
+            {dynamicChipDrills.map(({ drill, inTeamLibrary }) => {
+              const isSelected =
+                viewMode === 'custom_drill' && selectedDynamicDrillEntry?.drill.id === drill.id;
+              return (
+                <button
+                  key={drill.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDynamicDrillId(drill.id);
+                    setViewMode('custom_drill');
+                  }}
+                  title={
+                    inTeamLibrary
+                      ? `${drill.title} (${drill.cat})`
+                      : `${drill.title} · Shared in Club DB`
+                  }
+                  className={`px-3.5 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    isSelected
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-white/80 text-slate-800 hover:bg-white'
+                  }`}
+                >
+                  {drill.visibility === 'shared' ? (
+                    <Globe
+                      className={`w-3.5 h-3.5 ${isSelected ? 'text-emerald-400' : 'text-emerald-600'}`}
+                    />
+                  ) : (
+                    <Footprints className="w-3.5 h-3.5" />
+                  )}
+                  <span className="max-w-[170px] truncate">{drill.title}</span>
+                  {!inTeamLibrary && (
+                    <span className="text-[10px] font-bold opacity-75">DB</span>
+                  )}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={handleOpenCreateDrillModal}
+              className="px-3.5 min-h-[40px] rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Drill</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              disabled={syncingSharedDb}
+              onClick={() => void handleSyncAllDrillsToSharedDb()}
+              className="px-3 min-h-[38px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              title="Publish all team drills to Firestore Shared Drills Database"
+            >
+              <Database className={`w-3.5 h-3.5 text-emerald-700 ${syncingSharedDb ? 'animate-pulse' : ''}`} />
+              <span>
+                {syncingSharedDb
+                  ? 'Syncing DB...'
+                  : `Shared DB (${sharedDrills.length || drills.length})`}
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600 font-medium">
+        <div className="flex items-center justify-between gap-3 text-xs text-slate-600 font-medium">
           {savedNotice ? (
             <span className="font-bold text-emerald-700">{savedNotice}</span>
           ) : (
             <span>
               {viewMode === 'speed_drills'
                 ? 'Animated 10-drill sprint & explosive work catalog · 1-click load to Watch timer'
-                : 'Live time-capped shuttle runner synced to Apple Watch'}
+                : viewMode === 'beep_test'
+                  ? '20m Multi-Stage Fitness Test with audible shuttle beeps, voice levels & setup guide'
+                  : viewMode === 'custom_drill'
+                    ? 'Custom & shared database drill · load into Watch interval timer or share link with coaches'
+                    : 'Live time-capped shuttle runner synced to Apple Watch'}
             </span>
           )}
         </div>
@@ -1636,7 +2102,191 @@ export default function RunningSessionView({
         </div>
       </section>
 
-      {viewMode === 'speed_drills' ? (
+      {viewMode === 'custom_drill' && selectedDynamicDrillEntry ? (
+        <section className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-5">
+          {(() => {
+            const activeCustom = selectedDynamicDrillEntry.drill;
+            const inTeam = selectedDynamicDrillEntry.inTeamLibrary;
+            const isSharedPublic = activeCustom.visibility !== 'team';
+            const isDefaultBuiltIn = defaultDrillIds.has(activeCustom.id);
+            return (
+              <>
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 flex-wrap">
+                      <span className="uppercase tracking-wider font-extrabold text-emerald-700">
+                        {activeCustom.cat}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{activeCustom.mins}m</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{activeCustom.players}</span>
+                      {activeCustom.authorName && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            By {activeCustom.authorName}
+                            {activeCustom.teamName ? ` (${activeCustom.teamName})` : ''}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                      {activeCustom.title}
+                    </h2>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleLoadDrillIntoIntervalTimer(activeCustom)}
+                      className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Load Into Timer</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyShareLink(activeCustom)}
+                      className="min-h-[42px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedShareId === activeCustom.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedShareId === activeCustom.id ? 'Link Copied' : 'Share Link'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleDrillVisibility(activeCustom)}
+                      className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        isSharedPublic
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {isSharedPublic ? (
+                        <Globe className="w-3.5 h-3.5" />
+                      ) : (
+                        <Lock className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isSharedPublic ? 'Shared in DB' : 'Team Only'}</span>
+                    </button>
+
+                    {!inTeam && onUpdateDrills && (
+                      <button
+                        type="button"
+                        onClick={() => void handleImportSharedDrill(activeCustom)}
+                        className="min-h-[42px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Add to Team</span>
+                      </button>
+                    )}
+
+                    {inTeam && onOpenDrillInStudio && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDrillInStudio(activeCustom.id)}
+                        className="min-h-[42px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open in Studio</span>
+                      </button>
+                    )}
+
+                    {!isDefaultBuiltIn && inTeam && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteCustomChipDrill(activeCustom)}
+                        title="Delete Custom Drill"
+                        className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-700 text-slate-500 flex items-center justify-center transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-700 leading-relaxed">{activeCustom.overview}</p>
+
+                {activeCustom.runningConfig && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                      <div className="text-xs text-slate-500 font-semibold">Work Effort</div>
+                      <div className="font-mono tabular-nums text-sm font-extrabold text-emerald-700 mt-0.5">
+                        {formatMinSec(activeCustom.runningConfig.workSeconds)}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                      <div className="text-xs text-slate-500 font-semibold">Recovery</div>
+                      <div className="font-mono tabular-nums text-sm font-extrabold text-amber-700 mt-0.5">
+                        {formatMinSec(activeCustom.runningConfig.recoverySeconds)}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                      <div className="text-xs text-slate-500 font-semibold">Rounds</div>
+                      <div className="font-mono tabular-nums text-sm font-extrabold text-slate-900 mt-0.5">
+                        {activeCustom.runningConfig.rounds} rounds
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                      <div className="text-xs text-slate-500 font-semibold">Distance</div>
+                      <div className="font-mono tabular-nums text-sm font-extrabold text-slate-900 mt-0.5">
+                        {activeCustom.runningConfig.distanceMeters
+                          ? `${activeCustom.runningConfig.distanceMeters}m`
+                          : activeCustom.runningConfig.activityType}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeCustom.steps && activeCustom.steps.length > 0 && (
+                  <div className="border-t border-slate-100 pt-4 space-y-2.5">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                      Setup &amp; Instructions
+                    </h3>
+                    <ol className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
+                      {activeCustom.steps.map(([stepTitle, stepBody], idx) => (
+                        <li key={idx} className="px-4 py-3 text-xs leading-relaxed bg-white">
+                          <span className="font-mono tabular-nums font-extrabold text-slate-400 mr-2">
+                            {String(idx + 1).padStart(2, '0')}.
+                          </span>
+                          <span className="font-extrabold text-slate-900">{stepTitle}:</span>{' '}
+                          <span className="text-slate-700">{stepBody}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {activeCustom.coachingNote && (
+                  <div className="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-700">
+                    <span className="font-extrabold text-slate-900">Coach Note:</span>{' '}
+                    {activeCustom.coachingNote}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </section>
+      ) : viewMode === 'beep_test' ? (
+        <BeepTestRunner
+          players={players}
+          connectedPlayer={connectedPlayer}
+          teamId={teamId}
+          teamName={teamName}
+          coachName={coachName}
+          planId={connectedPlan.id}
+          planName={connectedPlan.name}
+          trainingLogs={trainingLogs}
+          onSaveTrainingLogs={onSaveTrainingLogs}
+          onNotify={showToast}
+        />
+      ) : viewMode === 'speed_drills' ? (
         <div className="space-y-5">
           {/* Category Filter Bar */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -2590,6 +3240,208 @@ export default function RunningSessionView({
             </div>
           )}
         </section>
+      )}
+
+      {/* Create Running / Conditioning / Beep Drill Modal (adds dynamic chip + saves to Shared DB) */}
+      {showCreateDrillModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">Create Running or Field Drill</h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Appears immediately as a chip next to Beep Test (20m) and saves to the Shared Drills Database.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateDrillModal(false)}
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {newDrillFormError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+                {newDrillFormError}
+              </div>
+            )}
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Drill Name *</label>
+                <input
+                  type="text"
+                  value={newDrillTitle}
+                  onChange={(e) => setNewDrillTitle(e.target.value)}
+                  placeholder="e.g. Yo-Yo IR1 Shuttle or 150m Repeat Sprints"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Category</label>
+                  <select
+                    value={newDrillCat}
+                    onChange={(e) => setNewDrillCat(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                  >
+                    <option value="Conditioning">Conditioning</option>
+                    <option value="Beep Test">Beep Test</option>
+                    <option value="Speed">Speed</option>
+                    <option value="Running">Running</option>
+                    <option value="Agility">Agility</option>
+                    <option value="Match Play">Match Play</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Duration (mins)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={newDrillMins}
+                    onChange={(e) => setNewDrillMins(parseInt(e.target.value, 10) || 10)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Squad / Setup</label>
+                  <input
+                    type="text"
+                    value={newDrillPlayers}
+                    onChange={(e) => setNewDrillPlayers(e.target.value)}
+                    placeholder="Squad / Pairs"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+                <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newDrillUseTimer}
+                    onChange={(e) => setNewDrillUseTimer(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Include Interval Timer Preset (syncs with Watch Interval Timer)</span>
+                </label>
+
+                {newDrillUseTimer && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">Work (sec)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={600}
+                        value={newDrillWorkSec}
+                        onChange={(e) => setNewDrillWorkSec(parseInt(e.target.value, 10) || 45)}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg bg-white border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">Rest (sec)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={300}
+                        value={newDrillRestSec}
+                        onChange={(e) => setNewDrillRestSec(parseInt(e.target.value, 10) || 30)}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg bg-white border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">Rounds</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={40}
+                        value={newDrillRounds}
+                        onChange={(e) => setNewDrillRounds(parseInt(e.target.value, 10) || 8)}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg bg-white border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">Distance (m)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={2000}
+                        value={newDrillDistanceM}
+                        onChange={(e) => setNewDrillDistanceM(parseInt(e.target.value, 10) || 100)}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg bg-white border border-slate-200 text-xs font-mono tabular-nums font-bold text-slate-900"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Overview</label>
+                <textarea
+                  rows={2}
+                  value={newDrillOverview}
+                  onChange={(e) => setNewDrillOverview(e.target.value)}
+                  placeholder="Describe purpose, pacing targets, and group rotation..."
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Setup &amp; Instructions (one step per line)
+                </label>
+                <textarea
+                  rows={3}
+                  value={newDrillInstructions}
+                  onChange={(e) => setNewDrillInstructions(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900"
+                />
+              </div>
+
+              <label className="flex items-center justify-between gap-3 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 cursor-pointer">
+                <div>
+                  <div className="text-xs font-extrabold text-emerald-950">
+                    Save &amp; Share in Drills Database
+                  </div>
+                  <div className="text-[11px] text-emerald-800">
+                    Makes this drill available across coaches and shareable via link.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={newDrillShareDb}
+                  onChange={(e) => setNewDrillShareDb(e.target.checked)}
+                  className="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowCreateDrillModal(false)}
+                className="min-h-[40px] px-4 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingNewDrill}
+                onClick={() => void handleCreateDynamicDrill()}
+                className="min-h-[40px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{savingNewDrill ? 'Saving...' : 'Create Drill & Add Chip'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
