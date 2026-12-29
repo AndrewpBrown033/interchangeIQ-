@@ -21,11 +21,10 @@ import SquadLoadMatrixCard from './SquadLoadMatrixCard';
 import { SOLO_8WK_PLAN, SOLO_8WK_PLAN_ID } from '../data/soloTrainingPlan';
 import { mergeRegeneratedTeamDrills } from '../utils/drillMigration';
 import { filterDrills } from '../utils/drillSearch';
+import SimplePlanBuilder from './SimplePlanBuilder';
 import {
   addDrillToPlanList,
   removeDrillAtIndexFromPlanList,
-  renamePlanInList,
-  reorderDrillInPlanList,
 } from '../utils/planEditorHelpers';
 import { isIPhoneDevice } from '../utils/deviceDetection';
 import { formatEventDateLabel, formatTime12h, getTodayDateStr, getUpcomingTrainingEvents } from '../utils/trainingEvents';
@@ -43,7 +42,6 @@ import {
   Play,
   Pause,
   Library,
-  FolderHeart,
   Plus,
   Trash,
   ArrowLeft,
@@ -73,8 +71,6 @@ import {
   Compass,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  ChevronDown,
   Dumbbell,
   CalendarDays,
   SlidersHorizontal,
@@ -178,8 +174,6 @@ export default function TrainingScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [studioSearchQuery, setStudioSearchQuery] = useState('');
   const [studioLibCat, setStudioLibCat] = useState<string>('All');
-  const [planDrillSearchQuery, setPlanDrillSearchQuery] = useState<string>('');
-  const [planDrillCat, setPlanDrillCat] = useState<string>('All');
   const [timelineSectionTab, setTimelineSectionTab] = useState<'all' | 'load' | 'schedule'>('all');
   const [animSpeed, setAnimSpeed] = useState<number>(1);
   const [regeneratedBanner, setRegeneratedBanner] = useState<boolean>(false);
@@ -191,10 +185,7 @@ export default function TrainingScreen({
   const effectiveIphoneMode: 'live' | 'plan' | 'desktop' =
     iphoneFocusMode ?? internalIphoneMode;
 
-  const [isCreatingPlanInline, setIsCreatingPlanInline] = useState(false);
-  const [newPlanNameInput, setNewPlanNameInput] = useState('');
-  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
-  const [editingPlanNameInput, setEditingPlanNameInput] = useState<string>('');
+  const [isCreatingNewPlan, setIsCreatingNewPlan] = useState(false);
 
   // Live Coach Field Recorder modal state
   const [showLiveRecorder, setShowLiveRecorder] = useState<boolean>(false);
@@ -891,11 +882,6 @@ export default function TrainingScreen({
     category: studioLibCat,
   });
 
-  const planSearchDrills = filterDrills(drills, {
-    query: planDrillSearchQuery,
-    category: planDrillCat,
-  });
-
   const studioPlanDrills = activePlan
     ? activePlan.drills
         .map((id, planIdx) => {
@@ -1327,70 +1313,48 @@ export default function TrainingScreen({
     });
   };
 
-  const handleRemoveFromPlan = (index: number) => {
-    const targetPlanId = activePlan?.id || trainingState.activePlanId;
-    if (!targetPlanId) return;
-    const updatedPlans = removeDrillAtIndexFromPlanList(
-      trainingState.plans,
-      targetPlanId,
-      index
-    );
-    onUpdateTrainingState({
-      ...trainingState,
-      plans: updatedPlans,
-    });
-  };
+  const handleSaveSimplePlan = (payload: {
+    id?: string;
+    name: string;
+    date: string;
+    targetMins: number;
+    drills: string[];
+  }): string => {
+    const existing = payload.id
+      ? trainingState.plans.find((p) => p.id === payload.id)
+      : undefined;
 
-  const handleMoveDrillInPlan = (fromIndex: number, toIndex: number) => {
-    const targetPlanId = activePlan?.id || trainingState.activePlanId;
-    if (!targetPlanId) return;
-    const updatedPlans = reorderDrillInPlanList(
-      trainingState.plans,
-      targetPlanId,
-      fromIndex,
-      toIndex
-    );
-    onUpdateTrainingState({
-      ...trainingState,
-      plans: updatedPlans,
-    });
-  };
+    if (existing) {
+      const updatedPlans = trainingState.plans.map((p) =>
+        p.id === existing.id
+          ? {
+              ...p,
+              name: payload.name,
+              date: payload.date,
+              targetMins: payload.targetMins,
+              drills: payload.drills,
+            }
+          : p
+      );
+      onUpdateTrainingState({
+        ...trainingState,
+        plans: updatedPlans,
+        activePlanId: existing.id,
+      });
+      setIsCreatingNewPlan(false);
+      return existing.id;
+    }
 
-  const handleStartRenamePlan = (plan: { id: string; name: string }, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setEditingPlanId(plan.id);
-    setEditingPlanNameInput(plan.name);
-  };
-
-  const handleConfirmRenamePlan = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!editingPlanId) return;
-    const updatedPlans = renamePlanInList(
-      trainingState.plans,
-      editingPlanId,
-      editingPlanNameInput
-    );
-    onUpdateTrainingState({
-      ...trainingState,
-      plans: updatedPlans,
-    });
-    setEditingPlanId(null);
-    setEditingPlanNameInput('');
-  };
-
-  const handleCreatePlan = () => {
-    setNewPlanNameInput(`Session Plan ${trainingState.plans.length + 1}`);
-    setIsCreatingPlanInline(true);
-  };
-
-  const handleConfirmCreatePlan = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const trimmed = newPlanNameInput.trim();
-    if (!trimmed) return;
     const newPlanId = `tp-${Date.now()}`;
     const newPlans = [
       ...trainingState.plans,
-      { id: newPlanId, name: trimmed, drills: [] },
+      {
+        id: newPlanId,
+        name: payload.name,
+        date: payload.date,
+        targetMins: payload.targetMins,
+        drills: payload.drills,
+      },
     ];
     onUpdateTrainingState({
       ...trainingState,
@@ -1398,8 +1362,8 @@ export default function TrainingScreen({
       activePlanId: newPlanId,
       view: 'plans',
     });
-    setIsCreatingPlanInline(false);
-    setNewPlanNameInput('');
+    setIsCreatingNewPlan(false);
+    return newPlanId;
   };
 
   const handleDeletePlan = (planId: string, e: React.MouseEvent) => {
@@ -3463,95 +3427,32 @@ export default function TrainingScreen({
         </div>
       )}
 
-      {/* VIEW 3: SESSION PLANS (Guided 3-Step Workspace: 1. Select/Create Plan -> 2. Edit/Reorder Plan -> 3. Search & Add Drills Inline) */}
+      {/* VIEW 3: SESSION PLANS (Simple Plan Builder: New plan -> Add drills -> Plan ready) */}
       {trainingState.view === 'plans' && (
         <div className="space-y-6">
-          {/* Guided 3-Step Plan Builder Bar */}
-          <div className="bg-white px-5 py-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
-                <span className="w-5 h-5 rounded-full bg-slate-900 text-amber-300 text-[11px] font-black inline-flex items-center justify-center">1</span>
-                <span>Select or create a plan</span>
-              </span>
-              <span className="text-slate-300 hidden sm:inline">→</span>
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
-                <span className="w-5 h-5 rounded-full bg-slate-900 text-amber-300 text-[11px] font-black inline-flex items-center justify-center">2</span>
-                <span>Rename, reorder &amp; time drills</span>
-              </span>
-              <span className="text-slate-300 hidden sm:inline">→</span>
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-800">
-                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black inline-flex items-center justify-center">3</span>
-                <span>Search &amp; add drills directly below</span>
-              </span>
-            </div>
-
-            {activePlan && (
-              <span className="text-xs font-bold text-slate-600">
-                Editing: <strong className="text-slate-900">{activePlan.name}</strong>
-              </span>
-            )}
-          </div>
-
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Step 1: Plans List Sidebar (Left 4 Cols) */}
+            {/* Saved Plans Sidebar */}
             <div className="xl:col-span-4 bg-white p-5 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">1. Training Plans</h3>
-                  <span className="text-[11px] font-mono tabular-nums font-bold uppercase text-slate-600">
-                    {trainingState.plans.length} Plans · Tap one to edit
+                  <h3 className="text-base font-extrabold text-slate-900">Training Plans</h3>
+                  <span className="text-xs font-bold text-slate-500 tabular-nums">
+                    {trainingState.plans.length} {trainingState.plans.length === 1 ? 'plan' : 'plans'}
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={handleCreatePlan}
-                  className="px-3.5 py-2 text-xs font-black bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl transition shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  onClick={() => setIsCreatingNewPlan(true)}
+                  className="px-3.5 min-h-[42px] text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>New Plan</span>
+                  <Plus className="w-4 h-4" />
+                  <span>New plan</span>
                 </button>
               </div>
 
-              {isCreatingPlanInline && (
-                <form
-                  onSubmit={handleConfirmCreatePlan}
-                  className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2"
-                >
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
-                    New Session Plan Name
-                  </label>
-                  <input
-                    type="text"
-                    value={newPlanNameInput}
-                    onChange={(e) => setNewPlanNameInput(e.target.value)}
-                    placeholder="e.g. Thursday Night Trackwork"
-                    autoFocus
-                    className="w-full min-h-[42px] px-3 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
-                  />
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCreatingPlanInline(false);
-                        setNewPlanNameInput('');
-                      }}
-                      className="px-3 min-h-[38px] rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-3.5 min-h-[38px] rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
-                    >
-                      Create Plan
-                    </button>
-                  </div>
-                </form>
-              )}
-
               <div className="space-y-2.5">
                 {trainingState.plans.map((p) => {
-                  const isActive = p.id === activePlan?.id;
+                  const isActive = !isCreatingNewPlan && p.id === activePlan?.id;
                   const totalMins = p.drills.reduce((acc, drillId) => {
                     const d = drills.find((item) => item.id === drillId);
                     return acc + (d?.mins || 0);
@@ -3561,13 +3462,11 @@ export default function TrainingScreen({
                     <div
                       key={p.id}
                       onClick={() => {
+                        setIsCreatingNewPlan(false);
                         onUpdateTrainingState({
                           ...trainingState,
                           activePlanId: p.id,
                         });
-                        if (editingPlanId && editingPlanId !== p.id) {
-                          setEditingPlanId(null);
-                        }
                       }}
                       className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-2 ${
                         isActive
@@ -3576,433 +3475,82 @@ export default function TrainingScreen({
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <h4 className={`text-xs font-black truncate ${isActive ? 'text-amber-300' : 'text-slate-900'}`}>
-                            {p.name}
-                          </h4>
-                          {isActive && (
-                            <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
-                              Selected
-                            </span>
-                          )}
-                        </div>
-                        <p className={`text-[11px] font-mono tabular-nums font-bold mt-0.5 ${isActive ? 'text-slate-300' : 'text-slate-600'}`}>
-                          {p.drills.length} Drills · {totalMins}m total
+                        <h4 className="text-sm font-bold truncate">{p.name}</h4>
+                        <p className={`text-xs font-semibold mt-0.5 tabular-nums ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {p.drills.length} drills · {totalMins} min
+                          {p.date ? ` · ${p.date}` : ''}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => handleStartRenamePlan(p, e)}
-                          title="Rename plan"
-                          aria-label={`Rename ${p.name}`}
-                          className={`p-1.5 rounded-lg transition cursor-pointer ${
-                            isActive
-                              ? 'text-slate-300 hover:text-white hover:bg-slate-800'
-                              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'
-                          }`}
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeletePlan(p.id, e)}
-                          title="Delete plan"
-                          aria-label={`Delete ${p.name}`}
-                          className={`p-1.5 rounded-lg transition cursor-pointer ${
-                            isActive
-                              ? 'text-slate-300 hover:text-red-400 hover:bg-slate-800'
-                              : 'text-slate-500 hover:text-red-600 hover:bg-slate-200'
-                          }`}
-                        >
-                          <Trash className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeletePlan(p.id, e)}
+                        title="Delete plan"
+                        aria-label={`Delete ${p.name}`}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${
+                          isActive
+                            ? 'text-slate-300 hover:text-red-400 hover:bg-slate-800'
+                            : 'text-slate-400 hover:text-red-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        <Trash className="w-4 h-4" />
+                      </button>
                     </div>
                   );
                 })}
+                {trainingState.plans.length === 0 && (
+                  <p className="text-xs font-medium text-slate-500 text-center py-4">
+                    Create your first training plan on the right.
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Step 2 & 3: Active Plan Editor + Inline Search & Add Drills (Right 8 Cols) */}
-            <div className="xl:col-span-8 space-y-5">
-              {activePlan ? (
-                <>
-                  {/* Step 2 Card: Selected Plan Header + Reorderable Drills */}
-                  <div className="bg-white p-5 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-                      <div className="min-w-0 flex-1">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">
-                          2. Selected Plan Sequence
-                        </span>
-                        {editingPlanId === activePlan.id ? (
-                          <form onSubmit={handleConfirmRenamePlan} className="flex items-center gap-2 mt-1">
-                            <input
-                              type="text"
-                              value={editingPlanNameInput}
-                              onChange={(e) => setEditingPlanNameInput(e.target.value)}
-                              autoFocus
-                              className="px-3 py-1.5 rounded-xl border border-slate-300 text-base font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 min-w-[200px] flex-1"
-                            />
-                            <button
-                              type="submit"
-                              className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingPlanId(null)}
-                              className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </form>
-                        ) : (
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <h3 className="text-xl font-black text-slate-900 truncate">{activePlan.name}</h3>
-                            <button
-                              type="button"
-                              onClick={() => handleStartRenamePlan(activePlan)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-                              title="Rename this plan"
-                              aria-label="Rename selected plan"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-black text-amber-900 font-mono tabular-nums">
-                          {activePlan.drills.reduce((acc, drillId) => {
-                            const d = drills.find((item) => item.id === drillId);
-                            return acc + (d?.mins || 0);
-                          }, 0)}{' '}
-                          mins · {activePlan.drills.length} drills
-                        </span>
-                        {activePlan.drills.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateTrainingState({
-                                ...trainingState,
-                                view: 'viewer',
-                                activeId: activePlan.drills[0] || trainingState.activeId,
-                                step: 0,
-                              })
-                            }
-                            className="px-3 py-1.5 text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          >
-                            <Compass className="w-3.5 h-3.5" />
-                            <span>Open in Studio</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const ctx = {
-                              category: 'drill' as const,
-                              planId: activePlan.id,
-                              drillId: activePlan.drills[0],
-                            };
-                            if (isIphonePlanView) {
-                              switchIphoneToLive(ctx);
-                            } else {
-                              setLiveRecorderContext(ctx);
-                              setShowLiveRecorder(true);
-                            }
-                          }}
-                          className="px-3 py-1.5 text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Timer className="w-3.5 h-3.5" />
-                          <span>Run Session Live</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {activePlan.drills.length === 0 ? (
-                      <div className="text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 px-4">
-                        <FolderHeart className="w-9 h-9 text-slate-400 mx-auto mb-2" />
-                        <h4 className="text-sm font-black text-slate-800">No drills in &ldquo;{activePlan.name}&rdquo; yet</h4>
-                        <p className="text-xs text-slate-600 font-medium max-w-md mx-auto mt-1">
-                          Use the Search &amp; Add Drills box directly below to find drills and add them in one click.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {activePlan.drills.map((drillId, idx) => {
-                          const d = drills.find((item) => item.id === drillId);
-                          if (!d) return null;
-                          return (
-                            <div
-                              key={`${drillId}-${idx}`}
-                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200 transition"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <span className="w-6 h-6 rounded-full bg-slate-900 text-amber-300 text-xs font-black inline-flex items-center justify-center shrink-0">
-                                  {idx + 1}
-                                </span>
-                                <div className="min-w-0">
-                                  <h4 className="text-sm font-black text-slate-900 truncate">{d.title}</h4>
-                                  <p className="text-xs text-slate-600 font-bold truncate">
-                                    {d.cat} · {d.players}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 flex-wrap shrink-0">
-                                {/* Duration Adjuster */}
-                                <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-1.5 py-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAdjustDrillMins(d.id, -5)}
-                                    className="w-6 h-6 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
-                                    title="Decrease 5m"
-                                  >
-                                    <Minus className="w-3 h-3" />
-                                  </button>
-                                  <span className="w-10 text-center font-mono tabular-nums text-xs font-black text-slate-900">
-                                    {d.mins}m
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAdjustDrillMins(d.id, 5)}
-                                    className="w-6 h-6 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
-                                    title="Increase 5m"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                  </button>
-                                </div>
-
-                                {/* Reorder Up / Down */}
-                                <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-xl p-0.5">
-                                  <button
-                                    type="button"
-                                    disabled={idx === 0}
-                                    onClick={() => handleMoveDrillInPlan(idx, idx - 1)}
-                                    className="w-7 h-7 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 cursor-pointer"
-                                    title="Move drill earlier"
-                                    aria-label={`Move ${d.title} up`}
-                                  >
-                                    <ChevronUp className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={idx === activePlan.drills.length - 1}
-                                    onClick={() => handleMoveDrillInPlan(idx, idx + 1)}
-                                    className="w-7 h-7 rounded-lg hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 cursor-pointer"
-                                    title="Move drill later"
-                                    aria-label={`Move ${d.title} down`}
-                                  >
-                                    <ChevronDown className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-
-                                {isIphonePlanView ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      switchIphoneToLive({
-                                        category: 'drill',
-                                        planId: activePlan.id,
-                                        drillId: d.id,
-                                      })
-                                    }
-                                    className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-black rounded-xl transition cursor-pointer whitespace-nowrap"
-                                  >
-                                    Log Drill
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onUpdateTrainingState({
-                                        ...trainingState,
-                                        view: 'viewer',
-                                        activeId: d.id,
-                                        step: 0,
-                                      })
-                                    }
-                                    className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-black rounded-xl transition cursor-pointer"
-                                  >
-                                    Studio
-                                  </button>
-                                )}
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveFromPlan(idx)}
-                                  className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
-                                  title="Remove from plan"
-                                >
-                                  <Trash className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Step 3 Card: Inline Search & Add Drills to Active Plan (No tab-switching!) */}
-                  <div className="bg-white p-5 sm:p-6 rounded-3xl border border-[var(--line)] shadow-sm space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
-                          3. Search &amp; Add Drills to &ldquo;{activePlan.name}&rdquo;
-                        </span>
-                        <h4 className="text-base font-black text-slate-900">
-                          Find Drills &amp; Add in One Click
-                        </h4>
-                      </div>
-                      <span className="text-xs font-mono tabular-nums font-bold text-slate-600">
-                        {planSearchDrills.length} of {drills.length} drills
-                      </span>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      <div className="relative">
-                        <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={planDrillSearchQuery}
-                          onChange={(e) => setPlanDrillSearchQuery(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Escape' && planDrillSearchQuery) {
-                              setPlanDrillSearchQuery('');
-                            }
-                          }}
-                          placeholder="Search drills (e.g. kicking, solo, t-drill, sprint, handball)..."
-                          aria-label="Search drills to add to plan"
-                          className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
-                        />
-                        {planDrillSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setPlanDrillSearchQuery('')}
-                            aria-label="Clear plan drill search"
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                        {categories.map((cat) => (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() => setPlanDrillCat(cat)}
-                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                              planDrillCat === cat
-                                ? 'bg-slate-900 text-white'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            {cat}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl max-h-[380px] overflow-y-auto">
-                      {planSearchDrills.length === 0 ? (
-                        <div className="p-6 text-center space-y-2">
-                          <p className="text-xs font-bold text-slate-600">
-                            No drills match &ldquo;{planDrillSearchQuery || planDrillCat}&rdquo;.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPlanDrillSearchQuery('');
-                              setPlanDrillCat('All');
-                            }}
-                            className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer"
-                          >
-                            Show All Drills
-                          </button>
-                        </div>
-                      ) : (
-                        planSearchDrills.map((drill) => {
-                          const isInPlan = activePlan.drills.includes(drill.id);
-                          return (
-                            <div
-                              key={drill.id}
-                              className={`px-4 py-3 flex items-center justify-between gap-3 transition ${
-                                isInPlan ? 'bg-emerald-50/60' : 'hover:bg-slate-50'
-                              }`}
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-xs font-black text-slate-900 truncate">
-                                    {drill.title}
-                                  </span>
-                                  <span className="text-[11px] font-mono tabular-nums font-bold text-slate-500">
-                                    {drill.mins}m · {drill.cat}
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-slate-600 font-medium truncate mt-0.5">
-                                  {drill.players} · {drill.overview}
-                                </p>
-                              </div>
-
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onUpdateTrainingState({
-                                      ...trainingState,
-                                      view: 'viewer',
-                                      activeId: drill.id,
-                                      step: 0,
-                                    })
-                                  }
-                                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer transition"
-                                >
-                                  Preview
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleDrillInActivePlan(drill.id)}
-                                  className={`px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
-                                    isInPlan
-                                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                      : 'bg-slate-900 hover:bg-slate-800 text-white'
-                                  }`}
-                                >
-                                  {isInPlan ? (
-                                    <>
-                                      <Check className="w-3.5 h-3.5" />
-                                      <span>Added</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Plus className="w-3.5 h-3.5" />
-                                      <span>Add to Plan</span>
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="bg-white p-8 rounded-3xl border border-[var(--line)] text-center space-y-3">
-                  <FolderHeart className="w-12 h-12 text-slate-400 mx-auto" />
-                  <h3 className="text-base font-black text-slate-900">Select or Create a Plan</h3>
-                  <p className="text-xs text-slate-600 font-medium">
-                    Pick a plan on the left or click &ldquo;New Plan&rdquo; to start adding drills.
-                  </p>
-                </div>
-              )}
+            {/* Simple Plan Builder Main Workspace */}
+            <div className="xl:col-span-8">
+              <SimplePlanBuilder
+                plan={activePlan}
+                allPlans={trainingState.plans}
+                drills={drills}
+                isCreatingNew={isCreatingNewPlan}
+                onCancelCreateNew={() => setIsCreatingNewPlan(false)}
+                onSavePlan={handleSaveSimplePlan}
+                onSelectPlanId={(id) => {
+                  setIsCreatingNewPlan(false);
+                  onUpdateTrainingState({ ...trainingState, activePlanId: id });
+                }}
+                onCreateNewPlanDraft={() => setIsCreatingNewPlan(true)}
+                onPreviewDrill={(drillId) =>
+                  onUpdateTrainingState({
+                    ...trainingState,
+                    view: 'viewer',
+                    activeId: drillId,
+                    step: 0,
+                  })
+                }
+                onRunPlanLive={(planId, firstDrillId) => {
+                  const ctx = {
+                    category: 'drill' as const,
+                    planId,
+                    drillId: firstDrillId,
+                  };
+                  if (isIphonePlanView) {
+                    switchIphoneToLive(ctx);
+                  } else {
+                    setLiveRecorderContext(ctx);
+                    setShowLiveRecorder(true);
+                  }
+                }}
+                onOpenStudio={(planId, firstDrillId) =>
+                  onUpdateTrainingState({
+                    ...trainingState,
+                    activePlanId: planId,
+                    view: 'viewer',
+                    activeId: firstDrillId || trainingState.activeId,
+                    step: 0,
+                  })
+                }
+                onBack={isIphonePlanView ? () => switchIphoneToLive() : undefined}
+              />
             </div>
           </div>
 

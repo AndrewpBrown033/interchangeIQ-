@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Player, Score, Rotation, Plan, GameInfo, ApiKeySettings, TeamProfile } from '../types';
 import { POSITIONS, POSITION_GROUPS, normalizePosition, getZoneForPosition, matchPositions, stripSideFromPosition, detectRotationGaps, RotationGap, POSITION_FULL_NAMES, PLAYING_TEMPLATES, getPositionsForTemplate, getPositionGroupsForTemplate, AGE_GROUPS, getDefaultTemplateForAgeGroup } from '../constants';
-import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2, ClipboardList, Hourglass, Trash2, ListPlus, Watch, Home, Trophy } from 'lucide-react';
+import { Play, Pause, RotateCcw, AlertTriangle, Check, RefreshCw, X, Award, ChevronDown, ChevronUp, AlertCircle, Info, Ban, Volume2, VolumeX, Smartphone, Bell, Layers, Settings, Edit3, Save, Calendar, Clock, ArrowUp, Sparkles, Camera, Bot, Zap, CalendarClock, Plus, Minus, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Users, Maximize2, Minimize2, ClipboardList, Hourglass, Trash2, ListPlus, Watch, Home, Trophy, SlidersHorizontal } from 'lucide-react';
 import PlanModeView from './PlanModeView';
 import LineupPhotoImport from './LineupPhotoImport';
 import MobileGameDaySession from './MobileGameDaySession';
@@ -153,15 +153,61 @@ export default function GameDayScreen({
   autoOpenScan = false,
   onClearAutoOpenScan,
 }: GameDayScreenProps) {
-  // Clock state
-  const [clockRemaining, setClockRemaining] = useState(15 * 60);
+  // Clock & quarter length state
+  const quarterLengthMins = Math.max(5, Math.min(30, gameInfo.quarterMins || 15));
+  const quarterLengthSecs = quarterLengthMins * 60;
+  const [clockRemaining, setClockRemaining] = useState(quarterLengthSecs);
   const [clockRunning, setClockRunning] = useState(false);
   const clockIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const isIPhone = React.useMemo(() => isIPhoneDevice(), []);
   const lockScreenSupported = React.useMemo(() => isLockScreenTimerSupported(), []);
-  const [iphoneFullView, setIphoneFullView] = useState(false);
+  const [fullOvalView, setFullOvalView] = useState(false);
   const [watchMirrorEnabled, setWatchMirrorEnabled] = useState<boolean>(() => isLockScreenTimerSupported());
   const watchSessionStartedRef = useRef<boolean>(false);
+
+  const handleUpdateQuarterLengthMins = (mins: number) => {
+    const clamped = Math.max(5, Math.min(30, mins));
+    const prevSecs = quarterLengthSecs;
+    onUpdateGameInfo({ ...gameInfo, quarterMins: clamped });
+    if (!clockRunning && (clockRemaining === prevSecs || clockRemaining > clamped * 60)) {
+      setClockRemaining(clamped * 60);
+    }
+  };
+
+  const handleAutoFillFairLineup = (): number => {
+    const templateId =
+      gameInfo.playingTemplateId || activeTeamProfile?.defaultPlayingTemplateId || '18-a-side';
+    const templateSlots = getPositionsForTemplate(templateId);
+    const nextLineup: Record<string, string> = { ...lineup };
+    const assignedIds = new Set(Object.values(nextLineup).filter(Boolean));
+    const benchPool = players
+      .filter((p) => p.status === 'available' && !assignedIds.has(p.id))
+      .sort((a, b) => a.active - b.active || b.bench - a.bench);
+
+    let placed = 0;
+    const emptySlots = templateSlots.filter(([slotKey]) => !nextLineup[slotKey]);
+    for (const [slotKey] of emptySlots) {
+      if (benchPool.length === 0) break;
+      let idx = benchPool.findIndex((p) =>
+        (p.positions || []).some((pos) => matchPositions(pos, slotKey))
+      );
+      if (idx === -1) {
+        const zone = getZoneForPosition(slotKey);
+        idx = benchPool.findIndex((p) => p.primaryZone === zone);
+      }
+      if (idx === -1) idx = 0;
+      const [chosen] = benchPool.splice(idx, 1);
+      if (chosen) {
+        nextLineup[slotKey] = chosen.id;
+        placed += 1;
+      }
+    }
+
+    if (placed > 0) {
+      onUpdateLineup(nextLineup);
+    }
+    return placed;
+  };
 
   // Refs mirroring the latest players/lineup so the per-second clock tick
   // (below) can always read current values without needing to list them
@@ -641,7 +687,7 @@ export default function GameDayScreen({
     const payload = {
       title,
       subtitle: formatLockScreenSubtitle(clockRunning, context),
-      totalSeconds: 15 * 60,
+      totalSeconds: quarterLengthSecs,
       remainingSeconds: clockRemaining,
       running: clockRunning,
     };
@@ -677,7 +723,10 @@ export default function GameDayScreen({
 
 
   // Handle auto alert when rotation is due
-  const elapsedMinute = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
+  const elapsedMinute = Math.max(
+    0,
+    Math.min(quarterLengthMins, Math.floor((quarterLengthSecs - clockRemaining) / 60))
+  );
 
   const plannedRotations = rotations.filter(
     (r) => (activePlanIds.length === 0 || activePlanIds.includes(r.planId) || r.origin === 'planMode' || !r.planId) && (r.outId || r.inId)
@@ -716,7 +765,7 @@ export default function GameDayScreen({
 
   // Auto trigger chime & vibration when match clock reaches the 5-minute mark (300s elapsed)
   useEffect(() => {
-    const elapsedSecs = Math.max(0, 15 * 60 - clockRemaining);
+    const elapsedSecs = Math.max(0, quarterLengthSecs - clockRemaining);
     if (elapsedSecs >= 300 && !alerted5MinQuarters.includes(score.quarter)) {
       setAlerted5MinQuarters((prev) => [...prev, score.quarter]);
       playSatisfactionChime('rotation-due');
@@ -751,7 +800,7 @@ export default function GameDayScreen({
     suggestionsList: RotationSuggestionItem[];
     gaps?: RotationGap[];
   } => {
-    const elapsedSeconds = Math.max(0, 15 * 60 - clockRemaining);
+    const elapsedSeconds = Math.max(0, quarterLengthSecs - clockRemaining);
     const is5MinMarkReached = elapsedSeconds >= 300;
     const secondsUntil5Min = Math.max(0, 300 - elapsedSeconds);
 
@@ -1077,7 +1126,7 @@ export default function GameDayScreen({
 
   const handleSetQuarter = (q: number) => {
     setClockRunning(false);
-    setClockRemaining(15 * 60);
+    setClockRemaining(quarterLengthSecs);
     onUpdateScore({ ...score, quarter: q });
   };
 
@@ -1306,7 +1355,7 @@ export default function GameDayScreen({
     const occupantPid = lineup[slot];
 
     // Compute smart suggested minute interval based on current game elapsed clock
-    const currentElapsedMin = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
+    const currentElapsedMin = Math.max(0, Math.min(quarterLengthMins, Math.floor((quarterLengthSecs - clockRemaining) / 60)));
     let nextSuggestedMin = 5;
     if (currentElapsedMin < 5) nextSuggestedMin = 5;
     else if (currentElapsedMin < 8) nextSuggestedMin = 8;
@@ -1338,7 +1387,7 @@ export default function GameDayScreen({
     const currentSlot = Object.keys(lineup).find((k) => lineup[k] === pid);
     if (!currentSlot) return; // Already on bench
 
-    const currentElapsedMin = Math.max(0, Math.min(15, Math.floor((15 * 60 - clockRemaining) / 60)));
+    const currentElapsedMin = Math.max(0, Math.min(quarterLengthMins, Math.floor((quarterLengthSecs - clockRemaining) / 60)));
     let nextSuggestedMin = 5;
     if (currentElapsedMin < 5) nextSuggestedMin = 5;
     else if (currentElapsedMin < 8) nextSuggestedMin = 8;
@@ -1572,7 +1621,7 @@ export default function GameDayScreen({
     }
   };
 
-  if (isIPhone && !iphoneFullView) {
+  if (!fullOvalView) {
     return (
       <>
         <MobileGameDaySession
@@ -1583,10 +1632,17 @@ export default function GameDayScreen({
           activeTeamProfile={activeTeamProfile}
           clockRemaining={clockRemaining}
           clockRunning={clockRunning}
+          quarterLengthMins={quarterLengthMins}
+          onUpdateQuarterLengthMins={handleUpdateQuarterLengthMins}
+          onUpdateGameInfo={onUpdateGameInfo}
+          onUpdateLineup={onUpdateLineup}
+          onAutoFillFairLineup={handleAutoFillFairLineup}
           onToggleClock={() => setClockRunning((prev) => !prev)}
+          onStartClock={() => setClockRunning(true)}
+          onPauseClock={() => setClockRunning(false)}
           onResetClock={() => {
             setClockRunning(false);
-            setClockRemaining(15 * 60);
+            setClockRemaining(quarterLengthSecs);
           }}
           onSetQuarter={handleSetQuarter}
           onScore={handleScore}
@@ -1611,7 +1667,7 @@ export default function GameDayScreen({
           onSaveGameToHistory={onSaveGameToHistory}
           onCompleteGame={onCompleteGame}
           onNavigateHome={() => onNavigate('summary')}
-          onSwitchToFullView={() => setIphoneFullView(true)}
+          onSwitchToFullView={() => setFullOvalView(true)}
           lockScreenSupported={lockScreenSupported}
           watchMirrorEnabled={watchMirrorEnabled}
           onToggleWatchMirror={() => setWatchMirrorEnabled((prev) => !prev)}
@@ -1741,12 +1797,12 @@ export default function GameDayScreen({
   return (
     <div
       className={`space-y-5 relative ${
-        isIPhone && iphoneFullView
+        isIPhone && fullOvalView
           ? 'px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]'
           : ''
       }`}
     >
-      {isIPhone && iphoneFullView && (
+      {isIPhone && fullOvalView && (
         <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
           <button
             type="button"
@@ -1759,7 +1815,7 @@ export default function GameDayScreen({
           <span className="text-xs font-bold text-slate-500 truncate">Full Oval Board</span>
           <button
             type="button"
-            onClick={() => setIphoneFullView(false)}
+            onClick={() => setFullOvalView(false)}
             className="min-h-[36px] px-3 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer shrink-0"
           >
             Simple View
@@ -1782,6 +1838,16 @@ export default function GameDayScreen({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isIPhone && (
+              <button
+                type="button"
+                onClick={() => setFullOvalView(false)}
+                className="min-h-[38px] px-3 py-1.5 text-xs font-extrabold bg-sky-400 hover:bg-sky-300 text-slate-950 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>Match Flow</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowPlanMode(true)}
@@ -1904,7 +1970,7 @@ export default function GameDayScreen({
                   {fmt(clockRemaining)}
                 </div>
                 <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
-                  {fmt(insights.elapsedSeconds)} / 15:00 elapsed
+                  {fmt(insights.elapsedSeconds)} / {quarterLengthMins}:00 elapsed
                 </div>
               </div>
 
@@ -1925,10 +1991,10 @@ export default function GameDayScreen({
                   type="button"
                   onClick={() => {
                     setClockRunning(false);
-                    setClockRemaining(15 * 60);
+                    setClockRemaining(quarterLengthSecs);
                   }}
                   className="w-10 min-h-[40px] bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-xl flex items-center justify-center cursor-pointer transition"
-                  title="Reset 15:00 Clock"
+                  title={`Reset ${quarterLengthMins}:00 Clock`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>

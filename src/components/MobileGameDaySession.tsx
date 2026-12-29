@@ -1,29 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowRight,
-  Ban,
   Camera,
   Check,
-  Clock,
-  Home,
+  ChevronLeft,
   Layers,
   Minus,
   Pause,
   Play,
-  Plus,
   RotateCcw,
-  Save,
+  Share2,
   SlidersHorizontal,
-  Sparkles,
-  Trophy,
-  Users,
   Watch,
   X,
-  Zap,
 } from 'lucide-react';
 import type { GameInfo, Player, Rotation, Score, TeamProfile } from '../types';
-import { getPositionGroupsForTemplate, getPositionsForTemplate, PLAYING_TEMPLATES } from '../constants';
+import {
+  getPositionGroupsForTemplate,
+  getPositionsForTemplate,
+  PLAYING_TEMPLATES,
+  POSITION_FULL_NAMES,
+} from '../constants';
 import type { RotationSuggestionItem } from './GameDayScreen';
+
+export type GameDayScreenStep = 'setup' | 'live' | 'fulltime';
 
 interface MobileGameDaySessionProps {
   players: Player[];
@@ -33,7 +32,14 @@ interface MobileGameDaySessionProps {
   activeTeamProfile?: TeamProfile;
   clockRemaining: number;
   clockRunning: boolean;
+  quarterLengthMins: number;
+  onUpdateQuarterLengthMins: (mins: number) => void;
+  onUpdateGameInfo: (info: GameInfo) => void;
+  onUpdateLineup: (lineup: Record<string, string>) => void;
+  onAutoFillFairLineup: () => number;
   onToggleClock: () => void;
+  onStartClock: () => void;
+  onPauseClock: () => void;
   onResetClock: () => void;
   onSetQuarter: (q: number) => void;
   onScore: (side: 'home' | 'away', type: 'goal' | 'behind' | 'undoGoal' | 'undoBehind') => void;
@@ -59,13 +65,22 @@ interface MobileGameDaySessionProps {
   lockScreenSupported: boolean;
   watchMirrorEnabled: boolean;
   onToggleWatchMirror: () => void;
+  initialScreen?: GameDayScreenStep;
 }
 
 function fmtClock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+function shortPlayerName(p: Player): string {
+  return p.nick || p.name.split(' ')[0] || p.name;
+}
+
+function getFullPosName(slot: string): string {
+  return POSITION_FULL_NAMES[slot] || slot;
 }
 
 export default function MobileGameDaySession({
@@ -76,23 +91,26 @@ export default function MobileGameDaySession({
   activeTeamProfile,
   clockRemaining,
   clockRunning,
+  quarterLengthMins,
+  onUpdateQuarterLengthMins,
+  onUpdateGameInfo,
+  onUpdateLineup,
+  onAutoFillFairLineup,
   onToggleClock,
+  onStartClock,
+  onPauseClock,
   onResetClock,
   onSetQuarter,
   onScore,
   dueRotations,
   untimedPlannedRotations,
-  nextRotation,
   suggestionsList,
-  is5MinMarkReached,
   onApplyRotation,
   onApplySuggestionItem,
-  onIgnoreSuggestionItem,
   onSwapPlayers,
   onMovePlayerToSlot,
   onBenchPlayer,
   onSetPlayerStatus,
-  onOpenQuickPlanSub,
   onOpenScanSheet,
   onOpenVisualPlan,
   onSaveGameToHistory,
@@ -102,11 +120,30 @@ export default function MobileGameDaySession({
   lockScreenSupported,
   watchMirrorEnabled,
   onToggleWatchMirror,
+  initialScreen,
 }: MobileGameDaySessionProps) {
-  const [tab, setTab] = useState<'clock' | 'field' | 'score'>('clock');
-  const [rosterFilter, setRosterFilter] = useState<'bench' | 'field' | 'out'>('bench');
-  const [selectedSwapPlayerId, setSelectedSwapPlayerId] = useState<string | null>(null);
+  const hasMatchActivity =
+    clockRunning ||
+    score.home.goals > 0 ||
+    score.home.behinds > 0 ||
+    score.away.goals > 0 ||
+    score.away.behinds > 0 ||
+    score.quarter > 1 ||
+    clockRemaining < quarterLengthMins * 60 ||
+    Object.values(lineup).filter(Boolean).length > 0;
+
+  const [screen, setScreen] = useState<GameDayScreenStep>(
+    () => initialScreen || (hasMatchActivity ? 'live' : 'setup')
+  );
+  const [showHandLineupEditor, setShowHandLineupEditor] = useState(false);
   const [assigningSlot, setAssigningSlot] = useState<string | null>(null);
+  const [swapOffTarget, setSwapOffTarget] = useState<{ player: Player; slot: string } | null>(null);
+  const [showAllFullTimePlayers, setShowAllFullTimePlayers] = useState(false);
+  const [setupNotice, setSetupNotice] = useState<string | null>(null);
+  const [fullTimeNotice, setFullTimeNotice] = useState<string | null>(null);
+  const [resultSaved, setResultSaved] = useState(false);
+  const [showQuarterPicker, setShowQuarterPicker] = useState(false);
+  const [showScoreUndo, setShowScoreUndo] = useState(false);
 
   const templateId =
     gameInfo.playingTemplateId || activeTeamProfile?.defaultPlayingTemplateId || '18-a-side';
@@ -119,851 +156,1025 @@ export default function MobileGameDaySession({
     () => players.filter((p) => p.status === 'available'),
     [players]
   );
-  const benchPlayers = useMemo(
-    () =>
-      availablePlayers
-        .filter((p) => !activeFieldIds.has(p.id))
-        .sort((a, b) => b.bench - a.bench),
-    [availablePlayers, activeFieldIds]
-  );
   const unavailablePlayers = useMemo(
     () => players.filter((p) => p.status !== 'available'),
     [players]
   );
 
+  // On-ground list tied to lineup slots
+  const onGroundEntries = useMemo(() => {
+    const slotOrder = new Map<string, number>();
+    allPositions.forEach(([key], i) => slotOrder.set(key, i));
+
+    const rows: { player: Player; slot: string; label: string }[] = [];
+    Object.entries(lineup).forEach(([slotKey, pid]) => {
+      if (!pid) return;
+      const p = players.find((x) => x.id === pid);
+      if (!p) return;
+      const def = allPositions.find(([sn]) => sn === slotKey);
+      rows.push({ player: p, slot: slotKey, label: def ? def[1] : slotKey });
+    });
+
+    rows.sort((a, b) => (slotOrder.get(a.slot) ?? 99) - (slotOrder.get(b.slot) ?? 99));
+    return rows;
+  }, [lineup, players, allPositions]);
+
+  // Bench list sorted by LEAST game time (active seconds ascending) for fair rotations
+  const benchSortedByLeastTime = useMemo(
+    () =>
+      availablePlayers
+        .filter((p) => !activeFieldIds.has(p.id))
+        .sort((a, b) => a.active - b.active || b.bench - a.bench),
+    [availablePlayers, activeFieldIds]
+  );
+
+  // Max played seconds used for proportional emerald minutes bars
+  const maxActiveSeconds = useMemo(() => {
+    const maxSec = players.reduce((max, p) => Math.max(max, p.active || 0), 0);
+    return Math.max(maxSec, quarterLengthMins * 60, 60);
+  }, [players, quarterLengthMins]);
+
   const homePoints = score.home.goals * 6 + score.home.behinds;
   const awayPoints = score.away.goals * 6 + score.away.behinds;
-  const elapsedSecs = Math.max(0, 15 * 60 - clockRemaining);
 
-  const pendingSwapPlayer = selectedSwapPlayerId
-    ? players.find((p) => p.id === selectedSwapPlayerId) || null
-    : null;
+  // Determine active "Swap due" callout
+  const activeSwapCue = useMemo(() => {
+    if (dueRotations.length > 0) {
+      const r = dueRotations[0];
+      const outP = players.find((p) => p.id === r.outId);
+      const inP = players.find((p) => p.id === r.inId);
+      return {
+        kind: 'rotation' as const,
+        rot: r,
+        outName: outP ? shortPlayerName(outP) : r.out,
+        inName: inP ? shortPlayerName(inP) : r.inn,
+      };
+    }
+    if (untimedPlannedRotations.length > 0) {
+      const r = untimedPlannedRotations[0];
+      const outP = players.find((p) => p.id === r.outId);
+      const inP = players.find((p) => p.id === r.inId);
+      return {
+        kind: 'rotation' as const,
+        rot: r,
+        outName: outP ? shortPlayerName(outP) : r.out,
+        inName: inP ? shortPlayerName(inP) : r.inn,
+      };
+    }
+    if (suggestionsList.length > 0) {
+      const item = suggestionsList[0];
+      return {
+        kind: 'suggestion' as const,
+        item,
+        outName: shortPlayerName(item.outPlayer),
+        inName: shortPlayerName(item.inPlayer),
+      };
+    }
+    return null;
+  }, [dueRotations, untimedPlannedRotations, suggestionsList, players]);
 
-  const handlePlayerTapForSwap = (pid: string) => {
-    if (!selectedSwapPlayerId) {
-      setSelectedSwapPlayerId(pid);
-      const isOnField = activeFieldIds.has(pid);
-      // Guide coach straight to the opposite list for 2-tap interchange
-      setRosterFilter(isOnField ? 'bench' : 'field');
-      return;
+  const handleDoSwapCue = () => {
+    if (!activeSwapCue) return;
+    if (activeSwapCue.kind === 'rotation') {
+      onApplyRotation(activeSwapCue.rot.id);
+    } else {
+      onApplySuggestionItem(activeSwapCue.item);
     }
-    if (selectedSwapPlayerId === pid) {
-      setSelectedSwapPlayerId(null);
-      return;
-    }
-    onSwapPlayers(selectedSwapPlayerId, pid);
-    setSelectedSwapPlayerId(null);
   };
 
-  const totalActionAlerts = dueRotations.length + untimedPlannedRotations.length;
+  // Full time fairness sorted descending by game time
+  const fullTimePlayers = useMemo(() => {
+    const eligible = players.filter((p) => p.status === 'available' || p.active > 0);
+    return [...eligible].sort((a, b) => b.active - a.active);
+  }, [players]);
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Compact Sticky Mobile Top Bar (<= 56px) */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onNavigateHome}
-          className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer"
-          title="Back to Match Home"
-          aria-label="Back to Match Home"
-        >
-          <Home className="w-4 h-4" />
-        </button>
+  const minPlayedMins = useMemo(() => {
+    if (fullTimePlayers.length === 0) return 0;
+    return Math.round(Math.min(...fullTimePlayers.map((p) => p.active || 0)) / 60);
+  }, [fullTimePlayers]);
 
-        <div className="min-w-0 text-center flex-1">
-          <div className="text-[11px] font-bold text-blue-700 truncate">
-            {gameInfo.round || 'Match Day'} · {gameInfo.opponent ? `vs ${gameInfo.opponent}` : templateInfo.shortLabel}
-          </div>
-          <div className="text-xs font-mono tabular-nums font-extrabold text-slate-900">
-            Q{score.quarter} · {fmtClock(clockRemaining)} · {homePoints}–{awayPoints}
-          </div>
-        </div>
+  const maxPlayedMins = useMemo(() => {
+    if (fullTimePlayers.length === 0) return 0;
+    return Math.round(Math.max(...fullTimePlayers.map((p) => p.active || 0)) / 60);
+  }, [fullTimePlayers]);
 
-        <button
-          type="button"
-          onClick={onSwitchToFullView}
-          className="h-10 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
-          title="Switch to Oval & Desktop Layout"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Oval</span>
-        </button>
-      </header>
+  const handleStartGameFromSetup = () => {
+    if (Object.values(lineup).filter(Boolean).length === 0 && availablePlayers.length > 0) {
+      onAutoFillFairLineup();
+    }
+    setScreen('live');
+    if (!clockRunning && clockRemaining === quarterLengthMins * 60) {
+      onStartClock();
+    }
+  };
 
-      {/* Scrollable Body */}
-      <main className="flex-1 px-4 py-4 pb-24 max-w-md w-full mx-auto space-y-4">
-        {/* TAB 1: CLOCK & SUBS */}
-        {tab === 'clock' && (
-          <>
-            {/* Quarter Clock Focal Instrument Card */}
-            <section className="rounded-3xl bg-slate-900 text-white p-5 space-y-4 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
-                <div className="grid grid-cols-4 gap-1 bg-slate-800 p-1 rounded-xl">
-                  {[1, 2, 3, 4].map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => onSetQuarter(q)}
-                      className={`min-h-[34px] px-2.5 rounded-lg text-xs font-black transition cursor-pointer ${
-                        score.quarter === q
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      Q{q}
-                    </button>
-                  ))}
-                </div>
+  const handleShareSummary = async () => {
+    const opponent = gameInfo.opponent || 'Opponent';
+    const round = gameInfo.round || 'Match Day';
+    const diff = homePoints - awayPoints;
+    const verdict = diff > 0 ? `Won by ${diff}` : diff < 0 ? `Lost by ${Math.abs(diff)}` : 'Draw';
+    const summaryText = [
+      `${gameInfo.team || activeTeamProfile?.name || 'Our Team'} vs ${opponent} (${round})`,
+      `${verdict}: ${score.home.goals}.${score.home.behinds} (${homePoints}) – ${score.away.goals}.${score.away.behinds} (${awayPoints})`,
+      `Game time fairness: Everyone played ${minPlayedMins} to ${maxPlayedMins} min.`,
+    ].join('\n');
 
-                {lockScreenSupported && (
-                  <button
-                    type="button"
-                    onClick={onToggleWatchMirror}
-                    className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition ${
-                      watchMirrorEnabled
-                        ? 'bg-amber-400 text-slate-950'
-                        : 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    <Watch className="w-3.5 h-3.5" />
-                    <span>{watchMirrorEnabled ? 'Watch Synced' : 'Watch Off'}</span>
-                  </button>
-                )}
-              </div>
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${round} vs ${opponent}`, text: summaryText });
+        setFullTimeNotice('Summary shared');
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summaryText);
+        setFullTimeNotice('Summary copied to clipboard');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(summaryText);
+        setFullTimeNotice('Summary copied to clipboard');
+      } catch {
+        setFullTimeNotice('Summary ready');
+      }
+    }
+    window.setTimeout(() => setFullTimeNotice(null), 2600);
+  };
 
-              <div className="text-center py-1">
-                <div className="text-6xl font-black font-mono tabular-nums tracking-tight text-white">
-                  {fmtClock(clockRemaining)}
-                </div>
-                <div className="text-xs font-mono tabular-nums text-slate-400 mt-1">
-                  {fmtClock(elapsedSecs)} elapsed · {is5MinMarkReached ? '5m rest check active' : '5m check pending'}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onToggleClock}
-                  className={`flex-1 min-h-[50px] rounded-2xl text-sm font-black flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99] ${
-                    clockRunning
-                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                  }`}
-                >
-                  {clockRunning ? (
-                    <>
-                      <Pause className="w-4 h-4 fill-current" />
-                      <span>Pause Clock</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4 fill-current" />
-                      <span>Start Quarter</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={onResetClock}
-                  className="w-12 min-h-[50px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
-                  title="Reset 15:00 Clock"
-                  aria-label="Reset 15:00 Clock"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              </div>
-            </section>
-
-            {/* Quick Live Score Bar */}
-            <button
-              type="button"
-              onClick={() => setTab('score')}
-              className="w-full bg-white rounded-2xl border border-slate-200 px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:border-blue-300 transition"
-            >
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Live Score · Q{score.quarter}
-                </div>
-                <div className="text-sm font-extrabold text-slate-900 truncate mt-0.5">
-                  {gameInfo.team || activeTeamProfile?.name || 'Us'} vs {gameInfo.opponent || 'Opponent'}
-                </div>
-              </div>
-              <div className="text-right shrink-0 font-mono tabular-nums">
-                <div className="text-xl font-black text-slate-900">
-                  <span className="text-blue-700">{homePoints}</span>
-                  <span className="text-slate-300 mx-1">–</span>
-                  <span className="text-rose-600">{awayPoints}</span>
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  {score.home.goals}.{score.home.behinds} to {score.away.goals}.{score.away.behinds}
-                </div>
-              </div>
-            </button>
-
-            {/* Next Interchange / Due & Planned Queue */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-black text-slate-900">Interchange Queue</h2>
-                  <p className="text-xs text-slate-500">
-                    {totalActionAlerts > 0
-                      ? `${totalActionAlerts} change${totalActionAlerts === 1 ? '' : 's'} queued for Q${score.quarter}`
-                      : nextRotation
-                        ? `Next timed sub @ ${nextRotation.minute}:00`
-                        : 'No scheduled subs queued'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenQuickPlanSub}
-                  className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Plan Sub</span>
-                </button>
-              </div>
-
-              {/* Due Timed Rotations */}
-              {dueRotations.map((r) => (
-                <div
-                  key={r.id}
-                  className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between text-xs font-extrabold text-rose-800">
-                    <span>Rotation Due · {r.minute}:00</span>
-                    <span>Q{r.quarter}</span>
-                  </div>
-                  <div className="text-sm font-extrabold text-slate-900">
-                    {r.out} <ArrowRight className="w-3.5 h-3.5 inline mx-1 text-slate-400" /> {r.inn}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onApplyRotation(r.id)}
-                    className="w-full min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Zap className="w-3.5 h-3.5 fill-current" />
-                    <span>Execute Interchange</span>
-                  </button>
-                </div>
-              ))}
-
-              {/* Untimed Ready-on-Call Subs */}
-              {untimedPlannedRotations.map((r) => (
-                <div
-                  key={r.id}
-                  className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-bold text-indigo-700">
-                      Ready on Call · Q{r.quarter || score.quarter}
-                    </div>
-                    <div className="text-xs font-extrabold text-slate-900 truncate mt-0.5">
-                      {r.out} → {r.inn}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onApplyRotation(r.id)}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shrink-0 cursor-pointer"
-                  >
-                    Apply
-                  </button>
-                </div>
-              ))}
-
-              {/* Next Upcoming Timed Rotation */}
-              {nextRotation && dueRotations.length === 0 && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-mono tabular-nums font-bold text-slate-500">
-                      Scheduled @ {nextRotation.minute}:00
-                    </div>
-                    <div className="text-xs font-extrabold text-slate-900 truncate">
-                      {nextRotation.out} → {nextRotation.inn}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onApplyRotation(nextRotation.id)}
-                    className="min-h-[36px] px-3 rounded-lg bg-white border border-slate-200 text-slate-800 text-xs font-bold shrink-0 cursor-pointer"
-                  >
-                    Run Early
-                  </button>
-                </div>
-              )}
-
-              {/* Fresh Legs Suggestions (Top 2) */}
-              {suggestionsList.length > 0 && (
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-blue-600" />
-                      <span>Fresh Legs Suggested</span>
-                    </span>
-                  </div>
-                  {suggestionsList.slice(0, 2).map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-xl bg-blue-50/70 border border-blue-200/80 p-3 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-blue-800">
-                          {item.priorityLabel}
-                        </div>
-                        <div className="text-xs font-extrabold text-slate-900 truncate">
-                          OUT #{item.outPlayer.number} {item.outPlayer.nick || item.outPlayer.name} → IN #{item.inPlayer.number} {item.inPlayer.nick || item.inPlayer.name}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onIgnoreSuggestionItem(item)}
-                          className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer"
-                          title="Skip suggestion"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onApplySuggestionItem(item)}
-                          className="min-h-[38px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black cursor-pointer"
-                        >
-                          Swap
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* Quick Coach Shortcuts */}
-            <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+  // =========================================================================
+  // SCREEN 1: GAME SETUP
+  // =========================================================================
+  if (screen === 'setup') {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+        <div className="flex-1 w-full max-w-2xl mx-auto px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-32 space-y-4">
+          {/* Header */}
+          <header className="flex items-center justify-between gap-3 pb-1">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                onClick={onOpenVisualPlan}
-                className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[52px]"
+                onClick={hasMatchActivity ? () => setScreen('live') : onNavigateHome}
+                aria-label="Back"
+                className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-900 shrink-0 cursor-pointer"
               >
-                <div className="flex items-center gap-3">
-                  <Layers className="w-4 h-4 text-amber-600" />
-                  <span className="text-sm font-extrabold text-slate-900">Visual Quarter Plan</span>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400" />
+                <ChevronLeft className="w-5 h-5" />
               </button>
+              <div className="min-w-0">
+                <h1 className="text-[22px] font-extrabold text-slate-900 tracking-tight leading-tight">
+                  Game day
+                </h1>
+                <p className="text-[13px] font-semibold text-slate-600">
+                  Set up in under a minute
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onSwitchToFullView}
+              className="h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Oval</span>
+            </button>
+          </header>
+
+          {/* Opponent + Round + Quarter */}
+          <div className="space-y-3.5">
+            <label className="block">
+              <span className="text-[13px] font-bold text-slate-600">Opponent</span>
+              <input
+                type="text"
+                value={gameInfo.opponent || ''}
+                onChange={(e) => onUpdateGameInfo({ ...gameInfo, opponent: e.target.value })}
+                placeholder="Rovers"
+                className="mt-1.5 block w-full h-12 rounded-xl border border-slate-300 bg-white px-3.5 text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-[13px] font-bold text-slate-600">Round</span>
+                <input
+                  type="text"
+                  value={gameInfo.round || ''}
+                  onChange={(e) => onUpdateGameInfo({ ...gameInfo, round: e.target.value })}
+                  placeholder="Round 4"
+                  className="mt-1.5 block w-full h-12 rounded-xl border border-slate-300 bg-white px-3.5 text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-[13px] font-bold text-slate-600">Quarter (min)</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={30}
+                  value={quarterLengthMins}
+                  onChange={(e) =>
+                    onUpdateQuarterLengthMins(Math.max(5, Math.min(30, parseInt(e.target.value, 10) || 15)))
+                  }
+                  className="mt-1.5 block w-full h-12 rounded-xl border border-slate-300 bg-white px-3.5 text-base font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Lineup Card */}
+          <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[17px] font-extrabold text-slate-900">Lineup</h2>
+                <p className="text-sm text-slate-600 mt-0.5 tabular-nums">
+                  {availablePlayers.length} available · {unavailablePlayers.length} marked away
+                  {onGroundEntries.length > 0 ? ` · ${onGroundEntries.length} on ground` : ''}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={onOpenScanSheet}
-                className="w-full py-3.5 flex items-center justify-between text-left cursor-pointer min-h-[52px]"
+                className="h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 flex items-center gap-1.5 cursor-pointer shrink-0"
               >
-                <div className="flex items-center gap-3">
-                  <Camera className="w-4 h-4 text-emerald-600" />
-                  <span className="text-sm font-extrabold text-slate-900">Scan Team Sheet</span>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400" />
+                <Camera className="w-3.5 h-3.5" />
+                <span>Scan sheet</span>
               </button>
-            </section>
-          </>
-        )}
+            </div>
 
-        {/* TAB 2: FIELD & BENCH */}
-        {tab === 'field' && (
-          <>
-            {/* Pending 2-tap swap banner */}
-            {pendingSwapPlayer && (
-              <div className="rounded-2xl bg-blue-600 text-white p-3.5 flex items-center justify-between gap-2 shadow-sm">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-blue-100">Tap player or slot to swap</div>
-                  <div className="text-sm font-black truncate">
-                    #{pendingSwapPlayer.number} {pendingSwapPlayer.nick || pendingSwapPlayer.name}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSwapPlayerId(null)}
-                  className="min-h-[36px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-black cursor-pointer shrink-0"
-                >
-                  Cancel
-                </button>
+            {setupNotice && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>{setupNotice}</span>
               </div>
             )}
 
-            {/* Sub-tab Segmented Control */}
-            <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-2xl">
-              {[
-                { id: 'bench', label: `Bench (${benchPlayers.length})` },
-                { id: 'field', label: `Field (${activeFieldIds.size})` },
-                { id: 'out', label: `Out (${unavailablePlayers.length})` },
-              ].map((seg) => (
-                <button
-                  key={seg.id}
-                  type="button"
-                  onClick={() => setRosterFilter(seg.id as 'bench' | 'field' | 'out')}
-                  className={`min-h-[40px] rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                    rosterFilter === seg.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
-                  }`}
-                >
-                  {seg.label}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const count = onAutoFillFairLineup();
+                setSetupNotice(
+                  count > 0
+                    ? `Fair lineup ready · ${count} players placed on ground`
+                    : 'All positions already filled fairly'
+                );
+                window.setTimeout(() => setSetupNotice(null), 2800);
+              }}
+              className="w-full h-[54px] rounded-[14px] bg-slate-900 hover:bg-slate-800 text-white text-base font-extrabold cursor-pointer transition"
+            >
+              Auto-fill a fair lineup
+            </button>
 
-            {rosterFilter === 'bench' && (
-              <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
-                {benchPlayers.map((p) => {
-                  const isSelected = selectedSwapPlayerId === p.id;
-                  return (
-                    <div
-                      key={p.id}
-                      className={`p-3.5 flex items-center justify-between gap-3 ${
-                        isSelected ? 'bg-blue-50' : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handlePlayerTapForSwap(p.id)}
-                        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="w-10 h-10 rounded-xl bg-slate-900 text-white font-black font-mono text-sm flex items-center justify-center shrink-0">
-                          {p.number}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-extrabold text-slate-900 truncate">
-                            {p.nick || p.name}
-                          </div>
-                          <div className="text-xs text-slate-500 font-mono tabular-nums truncate">
-                            {fmtClock(p.bench)} bench · {(p.positions && p.positions[0]) || p.primaryZone}
-                          </div>
-                        </div>
-                      </button>
+            <button
+              type="button"
+              onClick={() => setShowHandLineupEditor((v) => !v)}
+              className="w-full h-12 rounded-[14px] border border-slate-300 bg-white hover:bg-slate-100 text-blue-700 text-[15px] font-bold cursor-pointer transition"
+            >
+              {showHandLineupEditor ? 'Hide lineup editor' : 'Edit lineup by hand'}
+            </button>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handlePlayerTapForSwap(p.id)}
-                          className={`min-h-[40px] px-3 rounded-xl text-xs font-black cursor-pointer ${
-                            isSelected
-                              ? 'bg-blue-600 text-white'
-                              : selectedSwapPlayerId
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-100 text-slate-900'
-                          }`}
-                        >
-                          {isSelected ? 'Selected' : selectedSwapPlayerId ? 'Swap Here' : 'Bring On'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSetPlayerStatus(p.id, 'injured')}
-                          className="w-10 h-10 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
-                          title="Mark Injured"
-                        >
-                          <Ban className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {benchPlayers.length === 0 && (
-                  <div className="p-6 text-center text-xs font-semibold text-slate-500">
-                    All available players are on the field.
-                  </div>
-                )}
-              </section>
-            )}
-
-            {rosterFilter === 'field' && (
-              <div className="space-y-3">
-                {Object.entries(positionGroups).map(([groupKey, slotNames]) => (
-                  <section
-                    key={groupKey}
-                    className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+            {/* Optional Hand Lineup Editor */}
+            {showHandLineupEditor && (
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    {templateInfo.shortLabel} Positions
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenVisualPlan}
+                    className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
                   >
-                    <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-600">
-                      {groupKey === 'FWD'
-                        ? 'Forwards'
-                        : groupKey === 'MID'
-                          ? 'Midfielders'
-                          : groupKey === 'DEF'
-                            ? 'Defenders'
-                            : 'Followers / Ruck'}
-                    </div>
-                    <div className="divide-y divide-slate-100">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Visual oval</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {Object.entries(positionGroups).map(([groupKey, slotNames]) => (
+                    <div key={groupKey} className="space-y-1">
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                        {groupKey}
+                      </div>
                       {slotNames.map((slotKey) => {
-                        const posDef = allPositions.find(([sn]) => sn === slotKey);
-                        const label = posDef ? posDef[1] : slotKey;
                         const pid = lineup[slotKey];
                         const p = pid ? players.find((x) => x.id === pid) : null;
-                        const isSelected = Boolean(p && selectedSwapPlayerId === p.id);
-
                         return (
                           <div
                             key={slotKey}
-                            className={`px-3.5 py-2.5 flex items-center justify-between gap-2 min-h-[56px] ${
-                              isSelected ? 'bg-blue-50' : ''
-                            }`}
+                            className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <span className="w-10 text-center text-[11px] font-black font-mono text-slate-500 shrink-0">
-                                {label}
-                              </span>
-                              {p ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handlePlayerTapForSwap(p.id)}
-                                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
-                                >
-                                  <span className="w-8 h-8 rounded-lg bg-blue-600 text-white font-black font-mono text-xs flex items-center justify-center shrink-0">
-                                    {p.number}
-                                  </span>
-                                  <div className="min-w-0">
-                                    <div className="text-sm font-extrabold text-slate-900 truncate">
-                                      {p.nick || p.name}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                                      {fmtClock(p.active)} played
-                                    </div>
-                                  </div>
-                                </button>
-                              ) : (
-                                <span className="text-xs font-semibold text-slate-400">
-                                  Empty slot
-                                </span>
-                              )}
-                            </div>
-
-                            {p ? (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => handlePlayerTapForSwap(p.id)}
-                                  className={`min-h-[38px] px-3 rounded-xl text-xs font-extrabold cursor-pointer ${
-                                    isSelected
-                                      ? 'bg-blue-600 text-white'
-                                      : selectedSwapPlayerId
-                                        ? 'bg-emerald-600 text-white'
-                                        : 'bg-slate-100 text-slate-800'
-                                  }`}
-                                >
-                                  {isSelected ? 'Selected' : selectedSwapPlayerId ? 'Swap Here' : 'Swap'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onBenchPlayer(p.id)}
-                                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center cursor-pointer"
-                                  title="Move to Bench"
-                                >
-                                  <X className="w-4 h-4" />
-                                </button>
-                              </div>
-                            ) : selectedSwapPlayerId ? (
+                            <span className="text-xs font-bold text-slate-500 w-12 shrink-0">
+                              {slotKey}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setAssigningSlot(slotKey)}
+                              className="flex-1 text-left text-sm font-bold text-slate-900 truncate cursor-pointer hover:text-blue-700"
+                            >
+                              {p ? `#${p.number} ${p.nick || p.name}` : 'Assign player...'}
+                            </button>
+                            {p && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  onMovePlayerToSlot(selectedSwapPlayerId, slotKey);
-                                  setSelectedSwapPlayerId(null);
+                                  const next = { ...lineup };
+                                  delete next[slotKey];
+                                  onUpdateLineup(next);
                                 }}
-                                className="min-h-[38px] px-3 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer"
+                                aria-label={`Clear ${slotKey}`}
+                                className="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 flex items-center justify-center cursor-pointer"
                               >
-                                Assign
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setAssigningSlot(slotKey)}
-                                className="min-h-[38px] px-3 rounded-xl border border-dashed border-slate-300 text-slate-600 text-xs font-bold cursor-pointer"
-                              >
-                                + Place
+                                <X className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>
                         );
                       })}
                     </div>
-                  </section>
-                ))}
+                  ))}
+                </div>
+
+                {/* Quick Availability Toggle */}
+                <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Squad Availability (Tap to mark away / available)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {players.map((p) => {
+                      const avail = p.status === 'available';
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => onSetPlayerStatus(p.id, avail ? 'away' : 'available')}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                            avail
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-500 line-through'
+                          }`}
+                        >
+                          {shortPlayerName(p)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
+          </section>
 
-            {rosterFilter === 'out' && (
-              <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
-                {unavailablePlayers.map((p) => (
-                  <div key={p.id} className="p-3.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900 truncate">
-                        #{p.number} {p.nick || p.name}
+          {/* Fair Rotation Promise Callout */}
+          <div className="bg-emerald-50 border border-emerald-200 rounded-[14px] px-3.5 py-3 text-sm font-semibold text-emerald-800">
+            Rotations are planned automatically so everyone gets equal game time.
+          </div>
+        </div>
+
+        {/* Sticky Start Game Footer */}
+        <footer className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="max-w-2xl mx-auto">
+            <button
+              type="button"
+              onClick={handleStartGameFromSetup}
+              className="w-full h-[54px] rounded-[14px] bg-emerald-600 hover:bg-emerald-700 text-white text-base font-extrabold cursor-pointer transition"
+            >
+              Start game
+            </button>
+          </div>
+        </footer>
+
+        {/* Slot Assignment Sheet */}
+        {assigningSlot && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/45 flex items-end justify-center"
+            onClick={() => setAssigningSlot(null)}
+          >
+            <div
+              className="bg-white w-full max-w-lg rounded-t-[24px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-3 max-h-[75vh] flex flex-col shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-extrabold text-slate-900">
+                    Assign {getFullPosName(assigningSlot)}
+                  </h3>
+                  <p className="text-xs text-slate-500 font-semibold">Sorted by least game time</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAssigningSlot(null)}
+                  className="h-11 px-3 text-sm font-bold text-blue-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="overflow-y-auto space-y-2">
+                {benchSortedByLeastTime.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      onMovePlayerToSlot(p.id, assigningSlot);
+                      setAssigningSlot(null);
+                    }}
+                    className="w-full border border-slate-200 rounded-[14px] p-3 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer"
+                  >
+                    <div>
+                      <div className="text-base font-bold text-slate-900">
+                        #{p.number} {shortPlayerName(p)}
                       </div>
-                      <div className="text-xs text-slate-500">
-                        {p.status === 'other_team'
-                          ? 'Playing for opponent'
-                          : p.status === 'injured'
-                            ? 'Injured'
-                            : 'Away'}
+                      <div className="text-xs text-slate-500 tabular-nums">
+                        {Math.round(p.active / 60)} min played so far
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onSetPlayerStatus(p.id, 'available')}
-                      className="min-h-[40px] px-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold cursor-pointer shrink-0"
-                    >
-                      Return
-                    </button>
-                  </div>
+                    <span className="text-sm font-extrabold text-blue-700">Place</span>
+                  </button>
                 ))}
-                {unavailablePlayers.length === 0 && (
-                  <div className="p-6 text-center text-xs font-semibold text-slate-500">
-                    No injured or away players.
-                  </div>
+                {benchSortedByLeastTime.length === 0 && (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    No bench players left to assign.
+                  </p>
                 )}
-              </section>
-            )}
-          </>
+              </div>
+            </div>
+          </div>
         )}
+      </div>
+    );
+  }
 
-        {/* TAB 3: SCOREBOARD */}
-        {tab === 'score' && (
-          <div className="space-y-4">
-            {/* Quarter Pills */}
-            <div className="grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200">
-              {[1, 2, 3, 4].map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => onSetQuarter(q)}
-                  className={`min-h-[42px] rounded-xl text-xs font-black transition cursor-pointer ${
-                    score.quarter === q
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Q{q}
-                </button>
-              ))}
+  // =========================================================================
+  // SCREEN 4: FULL TIME REPORT
+  // =========================================================================
+  if (screen === 'fulltime') {
+    const margin = homePoints - awayPoints;
+    const verdict =
+      margin > 0 ? `WON BY ${margin}` : margin < 0 ? `LOST BY ${Math.abs(margin)}` : 'DRAW';
+    const maxPlayerSec = Math.max(1, ...fullTimePlayers.map((p) => p.active || 0));
+    const visibleFullTime = showAllFullTimePlayers
+      ? fullTimePlayers
+      : fullTimePlayers.slice(0, 4);
+    const remainingCount = Math.max(0, fullTimePlayers.length - visibleFullTime.length);
+
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+        <div className="flex-1 w-full max-w-2xl mx-auto px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-40 space-y-4">
+          {/* Header */}
+          <header className="flex items-center justify-between gap-3 pb-1">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setScreen('live')}
+                aria-label="Back to live game"
+                className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-900 shrink-0 cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-[22px] font-extrabold text-slate-900 tracking-tight leading-tight">
+                  Full time
+                </h1>
+                <p className="text-[13px] font-semibold text-slate-600 truncate">
+                  {gameInfo.round || 'Match Day'} vs {gameInfo.opponent || 'Opponent'}
+                </p>
+              </div>
+            </div>
+          </header>
+
+          {/* Dark Result Card */}
+          <section className="rounded-[18px] bg-slate-900 text-white p-5 text-center space-y-1">
+            <div className="text-sm font-bold text-slate-300 tracking-wide">{verdict}</div>
+            <div className="text-3xl sm:text-4xl font-extrabold tabular-nums">
+              {score.home.goals}.{score.home.behinds} ({homePoints}) – {score.away.goals}.
+              {score.away.behinds} ({awayPoints})
+            </div>
+          </section>
+
+          {/* Game Time Fairness Card */}
+          <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
+            <div>
+              <h2 className="text-[17px] font-extrabold text-slate-900">Game time</h2>
+              <p className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
+                Everyone played {minPlayedMins} to {maxPlayedMins} min
+              </p>
             </div>
 
-            {/* Our Team Score Card */}
-            <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
-              <div className="flex items-baseline justify-between">
-                <div>
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700">
-                    {gameInfo.team || activeTeamProfile?.name || 'Our Team'}
+            <div className="divide-y divide-slate-100">
+              {visibleFullTime.map((p) => {
+                const mins = Math.round((p.active || 0) / 60);
+                const pct = Math.max(8, Math.round(((p.active || 0) / maxPlayerSec) * 100));
+                return (
+                  <div key={p.id} className="flex items-center gap-3 h-10">
+                    <div className="w-24 truncate text-sm font-bold text-slate-900">
+                      {shortPlayerName(p)}
+                    </div>
+                    <div className="flex-1 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="w-14 text-right text-sm font-bold text-slate-800 tabular-nums">
+                      {mins} min
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                    {score.home.goals} Goals · {score.home.behinds} Behinds
-                  </div>
-                </div>
-                <div className="text-5xl font-black font-mono tabular-nums text-slate-900">
-                  {homePoints}
-                </div>
-              </div>
+                );
+              })}
+            </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onScore('home', 'goal')}
-                  className="min-h-[52px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm cursor-pointer active:scale-[0.98]"
-                >
-                  +6 Goal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onScore('home', 'behind')}
-                  className="min-h-[52px] rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-sm cursor-pointer active:scale-[0.98]"
-                >
-                  +1 Behind
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
+            {remainingCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAllFullTimePlayers(true)}
+                className="text-[13px] font-bold text-blue-700 hover:underline pt-1 cursor-pointer"
+              >
+                + {remainingCount} more player{remainingCount === 1 ? '' : 's'}
+              </button>
+            )}
+            {showAllFullTimePlayers && fullTimePlayers.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllFullTimePlayers(false)}
+                className="text-[13px] font-bold text-slate-500 hover:underline pt-1 cursor-pointer"
+              >
+                Show fewer players
+              </button>
+            )}
+          </section>
+
+          {fullTimeNotice && (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-sm font-bold text-emerald-800 flex items-center gap-2">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>{fullTimeNotice}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Footer */}
+        <footer className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="max-w-2xl mx-auto space-y-2.5">
+            {!resultSaved ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onPauseClock();
+                  onSaveGameToHistory();
+                  setResultSaved(true);
+                  setFullTimeNotice('Result saved to match history');
+                }}
+                className="w-full h-[54px] rounded-[14px] bg-blue-600 hover:bg-blue-700 text-white text-base font-extrabold cursor-pointer transition"
+              >
+                Save result
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onCompleteGame}
+                className="w-full h-[54px] rounded-[14px] bg-emerald-600 hover:bg-emerald-700 text-white text-base font-extrabold cursor-pointer transition"
+              >
+                Start new match
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleShareSummary()}
+              className="w-full h-12 rounded-[14px] border border-slate-300 bg-white hover:bg-slate-100 text-blue-700 text-[15px] font-bold flex items-center justify-center gap-2 cursor-pointer transition"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Share summary</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // SCREEN 2 & SCREEN 3: LIVE GAME + SWAP PLAYERS SHEET
+  // =========================================================================
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col relative">
+      {/* Compact Header Navigation */}
+      <header className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-md border-b border-slate-200 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setScreen('setup')}
+            className="h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-extrabold text-slate-800 flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Setup</span>
+          </button>
+
+          <div className="min-w-0 text-center flex-1">
+            <div className="text-xs font-extrabold text-slate-900 truncate">
+              {gameInfo.round || 'Match Day'} · vs {gameInfo.opponent || 'Opponent'}
+            </div>
+            {lockScreenSupported && (
+              <button
+                type="button"
+                onClick={onToggleWatchMirror}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <Watch className={`w-3 h-3 ${watchMirrorEnabled ? 'text-emerald-600' : 'text-slate-400'}`} />
+                <span>{watchMirrorEnabled ? 'Watch synced' : 'Watch off'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setScreen('fulltime')}
+              className="h-11 px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-extrabold text-blue-700 cursor-pointer"
+            >
+              Full time
+            </button>
+            <button
+              type="button"
+              onClick={onSwitchToFullView}
+              aria-label="Open Oval Board"
+              className="h-11 px-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-1 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Oval</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Live Body */}
+      <main className="flex-1 w-full max-w-2xl mx-auto px-5 py-4 pb-20 space-y-3">
+        {/* Giant Quarter + Clock + Pause Circle */}
+        <section className="flex items-center justify-between gap-4 pt-1">
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowQuarterPicker((v) => !v)}
+              className="text-[13px] font-extrabold uppercase tracking-wider text-slate-600 hover:text-blue-700 cursor-pointer"
+            >
+              QUARTER {score.quarter} ▾
+            </button>
+            <div className="text-[52px] leading-none font-extrabold tabular-nums text-slate-900 tracking-tight mt-0.5">
+              {fmtClock(clockRemaining)}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {!clockRunning && clockRemaining < quarterLengthMins * 60 && (
+              <button
+                type="button"
+                onClick={onResetClock}
+                aria-label="Reset quarter clock"
+                className="w-11 h-11 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleClock}
+              aria-label={clockRunning ? 'Pause clock' : 'Start clock'}
+              className={`w-16 h-16 rounded-full text-[15px] font-extrabold flex items-center justify-center cursor-pointer transition ${
+                clockRunning
+                  ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+            >
+              {clockRunning ? (
+                <span>Pause</span>
+              ) : (
+                <span className="flex items-center gap-1">
+                  <Play className="w-4 h-4 fill-current" />
+                </span>
+              )}
+            </button>
+          </div>
+        </section>
+
+        {showQuarterPicker && (
+          <div className="grid grid-cols-4 gap-2 bg-white border border-slate-200 rounded-2xl p-1.5">
+            {[1, 2, 3, 4].map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => {
+                  onSetQuarter(q);
+                  setShowQuarterPicker(false);
+                }}
+                className={`h-10 rounded-xl text-xs font-extrabold cursor-pointer ${
+                  score.quarter === q ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Q{q}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Side-by-side Scoreboard Cards */}
+        <section className="flex gap-2.5 items-stretch">
+          {/* Us Card */}
+          <div className="flex-1 bg-white border border-slate-200 rounded-[14px] px-3 py-2.5 flex flex-col justify-between">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[13px] font-bold text-slate-600 truncate">
+                {gameInfo.team || 'Us'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowScoreUndo((v) => !v)}
+                className="text-[11px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showScoreUndo ? 'Done' : 'Edit'}
+              </button>
+            </div>
+            <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+              {score.home.goals}.{score.home.behinds}{' '}
+              <span className="text-base font-bold text-slate-600">({homePoints})</span>
+            </div>
+            <div className="flex gap-2 mt-2">
+              <button
+                type="button"
+                onClick={() => onScore('home', 'goal')}
+                className="flex-1 h-11 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white text-sm font-extrabold cursor-pointer active:scale-[0.98]"
+              >
+                + Goal
+              </button>
+              <button
+                type="button"
+                onClick={() => onScore('home', 'behind')}
+                className="flex-1 h-11 rounded-[10px] border border-slate-300 bg-white hover:bg-slate-50 text-blue-700 text-sm font-extrabold cursor-pointer active:scale-[0.98]"
+              >
+                + Behind
+              </button>
+            </div>
+            {showScoreUndo && (
+              <div className="flex gap-2 mt-1.5">
                 <button
                   type="button"
                   onClick={() => onScore('home', 'undoGoal')}
-                  className="min-h-[40px] rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  className="flex-1 h-8 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Minus className="w-3.5 h-3.5" />
-                  <span>Goal</span>
+                  <Minus className="w-3 h-3" /> Goal
                 </button>
                 <button
                   type="button"
                   onClick={() => onScore('home', 'undoBehind')}
-                  className="min-h-[40px] rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  className="flex-1 h-8 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Minus className="w-3.5 h-3.5" />
-                  <span>Behind</span>
+                  <Minus className="w-3 h-3" /> Behind
                 </button>
               </div>
-            </section>
+            )}
+          </div>
 
-            {/* Opponent Score Card */}
-            <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
-              <div className="flex items-baseline justify-between">
-                <div>
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-rose-600">
-                    {gameInfo.opponent || 'Opponent'}
-                  </div>
-                  <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                    {score.away.goals} Goals · {score.away.behinds} Behinds
-                  </div>
-                </div>
-                <div className="text-5xl font-black font-mono tabular-nums text-slate-900">
-                  {awayPoints}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onScore('away', 'goal')}
-                  className="min-h-[52px] rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-black text-sm cursor-pointer active:scale-[0.98]"
-                >
-                  +6 Goal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onScore('away', 'behind')}
-                  className="min-h-[52px] rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-black text-sm cursor-pointer active:scale-[0.98]"
-                >
-                  +1 Behind
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
+          {/* Opponent Card */}
+          <div className="w-[132px] sm:w-[168px] bg-white border border-slate-200 rounded-[14px] px-3 py-2.5 flex flex-col justify-between shrink-0">
+            <div className="text-[13px] font-bold text-slate-600 truncate">
+              {gameInfo.opponent || 'Opponent'}
+            </div>
+            <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+              {score.away.goals}.{score.away.behinds}{' '}
+              <span className="text-base font-bold text-slate-600">({awayPoints})</span>
+            </div>
+            <div className="flex gap-1.5 mt-2">
+              <button
+                type="button"
+                onClick={() => onScore('away', 'goal')}
+                className="flex-1 h-11 rounded-[10px] bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer active:scale-[0.98]"
+              >
+                +G
+              </button>
+              <button
+                type="button"
+                onClick={() => onScore('away', 'behind')}
+                className="flex-1 h-11 rounded-[10px] border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer active:scale-[0.98]"
+              >
+                +B
+              </button>
+            </div>
+            {showScoreUndo && (
+              <div className="flex gap-1.5 mt-1.5">
                 <button
                   type="button"
                   onClick={() => onScore('away', 'undoGoal')}
-                  className="min-h-[40px] rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  className="flex-1 h-8 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
                 >
-                  <Minus className="w-3.5 h-3.5" />
-                  <span>Goal</span>
+                  -G
                 </button>
                 <button
                   type="button"
                   onClick={() => onScore('away', 'undoBehind')}
-                  className="min-h-[40px] rounded-xl bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  className="flex-1 h-8 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
                 >
-                  <Minus className="w-3.5 h-3.5" />
-                  <span>Behind</span>
+                  -B
                 </button>
               </div>
-            </section>
+            )}
+          </div>
+        </section>
 
-            {/* Match Save / Complete */}
-            <div className="grid grid-cols-2 gap-2.5">
+        {/* Warm Orange Swap Due Callout */}
+        {activeSwapCue && (
+          <section className="bg-orange-50 border border-orange-300 rounded-[14px] p-3 flex items-center gap-3">
+            <div className="flex-1 min-w-0 text-sm">
+              <div className="font-extrabold text-orange-800">Swap due</div>
+              <div className="font-semibold text-orange-950 truncate">
+                {activeSwapCue.outName} off · {activeSwapCue.inName} on
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleDoSwapCue}
+              className="h-11 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[15px] font-extrabold shrink-0 cursor-pointer"
+            >
+              Do swap
+            </button>
+          </section>
+        )}
+
+        {/* ON GROUND LIST */}
+        <section className="space-y-2 pt-1">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[13px] font-extrabold uppercase tracking-wider text-slate-600">
+              On ground ({onGroundEntries.length})
+            </h2>
+            <span className="text-xs font-semibold text-slate-500">Tap player to swap</span>
+          </div>
+
+          {onGroundEntries.length === 0 ? (
+            <div className="bg-white border border-dashed border-slate-300 rounded-xl p-5 text-center space-y-2">
+              <p className="text-sm font-bold text-slate-700">No players on the ground yet</p>
               <button
                 type="button"
-                onClick={onSaveGameToHistory}
-                className="min-h-[44px] rounded-2xl bg-white border border-slate-200 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={onAutoFillFairLineup}
+                className="px-4 h-10 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer"
               >
-                <Save className="w-4 h-4 text-blue-600" />
-                <span>Save Match</span>
-              </button>
-              <button
-                type="button"
-                onClick={onCompleteGame}
-                className="min-h-[44px] rounded-2xl bg-emerald-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Check className="w-4 h-4" />
-                <span>Complete Game</span>
+                Auto-fill fair lineup
               </button>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="space-y-2">
+              {onGroundEntries.map(({ player: p, slot, label }) => {
+                const mins = Math.round((p.active || 0) / 60);
+                const pct = Math.min(100, Math.max(8, Math.round(((p.active || 0) / maxActiveSeconds) * 100)));
+                return (
+                  <button
+                    key={`${slot}-${p.id}`}
+                    type="button"
+                    onClick={() => setSwapOffTarget({ player: p, slot })}
+                    className="w-full h-[46px] bg-white border border-slate-200 hover:border-blue-300 rounded-xl px-3 flex items-center gap-2.5 text-left cursor-pointer transition"
+                  >
+                    <div className="flex-1 min-w-0 text-[15px] font-bold text-slate-900 truncate">
+                      {shortPlayerName(p)}{' '}
+                      <span className="font-semibold text-slate-500 text-[13px]">{label}</span>
+                    </div>
+                    <div className="w-16 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                      <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="w-12 text-right text-[13px] font-bold text-slate-700 tabular-nums shrink-0">
+                      {mins} min
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* BENCH LIST (Sorted by fewest minutes first) */}
+        <section className="space-y-2 pt-1">
+          <h2 className="text-[13px] font-extrabold uppercase tracking-wider text-slate-600">
+            Bench ({benchSortedByLeastTime.length})
+          </h2>
+
+          {benchSortedByLeastTime.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl px-3 py-3 text-xs font-semibold text-slate-500">
+              All available players are on the ground.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {benchSortedByLeastTime.map((p) => {
+                const mins = Math.round((p.active || 0) / 60);
+                const pct = Math.min(100, Math.max(6, Math.round(((p.active || 0) / maxActiveSeconds) * 100)));
+                return (
+                  <div
+                    key={p.id}
+                    className="h-[46px] bg-white border border-slate-200 rounded-xl px-3 flex items-center gap-2.5"
+                  >
+                    <div className="flex-1 min-w-0 text-[15px] font-bold text-slate-900 truncate">
+                      {shortPlayerName(p)}
+                    </div>
+                    <div className="w-16 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                      <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="w-12 text-right text-[13px] font-bold text-slate-700 tabular-nums shrink-0">
+                      {mins} min
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
-      {/* Bottom Sheet for Assigning Empty Slot */}
-      {assigningSlot && (
+      {/* SCREEN 3: SWAP PLAYERS BOTTOM SHEET */}
+      {swapOffTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end justify-center"
-          onClick={() => setAssigningSlot(null)}
+          className="fixed inset-0 z-50 bg-slate-950/45 flex flex-col justify-between"
+          onClick={() => setSwapOffTarget(null)}
         >
+          {/* Dimmed quarter clock peek matching mockup */}
+          <div className="px-5 pt-[max(2.5rem,env(safe-area-inset-top))] max-w-2xl w-full mx-auto text-white/90 pointer-events-none">
+            <div className="text-[13px] font-extrabold uppercase tracking-wider text-white/70">
+              QUARTER {score.quarter}
+            </div>
+            <div className="text-[44px] leading-none font-extrabold tabular-nums text-white/75">
+              {fmtClock(clockRemaining)}
+            </div>
+          </div>
+
           <div
-            className="bg-white w-full max-w-md rounded-t-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 max-h-[75vh] flex flex-col"
+            className="bg-white w-full max-w-lg mx-auto rounded-t-[24px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-2.5 max-h-[76vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto" />
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900">
-                Assign {assigningSlot}
-              </h3>
+            <div className="flex items-start justify-between gap-2 pb-1">
+              <div>
+                <h3 className="text-xl font-extrabold text-slate-900 leading-tight">
+                  Swap {shortPlayerName(swapOffTarget.player)} off
+                </h3>
+                <p className="text-sm text-slate-600 mt-0.5 tabular-nums">
+                  {getFullPosName(swapOffTarget.slot)} ·{' '}
+                  {Math.round((swapOffTarget.player.active || 0) / 60)} min on ground
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setAssigningSlot(null)}
-                className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                onClick={() => setSwapOffTarget(null)}
+                className="h-11 px-3 text-[15px] font-bold text-blue-700 cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                Cancel
               </button>
             </div>
-            <div className="overflow-y-auto divide-y divide-slate-100">
-              {benchPlayers.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    onMovePlayerToSlot(p.id, assigningSlot);
-                    setAssigningSlot(null);
-                  }}
-                  className="w-full py-3 flex items-center justify-between text-left cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-lg bg-slate-900 text-white font-black font-mono text-xs flex items-center justify-center">
-                      {p.number}
-                    </span>
-                    <span className="text-sm font-extrabold text-slate-900">{p.nick || p.name}</span>
+
+            <div className="overflow-y-auto space-y-2.5">
+              {benchSortedByLeastTime.map((candidate, idx) => {
+                const candidateMins = Math.round((candidate.active || 0) / 60);
+                const isSuggested = idx === 0;
+                return (
+                  <div
+                    key={candidate.id}
+                    className="bg-white border border-slate-200 rounded-[14px] px-3.5 py-3 flex items-center gap-3"
+                  >
+                    <div className="flex-1 min-w-0">
+                      {isSuggested && (
+                        <div className="text-xs font-extrabold text-emerald-700">
+                          Fewest minutes - suggested
+                        </div>
+                      )}
+                      <div className="text-base font-bold text-slate-900 truncate">
+                        {shortPlayerName(candidate)}
+                      </div>
+                      <div className="text-[13px] text-slate-600 tabular-nums">
+                        {candidateMins} min played so far
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSwapPlayers(swapOffTarget.player.id, candidate.id);
+                        setSwapOffTarget(null);
+                      }}
+                      className={`min-w-[88px] h-11 px-4 rounded-xl text-[15px] font-extrabold cursor-pointer shrink-0 transition ${
+                        isSuggested
+                          ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                          : 'border border-slate-300 bg-white hover:bg-slate-50 text-blue-700'
+                      }`}
+                    >
+                      Swap in
+                    </button>
                   </div>
-                  <span className="text-xs font-mono tabular-nums text-slate-500">
-                    {fmtClock(p.bench)} bench
-                  </span>
-                </button>
-              ))}
-              {benchPlayers.length === 0 && (
-                <div className="py-6 text-center text-xs text-slate-500">
-                  No players on the bench to assign.
+                );
+              })}
+
+              {benchSortedByLeastTime.length === 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center text-sm text-slate-600">
+                  No players currently on the bench.
                 </div>
               )}
+            </div>
+
+            <div className="pt-1 flex items-center justify-between gap-2 text-[13px] text-slate-600">
+              <span>Sorted by least game time, so rotations stay fair.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onBenchPlayer(swapOffTarget.player.id);
+                  setSwapOffTarget(null);
+                }}
+                className="text-xs font-bold text-rose-600 hover:underline shrink-0 cursor-pointer"
+              >
+                Move to bench
+              </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* 3-Tab Simple Mobile Bottom Nav */}
-      <nav
-        aria-label="Match day navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="max-w-md mx-auto grid grid-cols-3 h-16">
-          <button
-            type="button"
-            onClick={() => setTab('clock')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold cursor-pointer ${
-              tab === 'clock' ? 'text-blue-700' : 'text-slate-500'
-            }`}
-          >
-            <Clock className="w-5 h-5" />
-            <span>Clock &amp; Subs</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('field')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold cursor-pointer ${
-              tab === 'field' ? 'text-blue-700' : 'text-slate-500'
-            }`}
-          >
-            <Users className="w-5 h-5" />
-            <span>Field &amp; Bench</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('score')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold cursor-pointer ${
-              tab === 'score' ? 'text-blue-700' : 'text-slate-500'
-            }`}
-          >
-            <Trophy className="w-5 h-5" />
-            <span>Scoreboard</span>
-          </button>
-        </div>
-      </nav>
     </div>
   );
 }

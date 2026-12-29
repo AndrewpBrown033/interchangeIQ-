@@ -109,6 +109,7 @@ export interface Plan {
   id: string;
   name: string;
   teamId?: string;
+  drills?: string[];
 }
 
 export interface LineupTemplate {
@@ -125,6 +126,7 @@ export interface GameInfo {
   time?: string;
   ageGroup?: string;
   playingTemplateId?: string;
+  quarterMins?: number;
 }
 
 export interface GameHistory {
@@ -336,6 +338,8 @@ export interface TrainingPlan {
   id: string;
   name: string;
   drills: string[]; // drillIds
+  date?: string;
+  targetMins?: number;
 }
 
 export interface TrainingState {

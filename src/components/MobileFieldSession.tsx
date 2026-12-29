@@ -158,6 +158,11 @@ export default function MobileFieldSession({
   );
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
   const [timerSessionActive, setTimerSessionActive] = useState<boolean>(false);
+  const [watchStage, setWatchStage] = useState<'plan' | 'running' | 'done'>('plan');
+  const [sessionElapsedSec, setSessionElapsedSec] = useState<number>(0);
+  const [sessionSavedConfirm, setSessionSavedConfirm] = useState<boolean>(false);
+  const [showWatchDiagramDrawer, setShowWatchDiagramDrawer] = useState<boolean>(false);
+  const sessionStartMsRef = useRef<number | null>(null);
   const targetEndMsRef = useRef<number | null>(null);
 
   // Connected Athlete & Live Watch Heart Rate State
@@ -424,12 +429,15 @@ export default function MobileFieldSession({
     lastAutoStartKeyRef.current = autoStartTimerKey;
     const total = Math.max(60, (currentDrill?.mins || 10) * 60);
     targetEndMsRef.current = computeTargetEndTimeMs(total);
+    sessionStartMsRef.current = Date.now();
+    setSessionSavedConfirm(false);
     setTimerMode('drill');
     setTimerAlertComplete(false);
     setTimerTotalSec(total);
     setTimerRemainingSec(total);
     setTimerRunning(true);
     setTimerSessionActive(true);
+    setWatchStage('running');
     setActiveTab('drill');
     void startLockScreenTimer({
       title: currentDrill?.title || activeEvent?.title || 'Field Drill',
@@ -446,10 +454,16 @@ export default function MobileFieldSession({
   // Wall-clock tick while running
   useEffect(() => {
     if (!timerRunning) return;
+    if (sessionStartMsRef.current === null) {
+      sessionStartMsRef.current = Date.now();
+    }
     const interval = window.setInterval(() => {
       if (targetEndMsRef.current === null) return;
       const rem = computeRemainingSecondsFromTarget(targetEndMsRef.current);
       setTimerRemainingSec(rem);
+      if (sessionStartMsRef.current !== null) {
+        setSessionElapsedSec(Math.max(1, Math.round((Date.now() - sessionStartMsRef.current) / 1000)));
+      }
       if (rem <= 0) {
         targetEndMsRef.current = null;
         setTimerRunning(false);
@@ -593,6 +607,45 @@ export default function MobileFieldSession({
     teamName,
   ]);
 
+  const persistCompletedSessionToPhone = (elapsedSeconds: number) => {
+    const nowMs = Date.now();
+    const todayStr = new Date().toISOString().split('T')[0];
+    const minsLabel = formatCountdownClock(elapsedSeconds);
+    const entries: LiveActivityMetricEntry[] = [
+      {
+        id: `entry-watch-${nowMs}`,
+        category: 'drill',
+        activityKey: 'session_duration',
+        label: activePlan?.name || currentDrill?.title || 'Field Session',
+        drillId: currentDrill?.id,
+        value: minsLabel,
+        numericValue: Math.round(elapsedSeconds / 60),
+        unit: 'min',
+        playerId: connectedPlayer?.id,
+        playerName: connectedPlayer?.name,
+        playerNumber: connectedPlayer?.number,
+        note: liveWatchAvgBpm ? `Avg ${liveWatchAvgBpm} bpm · Peak ${liveWatchPeakBpm ?? liveWatchAvgBpm} bpm` : undefined,
+        recordedAt: nowMs,
+      },
+    ];
+    const newLog: TrainingSessionLog = {
+      id: `log-session-${nowMs}`,
+      teamId: teamId || 'default',
+      date: todayStr,
+      title: activeEvent?.title || activePlan?.name || currentDrill?.title || 'Training Session',
+      planId: activePlan?.id,
+      coachName: coachName || 'Coach',
+      sessionNote: liveWatchAvgBpm
+        ? `Watch companion session · Avg ${liveWatchAvgBpm} bpm / Peak ${liveWatchPeakBpm ?? liveWatchAvgBpm} bpm`
+        : 'Training session completed',
+      createdAt: nowMs,
+      updatedAt: nowMs,
+      entries,
+    };
+    onSaveTrainingLogs([newLog, ...trainingLogs]);
+    setSessionSavedConfirm(true);
+  };
+
   const handleToggleTimer = () => {
     const drillName =
       timerMode === 'alert'
@@ -625,10 +678,15 @@ export default function MobileFieldSession({
     } else {
       const startRem = timerRemainingSec > 0 ? timerRemainingSec : timerTotalSec;
       targetEndMsRef.current = computeTargetEndTimeMs(startRem);
+      if (sessionStartMsRef.current === null) {
+        sessionStartMsRef.current = Date.now();
+      }
+      setSessionSavedConfirm(false);
       setTimerAlertComplete(false);
       setTimerRemainingSec(startRem);
       setTimerRunning(true);
       setTimerSessionActive(true);
+      setWatchStage('running');
       void startLockScreenTimer({
         title: drillName,
         subtitle: formatLockScreenSubtitle(true, subText),
@@ -643,15 +701,29 @@ export default function MobileFieldSession({
   };
 
   const handleEndTimer = () => {
-    const resetSec =
-      timerMode === 'alert' ? customAlertSec : Math.max(60, (currentDrill?.mins || 10) * 60);
+    const elapsed =
+      sessionStartMsRef.current !== null
+        ? Math.max(sessionElapsedSec, Math.round((Date.now() - sessionStartMsRef.current) / 1000))
+        : Math.max(sessionElapsedSec, Math.max(0, timerTotalSec - timerRemainingSec));
     targetEndMsRef.current = null;
+    sessionStartMsRef.current = null;
     setTimerRunning(false);
     setTimerSessionActive(false);
     setTimerAlertComplete(false);
+    setSessionElapsedSec(elapsed);
+    void stopLockScreenTimer();
+    persistCompletedSessionToPhone(elapsed);
+    setWatchStage('done');
+  };
+
+  const handleCloseDoneStage = () => {
+    const resetSec =
+      timerMode === 'alert' ? customAlertSec : Math.max(60, (currentDrill?.mins || 10) * 60);
     setTimerTotalSec(resetSec);
     setTimerRemainingSec(resetSec);
-    void stopLockScreenTimer();
+    setSessionElapsedSec(0);
+    setSessionSavedConfirm(false);
+    setWatchStage('plan');
   };
 
   const selectDrillForSession = (drill: Drill, autoStartTimer = false) => {
@@ -668,8 +740,12 @@ export default function MobileFieldSession({
     setTimerRemainingSec(nextSec);
     if (autoStartTimer || timerRunning) {
       targetEndMsRef.current = computeTargetEndTimeMs(nextSec);
+      if (sessionStartMsRef.current === null) {
+        sessionStartMsRef.current = Date.now();
+      }
       setTimerRunning(true);
       setTimerSessionActive(true);
+      setWatchStage('running');
       void startLockScreenTimer({
         title: drill.title,
         subtitle: formatLockScreenSubtitle(true, activePlan?.name || teamName),
@@ -688,6 +764,10 @@ export default function MobileFieldSession({
 
   const handleNextDrill = () => {
     if (sessionDrills.length === 0) return;
+    if (activeDrillIdx >= sessionDrills.length - 1 && timerSessionActive) {
+      handleEndTimer();
+      return;
+    }
     const nextIdx = (activeDrillIdx + 1) % sessionDrills.length;
     selectDrillForSession(sessionDrills[nextIdx], timerRunning);
   };
@@ -915,301 +995,330 @@ export default function MobileFieldSession({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col justify-between px-4 py-4 pb-24 max-w-lg w-full mx-auto">
-        {activeTab === 'drill' && currentDrill && (
-          <div className="flex-1 flex flex-col justify-between space-y-4">
-            {/* Connect Athlete to Plan & Watch Timers */}
-            <div className="flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-3 py-2">
-              <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <select
-                value={connectedPlayerId}
-                onChange={(e) => setConnectedPlayerId(e.target.value)}
-                aria-label="Connect Player to Plan"
-                className="flex-1 min-w-0 bg-transparent text-xs font-bold text-white focus:outline-none"
-              >
-                <option value="" className="text-slate-900">
-                  Team General (No Athlete HR Link)
-                </option>
-                {players.map((p) => (
-                  <option key={p.id} value={p.id} className="text-slate-900">
-                    #{p.number || '-'} {p.name}
+        {activeTab === 'drill' && currentDrill && (() => {
+          const totalPlanMins = sessionDrills.reduce((sum, d) => sum + (d.mins || 0), 0);
+          const ringFraction = timerTotalSec > 0 ? Math.max(0, Math.min(1, timerRemainingSec / timerTotalSec)) : 0;
+          const ringCircumference = 327;
+          const ringOffset = Math.round(ringCircumference * (1 - ringFraction));
+
+          return (
+            <div className="flex-1 flex flex-col justify-between space-y-4">
+              {/* Connect Athlete to Plan & Watch Timers */}
+              <div className="flex items-center gap-2 rounded-xl bg-slate-900 border border-slate-800 px-3 py-2">
+                <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <select
+                  value={connectedPlayerId}
+                  onChange={(e) => setConnectedPlayerId(e.target.value)}
+                  aria-label="Connect Player to Plan"
+                  className="flex-1 min-w-0 bg-transparent text-xs font-bold text-white focus:outline-none"
+                >
+                  <option value="" className="text-slate-900">
+                    Team General (No Athlete HR Link)
                   </option>
-                ))}
-              </select>
-              {liveWatchBpm !== null && (
-                <span className="inline-flex items-center gap-1 font-mono tabular-nums text-xs font-black text-rose-400 shrink-0">
-                  <HeartPulse className="w-3.5 h-3.5" />
-                  <span>{liveWatchBpm}</span>
-                </span>
+                  {players.map((p) => (
+                    <option key={p.id} value={p.id} className="text-slate-900">
+                      #{p.number || '-'} {p.name}
+                    </option>
+                  ))}
+                </select>
+                {liveWatchBpm !== null && (
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums text-xs font-black text-rose-300 shrink-0">
+                    <HeartPulse className="w-3.5 h-3.5" />
+                    <span>{liveWatchBpm} bpm</span>
+                  </span>
+                )}
+              </div>
+
+              {watchHrToast && (
+                <div className="rounded-xl bg-rose-950/60 border border-rose-700/60 px-3 py-2 text-xs font-bold text-rose-200 text-center">
+                  {watchHrToast}
+                </div>
               )}
-            </div>
 
-            {watchHrToast && (
-              <div className="rounded-xl bg-rose-950/60 border border-rose-700/60 px-3 py-2 text-xs font-bold text-rose-200 text-center">
-                {watchHrToast}
-              </div>
-            )}
+              {/* STAGE 1: WATCH PLAN READY */}
+              {watchStage === 'plan' && (
+                <div className="flex-1 flex flex-col justify-between rounded-[32px] bg-black border border-slate-800 p-6 space-y-5">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                      Today · Watch Companion
+                    </div>
+                    <h2 className="text-2xl font-extrabold text-white tracking-tight">
+                      {activePlan?.name || activeEvent?.title || 'Training plan'}
+                    </h2>
+                    <p className="text-sm font-semibold text-slate-300 tabular-nums">
+                      {sessionDrills.length} drills · {totalPlanMins} min
+                    </p>
+                  </div>
 
-            {/* Mode Switcher: Drill Rotation vs Just an Alert Timer */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setTimerMode('drill');
-                  if (!timerRunning && !timerSessionActive) {
-                    const sec = Math.max(60, (currentDrill.mins || 10) * 60);
-                    setTimerTotalSec(sec);
-                    setTimerRemainingSec(sec);
-                  }
-                }}
-                className={`min-h-[38px] rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  timerMode === 'drill'
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <ListChecks className="w-3.5 h-3.5" />
-                <span>Drill Rotation</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTimerMode('alert');
-                  if (!timerRunning && !timerSessionActive) {
-                    setTimerTotalSec(customAlertSec);
-                    setTimerRemainingSec(customAlertSec);
-                  }
-                }}
-                className={`min-h-[38px] rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  timerMode === 'alert'
-                    ? 'bg-sky-400 text-slate-950'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Bell className="w-3.5 h-3.5" />
-                <span>Alert Timer</span>
-              </button>
-            </div>
+                  <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2">
+                    <div className="text-xs font-semibold text-slate-400">First up</div>
+                    <div className="text-base font-extrabold text-white">
+                      First: {currentDrill.title}
+                    </div>
+                    <div className="text-xs text-slate-400 font-medium">
+                      {currentDrill.cat} · {currentDrill.mins} min target
+                    </div>
+                  </div>
 
-            {timerMode === 'drill' ? (
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 space-y-3">
-                <div className="w-full overflow-hidden rounded-xl border border-emerald-900/60 bg-emerald-950/50">
-                  <TrainingDiagramCanvas
-                    drill={currentDrill}
-                    stepIndex={0}
-                    isPaused={!timerRunning}
-                    animSpeed={1}
-                    isThumbnail={true}
-                    fieldView={currentDrill.diagram?.fieldView || 'centre_square'}
-                    lengthM={currentDrill.diagram?.dimensions?.lengthM || 40}
-                    widthM={currentDrill.diagram?.dimensions?.widthM || 30}
-                    showDimensionLines={false}
-                  />
-                </div>
-
-                <p className="text-sm text-slate-100 font-medium leading-relaxed">
-                  {currentDrill.coachingNote || currentDrill.overview}
-                </p>
-
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-400 font-medium">
-                  <span>
-                    {currentDrill.players} · {currentDrill.mins} min target
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setAutoAdvanceRotation((v) => !v)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                      autoAdvanceRotation
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                        : 'bg-slate-800 border-slate-700 text-slate-400'
-                    }`}
-                  >
-                    Auto-Next: {autoAdvanceRotation ? 'ON' : 'OFF'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
-                    <Bell className="w-3.5 h-3.5" />
-                    <span>Simple Alert Timer Drill</span>
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-400">
-                    Alerts Phone &amp; Watch
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-5 gap-1.5">
-                  {[
-                    { label: '1m', sec: 60 },
-                    { label: '2m', sec: 120 },
-                    { label: '3m', sec: 180 },
-                    { label: '5m', sec: 300 },
-                    { label: '10m', sec: 600 },
-                  ].map((preset) => (
+                  {/* Mode Switcher: Drill Rotation vs Alert Timer */}
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
                     <button
-                      key={preset.label}
                       type="button"
-                      disabled={timerRunning}
                       onClick={() => {
-                        setCustomAlertSec(preset.sec);
-                        setTimerTotalSec(preset.sec);
-                        setTimerRemainingSec(preset.sec);
+                        setTimerMode('drill');
+                        const sec = Math.max(60, (currentDrill.mins || 10) * 60);
+                        setTimerTotalSec(sec);
+                        setTimerRemainingSec(sec);
                       }}
-                      className={`min-h-[38px] rounded-xl text-xs font-black transition cursor-pointer disabled:opacity-50 ${
-                        customAlertSec === preset.sec
-                          ? 'bg-sky-400 text-slate-950'
-                          : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                      className={`min-h-[38px] rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        timerMode === 'drill'
+                          ? 'bg-emerald-400 text-black'
+                          : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      {preset.label}
+                      <ListChecks className="w-3.5 h-3.5" />
+                      <span>Drill Plan</span>
                     </button>
-                  ))}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTimerMode('alert');
+                        setTimerTotalSec(customAlertSec);
+                        setTimerRemainingSec(customAlertSec);
+                      }}
+                      className={`min-h-[38px] rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        timerMode === 'alert'
+                          ? 'bg-sky-400 text-black'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <Bell className="w-3.5 h-3.5" />
+                      <span>Alert Timer</span>
+                    </button>
+                  </div>
 
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={timerRunning}
-                    onClick={() => {
-                      const next = Math.max(15, customAlertSec - 30);
-                      setCustomAlertSec(next);
-                      setTimerTotalSec(next);
-                      setTimerRemainingSec(next);
-                    }}
-                    className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-50"
-                  >
-                    -30s
-                  </button>
-                  <span className="text-xs font-bold text-slate-300">{customAlertLabel}</span>
-                  <button
-                    type="button"
-                    disabled={timerRunning}
-                    onClick={() => {
-                      const next = Math.min(3600, customAlertSec + 30);
-                      setCustomAlertSec(next);
-                      setTimerTotalSec(next);
-                      setTimerRemainingSec(next);
-                    }}
-                    className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-50"
-                  >
-                    +30s
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Giant Countdown Display */}
-            <div className="text-center py-2 space-y-1.5">
-              <div
-                className={`text-6xl font-mono tabular-nums font-black tracking-tight ${
-                  timerAlertComplete
-                    ? 'text-emerald-400'
-                    : timerMode === 'alert'
-                    ? 'text-sky-300'
-                    : 'text-amber-400'
-                }`}
-              >
-                {formatCountdownClock(timerRemainingSec)}
-              </div>
-              <div className="text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5">
-                <Watch className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>
-                  {timerAlertComplete
-                    ? 'Time is up! Alert sent to Phone & Apple Watch'
-                    : timerSessionActive
-                    ? timerRunning
-                      ? lockScreenSupported
-                        ? 'Synced to Lock Screen & Apple Watch'
-                        : 'Timer Running'
-                      : 'Paused on Phone, Lock Screen & Watch'
-                    : 'Tap Start to mirror to Lock Screen & Apple Watch'}
-                </span>
-              </div>
-              {liveWatchBpm !== null && (
-                <div className="inline-flex items-center justify-center gap-2 text-xs font-mono tabular-nums font-bold text-rose-300">
-                  <HeartPulse className="w-3.5 h-3.5 text-rose-400" />
-                  <span>{liveWatchBpm} BPM</span>
-                  {liveWatchAvgBpm !== null && (
-                    <span className="text-slate-400">
-                      · Avg {liveWatchAvgBpm} / Peak {liveWatchPeakBpm ?? liveWatchAvgBpm}
-                    </span>
+                  {timerMode === 'alert' && (
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[
+                        { label: '1m', sec: 60 },
+                        { label: '2m', sec: 120 },
+                        { label: '3m', sec: 180 },
+                        { label: '5m', sec: 300 },
+                        { label: '10m', sec: 600 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setCustomAlertSec(preset.sec);
+                            setTimerTotalSec(preset.sec);
+                            setTimerRemainingSec(preset.sec);
+                          }}
+                          className={`min-h-[38px] rounded-xl text-xs font-black transition cursor-pointer ${
+                            customAlertSec === preset.sec
+                              ? 'bg-sky-400 text-black'
+                              : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={handleToggleTimer}
+                    className="w-full h-[54px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-black text-lg font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Play className="w-5 h-5 fill-current" />
+                    <span>Start</span>
+                  </button>
+                </div>
+              )}
+
+              {/* STAGE 2: WATCH DRILL RUNNING RING */}
+              {watchStage === 'running' && (
+                <div className="flex-1 flex flex-col justify-between rounded-[32px] bg-black border border-slate-800 p-5 space-y-4">
+                  <div className="text-center space-y-1">
+                    <div className="text-sm font-bold text-slate-300">
+                      {timerMode === 'alert'
+                        ? customAlertLabel
+                        : `${currentDrill.title} · ${activeDrillIdx + 1} of ${sessionDrills.length}`}
+                    </div>
+                    {timerAlertComplete && (
+                      <div className="text-xs font-extrabold text-emerald-400">
+                        Drill complete — tap Next or End
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Circular Emerald Progress Ring */}
+                  <div className="relative w-[176px] h-[176px] mx-auto flex items-center justify-center">
+                    <svg viewBox="0 0 118 118" className="w-full h-full" aria-hidden="true">
+                      <circle cx="59" cy="59" r="52" fill="none" stroke="#1f2937" strokeWidth="10" />
+                      <circle
+                        cx="59"
+                        cy="59"
+                        r="52"
+                        fill="none"
+                        stroke="#34d399"
+                        strokeWidth="10"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCircumference}
+                        strokeDashoffset={ringOffset}
+                        transform="rotate(-90 59 59)"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-4xl font-extrabold tabular-nums text-white tracking-tight">
+                        {formatCountdownClock(timerRemainingSec)}
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-400 mt-0.5">
+                        {timerRunning ? (lockScreenSupported ? 'Watch Synced' : 'Running') : 'Paused'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Live BPM */}
+                  <div className="text-center">
+                    {liveWatchBpm !== null ? (
+                      <span className="inline-flex items-center gap-1.5 text-lg font-extrabold tabular-nums text-rose-300">
+                        <HeartPulse className="w-4 h-4 text-rose-400" />
+                        <span>{liveWatchBpm} bpm</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">
+                        {currentDrill.players} · {currentDrill.mins} min block
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Collapsible Drill Diagram Drawer for Field Reference */}
+                  {timerMode === 'drill' && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowWatchDiagramDrawer((v) => !v)}
+                        className="w-full py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        {showWatchDiagramDrawer ? 'Hide Drill Diagram' : 'Show Drill Diagram & Notes'}
+                      </button>
+                      {showWatchDiagramDrawer && (
+                        <div className="mt-2 rounded-2xl bg-slate-900 border border-slate-800 p-3 space-y-2">
+                          <div className="w-full overflow-hidden rounded-xl border border-emerald-900/60 bg-emerald-950/50">
+                            <TrainingDiagramCanvas
+                              drill={currentDrill}
+                              stepIndex={0}
+                              isPaused={!timerRunning}
+                              animSpeed={1}
+                              isThumbnail={true}
+                              fieldView={currentDrill.diagram?.fieldView || 'centre_square'}
+                              lengthM={currentDrill.diagram?.dimensions?.lengthM || 40}
+                              widthM={currentDrill.diagram?.dimensions?.widthM || 30}
+                              showDimensionLines={false}
+                            />
+                          </div>
+                          <p className="text-xs text-slate-200 leading-relaxed">
+                            {currentDrill.coachingNote || currentDrill.overview}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Pause & Next Pills + End Session */}
+                  <div className="space-y-2 pt-1">
+                    <div className="flex gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleToggleTimer}
+                        className="flex-1 h-12 rounded-full bg-slate-700 hover:bg-slate-600 text-white text-base font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {timerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                        <span>{timerRunning ? 'Pause' : 'Resume'}</span>
+                      </button>
+                      {timerMode === 'drill' ? (
+                        <button
+                          type="button"
+                          onClick={handleNextDrill}
+                          className="flex-1 h-12 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black text-base font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <span>{activeDrillIdx >= sessionDrills.length - 1 ? 'Finish' : 'Next'}</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            targetEndMsRef.current = computeTargetEndTimeMs(customAlertSec);
+                            setTimerAlertComplete(false);
+                            setTimerTotalSec(customAlertSec);
+                            setTimerRemainingSec(customAlertSec);
+                            setTimerRunning(true);
+                          }}
+                          className="flex-1 h-12 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black text-base font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Restart</span>
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleEndTimer}
+                      className="w-full h-11 rounded-full bg-slate-900 hover:bg-rose-950 text-slate-300 hover:text-rose-200 border border-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>End &amp; Save Session</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STAGE 3: WATCH SESSION DONE */}
+              {watchStage === 'done' && (
+                <div className="flex-1 flex flex-col justify-between rounded-[32px] bg-black border border-slate-800 p-6 space-y-5 text-center">
+                  <div className="space-y-2 pt-2">
+                    <div className="text-xl font-extrabold text-emerald-400">Session done</div>
+                    <div className="text-5xl font-extrabold tabular-nums text-white tracking-tight">
+                      {formatCountdownClock(sessionElapsedSec)}
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3 text-base font-bold">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300">Avg</span>
+                      <span className="tabular-nums text-white">
+                        {liveWatchAvgBpm !== null ? `${liveWatchAvgBpm} bpm` : '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300">Peak</span>
+                      <span className="tabular-nums text-white">
+                        {liveWatchPeakBpm !== null ? `${liveWatchPeakBpm} bpm` : '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="text-sm font-bold text-slate-300 flex items-center justify-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <span>{sessionSavedConfirm ? 'Saved to your phone' : 'Saving to your phone...'}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCloseDoneStage}
+                      className="w-full h-12 rounded-full bg-slate-700 hover:bg-slate-600 text-white text-base font-extrabold cursor-pointer transition"
+                    >
+                      Close
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
-
-            {/* Bottom Thumb Controls */}
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={handleToggleTimer}
-                className={`w-full min-h-[52px] rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer ${
-                  timerRunning
-                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                }`}
-              >
-                {timerRunning ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
-                <span>
-                  {timerRunning
-                    ? 'Pause Timer'
-                    : timerSessionActive
-                    ? 'Resume Timer'
-                    : timerMode === 'alert'
-                    ? 'Start Alert Timer'
-                    : 'Start Drill Timer'}
-                </span>
-              </button>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {timerMode === 'drill' ? (
-                  <button
-                    type="button"
-                    onClick={handleNextDrill}
-                    className="min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <span>Next Drill</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      targetEndMsRef.current = computeTargetEndTimeMs(customAlertSec);
-                      setTimerAlertComplete(false);
-                      setTimerTotalSec(customAlertSec);
-                      setTimerRemainingSec(customAlertSec);
-                      setTimerRunning(true);
-                      setTimerSessionActive(true);
-                      void startLockScreenTimer({
-                        title: customAlertLabel,
-                        subtitle: formatLockScreenSubtitle(true, 'Alert Timer Drill'),
-                        totalSeconds: customAlertSec,
-                        remainingSeconds: customAlertSec,
-                        running: true,
-                        drillId: 'watch-alert-timer',
-                      });
-                    }}
-                    className="min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Restart</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleEndTimer}
-                  className="min-h-[48px] rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>End</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {activeTab === 'log' && (
           <div className="space-y-4">
@@ -1349,8 +1458,27 @@ export default function MobileFieldSession({
           const filteredSessionDrills = filterDrills(sessionDrills, {
             query: mobileDrillSearch,
           });
+          const usedMins = sessionDrills.reduce((sum, d) => sum + (d.mins || 0), 0);
+          const targetMins = activePlan?.targetMins || Math.max(60, usedMins);
+          const freeMins = Math.max(0, targetMins - usedMins);
+          const pct = Math.min(100, Math.round((usedMins / Math.max(10, targetMins)) * 100));
+
           return (
             <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-[17px] font-extrabold text-slate-900 tabular-nums">
+                    {sessionDrills.length} {sessionDrills.length === 1 ? 'drill' : 'drills'}
+                  </h2>
+                  <span className="text-[13px] font-bold text-emerald-700 tabular-nums">
+                    {usedMins} of {targetMins} min · {freeMins} min free
+                  </span>
+                </div>
+                <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+
               {sessionDrills.length > 4 && (
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1360,7 +1488,7 @@ export default function MobileFieldSession({
                     onChange={(e) => setMobileDrillSearch(e.target.value)}
                     placeholder="Search drills in session..."
                     aria-label="Search drills in session"
-                    className="w-full pl-9 pr-9 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full pl-9 pr-9 h-12 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                   {mobileDrillSearch && (
                     <button
@@ -1375,9 +1503,9 @@ export default function MobileFieldSession({
                 </div>
               )}
 
-              <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 px-4">
+              <div className="space-y-2.5">
                 {filteredSessionDrills.length === 0 ? (
-                  <div className="py-6 text-center space-y-2">
+                  <div className="bg-white rounded-2xl border border-slate-200 py-6 text-center space-y-2">
                     <p className="text-xs font-bold text-slate-600">
                       No drills match &ldquo;{mobileDrillSearch}&rdquo;.
                     </p>
@@ -1398,25 +1526,24 @@ export default function MobileFieldSession({
                         type="button"
                         onClick={() => {
                           selectDrillForSession(d, false);
+                          setWatchStage('running');
                           setActiveTab('drill');
                         }}
-                        className="w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer min-h-[60px]"
+                        className={`w-full bg-white rounded-2xl border p-3.5 flex items-center justify-between gap-3 text-left cursor-pointer ${
+                          isActive ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-200'
+                        }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-extrabold text-slate-900 truncate">
-                            {idx + 1}. {d.title}
+                          <div className="text-[15px] font-bold text-slate-900 truncate">
+                            {d.title}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-[13px] text-slate-600 mt-0.5">
                             {d.cat} · {d.players}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`font-mono tabular-nums text-xs font-bold ${
-                              isActive ? 'text-emerald-700' : 'text-slate-600'
-                            }`}
-                          >
-                            {d.mins}m
+                          <span className="tabular-nums text-[13px] font-bold text-slate-700">
+                            {d.mins} min
                           </span>
                           <ChevronRight className="w-4 h-4 text-slate-400" />
                         </div>
@@ -1429,10 +1556,10 @@ export default function MobileFieldSession({
               <button
                 type="button"
                 onClick={onOpenPlanEditor}
-                className="w-full min-h-[48px] rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
+                className="w-full h-12 rounded-[14px] border border-slate-300 bg-white hover:bg-slate-100 text-blue-700 text-[15px] font-bold flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Layers className="w-4 h-4" />
-                <span>Edit Drills & Session Plan</span>
+                <span>+ Add or edit drills</span>
               </button>
             </div>
           );
